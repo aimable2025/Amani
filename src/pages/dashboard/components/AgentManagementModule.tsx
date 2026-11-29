@@ -286,6 +286,10 @@ export default function AgentManagementModule({
       setErrorMessage('Nom et email sont obligatoires.');
       return;
     }
+    if (!newAdminPassword || newAdminPassword.length < 6) {
+      setErrorMessage('Le mot de passe initial doit contenir au moins 6 caractères.');
+      return;
+    }
     setIsSavingAdmin(true);
     setErrorMessage(null);
     try {
@@ -297,7 +301,7 @@ export default function AgentManagementModule({
           role: 'administrateur_agence',
           category: 'direction',
           agencyId: newAdminAgencyId || null,
-          password: newAdminPassword.trim() || undefined,
+          password: newAdminPassword,
         },
         actor
       );
@@ -866,13 +870,15 @@ export default function AgentManagementModule({
 
               <div>
                 <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Mot de passe initial (facultatif si auth locale)
+                  Mot de passe initial (minimum 6 caractères) *
                 </label>
                 <input
                   type="password"
+                  required
+                  minLength={6}
                   value={newAdminPassword}
                   onChange={(e) => setNewAdminPassword(e.target.value)}
-                  placeholder="Mot de passe sécurisé..."
+                  placeholder="Minimum 6 caractères..."
                   className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2.5 text-slate-900 dark:text-white outline-none focus:border-slate-400 dark:focus:border-slate-500"
                 />
               </div>

@@ -32,7 +32,18 @@ type AuthViewMode = 'login' | 'forgot-request' | 'forgot-confirm';
 const ENABLE_LOGIN_BIOMETRICS = false;
 
 export default function LoginPage() {
-  const { signIn, signInWithBiometrics, resetPassword, confirmResetPassword } = useAuth();
+  const {
+    signIn,
+    signInWithBiometrics,
+    resetPassword,
+    confirmResetPassword,
+    signOut,
+    authError,
+    authStatus,
+    clearAuthError,
+    firebaseUser,
+    user,
+  } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -121,12 +132,16 @@ export default function LoginPage() {
       }
 
       await signIn(email.trim(), password);
-    } catch (err: any) {
-      const msg = err?.message || '';
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '';
       if (email.trim().toLowerCase() === 'etsamaniadmin@gmail.com') {
-        if (msg.includes('auth/user-not-found') || msg.includes('auth/invalid-credential')) {
+        if (
+          msg.includes('auth/user-not-found') ||
+          msg.includes('auth/invalid-credential') ||
+          msg.includes('Email ou mot de passe incorrect')
+        ) {
           setError(
-            "Authentification Firebase requise : Le compte administrateur système 'etsamaniadmin@gmail.com' doit exister dans la console Firebase Authentication du projet 'ets-amani' avec le mot de passe renseigné. Si le compte n'a pas encore été créé, accédez à la console Firebase > Authentication > Utilisateurs > Ajouter un utilisateur."
+            "Authentification Firebase requise : Le compte administrateur système 'etsamaniadmin@gmail.com' doit exister dans Firebase Authentication du projet 'ets-amani' avec le mot de passe renseigné."
           );
         } else {
           setError(msg || 'Identifiants incorrects pour le compte administrateur système.');
@@ -338,13 +353,34 @@ export default function LoginPage() {
               )}
 
               {/* Message d'erreur éventuel */}
-              {error && (
+              {(error || authError) && (
                 <div
                   role="alert"
-                  className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/90 dark:bg-red-950/40 p-3.5 text-xs font-semibold text-red-700 dark:text-red-300"
+                  className="mb-5 flex flex-col gap-2 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/90 dark:bg-red-950/40 p-3.5 text-xs font-semibold text-red-700 dark:text-red-300"
                 >
-                  <AlertCircle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400 mt-0.5" />
-                  <span>{error}</span>
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400 mt-0.5" />
+                    <span>{error || authError}</span>
+                  </div>
+                  {firebaseUser &&
+                    !user &&
+                    (authStatus === 'profile_not_found' ||
+                      authStatus === 'access_denied' ||
+                      authStatus === 'network_error') && (
+                      <div className="flex justify-end pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setError(null);
+                            clearAuthError();
+                            void signOut();
+                          }}
+                          className="rounded-md border border-red-300 dark:border-red-800 bg-white dark:bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-red-700 dark:text-red-300 hover:bg-red-100/70 dark:hover:bg-red-950"
+                        >
+                          Fermer cette session
+                        </button>
+                      </div>
+                    )}
                 </div>
               )}
 

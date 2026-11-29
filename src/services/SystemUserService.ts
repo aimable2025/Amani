@@ -7,16 +7,16 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { initializeApp, deleteApp } from 'firebase/app';
-import { createUserWithEmailAndPassword, getAuth, signOut } from 'firebase/auth';
-import { db, firebaseConfig, isFirebaseConfigured } from '../lib/firebase';
+import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { db, isFirebaseConfigured, runWithSecondaryAuth } from '../lib/firebase';
 import { recordAuditLog } from './AuditService';
 import { appointDirectorGeneral as appointDgCore } from './DirectorGeneralService';
+import { classifyAndMapAuthError, normalizeLoginEmail } from '../utils/authErrorMessages';
 import type {
   AccountStatus,
-  AppUser,
   PublicRegistrationRole,
   RegistrationStatus,
+  ServiceAssignment,
   UserCategory,
   UserFunction,
   UserRole,
@@ -74,10 +74,16 @@ export interface ManagedUser {
   displayName: string;
   email?: string | null;
   phone?: string | null;
+  phoneNumber?: string | null;
   photoURL?: string | null;
   category: UserCategory;
   role: UserRole;
   function?: UserFunction;
+  functions?: UserFunction[];
+  serviceAssignments?: ServiceAssignment[];
+  multiServiceEnabled?: boolean;
+  authorizedAgencyIds?: string[];
+  mobilityScope?: 'single_agency' | 'multi_agency';
   agencyId?: string | null;
   status: AccountStatus;
   isApproved: boolean;
@@ -88,6 +94,14 @@ export interface ManagedUser {
   updatedAt?: unknown;
   notes?: string;
   rejectionReason?: string;
+}
+
+export function isLegacyUnlinkedUid(uid: string): boolean {
+  return (
+    uid.startsWith('user-') ||
+    uid.startsWith('dg-') ||
+    uid.startsWith('candidate-')
+  );
 }
 
 function getLocalManagedUsers(): ManagedUser[] {
@@ -120,10 +134,6 @@ function saveLocalManagedUser(user: ManagedUser): void {
 export async function getAllSystemUsers(): Promise<ManagedUser[]> {
   const usersMap = new Map<string, ManagedUser>();
 
-  getLocalManagedUsers().forEach((u) => {
-    usersMap.set(u.uid, u);
-  });
-
   try {
     const usersReference = collection(db, USERS_COLLECTION);
     const snapshot = await getDocs(usersReference);
@@ -153,12 +163,22 @@ export async function getAllSystemUsers(): Promise<ManagedUser[]> {
         const userItem: ManagedUser = {
           uid: docSnap.id,
           displayName: data.displayName || 'Utilisateur',
-          email: data.email || null,
+          email: typeof data.email === 'string' && data.email ? data.email.trim().toLowerCase() : null,
           phone: data.phone || null,
+          phoneNumber: data.phoneNumber || null,
           photoURL: data.photoURL || null,
           category: data.category || 'client',
           role,
           function: data.function,
+          functions: Array.isArray(data.functions) ? data.functions : undefined,
+          serviceAssignments: Array.isArray(data.serviceAssignments)
+            ? data.serviceAssignments
+            : undefined,
+          multiServiceEnabled: data.multiServiceEnabled === true,
+          authorizedAgencyIds: Array.isArray(data.authorizedAgencyIds)
+            ? data.authorizedAgencyIds
+            : undefined,
+          mobilityScope: data.mobilityScope,
           agencyId: data.agencyId || null,
           status: data.status || 'pending',
           isApproved: data.isApproved === true,
@@ -173,18 +193,25 @@ export async function getAllSystemUsers(): Promise<ManagedUser[]> {
         usersMap.set(userItem.uid, userItem);
       });
 
+      const authoritativeList = Array.from(usersMap.values()).sort((a, b) =>
+        a.displayName.localeCompare(b.displayName)
+      );
+
       try {
-        localStorage.setItem(
-          LOCAL_USERS_KEY,
-          JSON.stringify(Array.from(usersMap.values())),
-        );
+        localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(authoritativeList));
       } catch {
         // ignore
       }
+
+      return authoritativeList;
     }
   } catch (error) {
     console.warn('Ets AMANI - Utilisation du cache local pour la liste des utilisateurs:', error);
   }
+
+  getLocalManagedUsers().forEach((u) => {
+    usersMap.set(u.uid, u);
+  });
 
   return Array.from(usersMap.values()).sort((a, b) => {
     return a.displayName.localeCompare(b.displayName);
@@ -327,12 +354,17 @@ export async function appointDirectorGeneral(
   actor: { uid: string; name: string; role: string },
   previousDgUid?: string,
 ): Promise<ManagedUser> {
-  const dgRecord = await appointDgCore(params, actor, previousDgUid);
+  const normalizedEmail = normalizeLoginEmail(params.email || '');
+  const dgRecord = await appointDgCore(
+    { ...params, email: normalizedEmail },
+    actor,
+    previousDgUid
+  );
 
   const dgUser: ManagedUser = {
     uid: dgRecord.uid,
     displayName: dgRecord.displayName || params.displayName.trim(),
-    email: dgRecord.email || params.email.trim(),
+    email: dgRecord.email || normalizedEmail,
     phone: dgRecord.phone || params.phone?.trim() || null,
     category: 'direction',
     role: 'directeur_general',
@@ -358,6 +390,7 @@ export async function createAdministrativeUser(
     agencyId?: string | null;
     function?: UserFunction;
     password?: string;
+    uid?: string;
   },
   actor: { uid: string; name: string; role: string },
 ): Promise<ManagedUser> {
@@ -367,11 +400,17 @@ export async function createAdministrativeUser(
     );
   }
 
+  const normalizedEmail = normalizeLoginEmail(params.email || '');
+  if (!normalizedEmail) {
+    throw new Error("L'adresse email est obligatoire pour créer un compte utilisateur.");
+  }
+
   if (params.role === 'directeur_general') {
     return appointDirectorGeneral(
       {
+        uid: params.uid,
         displayName: params.displayName,
-        email: params.email,
+        email: normalizedEmail,
         phone: params.phone,
         password: params.password,
       },
@@ -379,23 +418,34 @@ export async function createAdministrativeUser(
     );
   }
 
-  let newUid = '';
-
-  if (isFirebaseConfigured && params.password && params.email) {
-    try {
-      const secondaryApp = initializeApp(firebaseConfig, `AuthCreateUser_${Date.now()}`);
-      const secondaryAuth = getAuth(secondaryApp);
-      const cred = await createUserWithEmailAndPassword(secondaryAuth, params.email, params.password);
-      newUid = cred.user.uid;
-      await signOut(secondaryAuth);
-      await deleteApp(secondaryApp);
-    } catch (err) {
-      console.warn('Création Firebase Auth via instance secondaire:', err);
-    }
-  }
+  let newUid = params.uid?.trim() || '';
 
   if (!newUid) {
-    newUid = `user-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    if (!params.password || params.password.length < 6) {
+      throw new Error(
+        'Un mot de passe initial d’au moins 6 caractères est obligatoire pour créer le compte multi-appareils.'
+      );
+    }
+
+    if (!isFirebaseConfigured) {
+      throw new Error(
+        'Configuration Firebase requise pour créer un compte utilisateur accessible sur plusieurs appareils.'
+      );
+    }
+
+    try {
+      newUid = await runWithSecondaryAuth('AuthCreateUser', async (secondaryAuth) => {
+        const cred = await createUserWithEmailAndPassword(
+          secondaryAuth,
+          normalizedEmail,
+          params.password!
+        );
+        return cred.user.uid;
+      });
+    } catch (err) {
+      const mapped = classifyAndMapAuthError(err, { phase: 'admin_create' });
+      throw new Error(mapped.message);
+    }
   }
 
   const permissions =
@@ -411,7 +461,7 @@ export async function createAdministrativeUser(
   const newUser: ManagedUser = {
     uid: newUid,
     displayName: params.displayName.trim(),
-    email: params.email.trim(),
+    email: normalizedEmail,
     phone: params.phone?.trim() || null,
     category: params.category,
     role: params.role,
@@ -437,7 +487,10 @@ export async function createAdministrativeUser(
       { merge: true },
     );
   } catch (error) {
-    console.warn('Erreur écriture Firestore nouvel utilisateur:', error);
+    const mapped = classifyAndMapAuthError(error, { phase: 'profile' });
+    throw new Error(
+      `Le compte Auth a été créé (UID ${newUid}), mais l'enregistrement du profil Firestore a échoué : ${mapped.message}`
+    );
   }
 
   saveLocalManagedUser(newUser);
@@ -446,11 +499,121 @@ export async function createAdministrativeUser(
     action: `Création compte administratif (${params.role})`,
     category: 'rbac',
     severity: 'info',
-    details: `Création du compte ${params.displayName} (${params.role}) avec affectation agence ${params.agencyId || 'globale'}.`,
+    details: `Création du compte ${params.displayName.trim()} (${params.role}) avec affectation agence ${params.agencyId || 'globale'}.`,
     actorName: actor.name,
     actorRole: actor.role,
     actorUid: actor.uid,
   });
 
   return newUser;
+}
+
+/**
+ * Migration non destructive d'un ancien document Firestore/local avec ID synthétique
+ * (`user-...`, `dg-...`, `candidate-...`) vers l'UID réel Firebase Authentication.
+ */
+export async function reconcileLegacyUserUid(
+  legacyDocId: string,
+  realFirebaseUid: string,
+  actor: { uid: string; name: string; role: string }
+): Promise<ManagedUser> {
+  const cleanLegacyId = legacyDocId.trim();
+  const cleanRealUid = realFirebaseUid.trim();
+
+  if (!cleanLegacyId || !cleanRealUid) {
+    throw new Error('Identifiant hérité et UID Firebase réel obligatoires.');
+  }
+  if (isLegacyUnlinkedUid(cleanRealUid)) {
+    throw new Error("L'UID cible doit être un UID Firebase Authentication valide.");
+  }
+  if (cleanLegacyId === cleanRealUid) {
+    throw new Error("L'UID cible est identique à l'identifiant actuel.");
+  }
+
+  const legacyRef = doc(db, USERS_COLLECTION, cleanLegacyId);
+  const legacySnap = await getDoc(legacyRef);
+  const localLegacy = getLocalManagedUsers().find((u) => u.uid === cleanLegacyId);
+
+  if (!legacySnap.exists() && !localLegacy) {
+    throw new Error(`Profil hérité "${cleanLegacyId}" introuvable.`);
+  }
+
+  const rawSource = (legacySnap.exists() ? legacySnap.data() : localLegacy) as Record<string, unknown>;
+  const role = (rawSource.role || 'client') as UserRole;
+  const email =
+    typeof rawSource.email === 'string' && rawSource.email
+      ? normalizeLoginEmail(rawSource.email)
+      : null;
+
+  const migratedDoc: Record<string, unknown> = {
+    ...rawSource,
+    uid: cleanRealUid,
+    ...(email ? { email } : {}),
+    migratedFromLegacyUid: cleanLegacyId,
+    updatedAt: serverTimestamp(),
+  };
+
+  await setDoc(doc(db, USERS_COLLECTION, cleanRealUid), migratedDoc, { merge: true });
+
+  if (legacySnap.exists()) {
+    await updateDoc(legacyRef, {
+      status: 'disabled' as AccountStatus,
+      isApproved: false,
+      notes: `Migré de manière non destructive vers UID Firebase ${cleanRealUid} par ${actor.name}`,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  if (role === 'directeur_general') {
+    const dgRef = doc(db, 'system', 'directorGeneral');
+    const dgSnap = await getDoc(dgRef);
+    if (dgSnap.exists() && dgSnap.data()?.uid === cleanLegacyId) {
+      await updateDoc(dgRef, {
+        uid: cleanRealUid,
+        updatedBy: actor.uid,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  }
+
+  const nextLocalList = getLocalManagedUsers().filter((u) => u.uid !== cleanLegacyId);
+  try {
+    localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(nextLocalList));
+  } catch {
+    // ignore
+  }
+
+  await recordAuditLog({
+    action: 'RECONCILIATION_UID_FIREBASE',
+    category: 'rbac',
+    severity: 'warning',
+    details: `Réconciliation non destructive du profil hérité ${cleanLegacyId} vers l'UID Firebase ${cleanRealUid}.`,
+    actorName: actor.name,
+    actorRole: actor.role,
+    actorUid: actor.uid,
+  });
+
+  const refreshed = await getDoc(doc(db, USERS_COLLECTION, cleanRealUid));
+  const data = (refreshed.exists() ? refreshed.data() : migratedDoc) as Record<string, unknown>;
+  return {
+    uid: cleanRealUid,
+    displayName: typeof data.displayName === 'string' ? data.displayName : 'Utilisateur',
+    email,
+    phone: typeof data.phone === 'string' ? data.phone : null,
+    photoURL: typeof data.photoURL === 'string' ? data.photoURL : null,
+    category: (data.category as UserCategory) || 'client',
+    role,
+    function: data.function as UserFunction | undefined,
+    functions: Array.isArray(data.functions) ? (data.functions as UserFunction[]) : undefined,
+    serviceAssignments: Array.isArray(data.serviceAssignments)
+      ? (data.serviceAssignments as ServiceAssignment[])
+      : undefined,
+    multiServiceEnabled: data.multiServiceEnabled === true,
+    agencyId: typeof data.agencyId === 'string' ? data.agencyId : null,
+    status: (data.status as AccountStatus) || 'active',
+    isApproved: data.isApproved === true,
+    permissions: Array.isArray(data.permissions) ? (data.permissions as string[]) : [],
+    createdAt: data.createdAt || Date.now(),
+    updatedAt: Date.now(),
+  };
 }

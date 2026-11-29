@@ -14,19 +14,17 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import {
-  deleteApp,
-  initializeApp,
-} from 'firebase/app';
-import {
   createUserWithEmailAndPassword,
-  getAuth,
-  signOut,
 } from 'firebase/auth';
 import {
   db,
-  firebaseConfig,
   isFirebaseConfigured,
+  runWithSecondaryAuth,
 } from '../lib/firebase';
+import {
+  classifyAndMapAuthError,
+  normalizeLoginEmail,
+} from '../utils/authErrorMessages';
 import type {
   AccountStatus,
   AppUser,
@@ -284,24 +282,39 @@ export async function appointDirectorGeneral(
   actor: { uid: string; name: string; role: string },
   previousDgUid?: string,
 ): Promise<DirectorGeneralRecord> {
-  let finalUid = params.uid;
+  const normalizedEmail = normalizeLoginEmail(params.email || '');
+  if (!normalizedEmail) {
+    throw new Error("L'adresse email professionnelle du Directeur Général est obligatoire.");
+  }
 
-  // Création du compte Firebase Auth si mot de passe fourni et compte absent
+  let finalUid = params.uid?.trim() || '';
+
+  // Création stricte du compte Firebase Auth (jamais de faux UID local dg-...)
   if (!finalUid) {
-    if (isFirebaseConfigured && params.password && params.email) {
-      try {
-        const secondaryApp = initializeApp(firebaseConfig, `AuthCreateDG_${Date.now()}`);
-        const secondaryAuth = getAuth(secondaryApp);
-        const cred = await createUserWithEmailAndPassword(secondaryAuth, params.email, params.password);
-        finalUid = cred.user.uid;
-        await signOut(secondaryAuth);
-        await deleteApp(secondaryApp);
-      } catch (authError) {
-        console.warn('Création Firebase Auth DG via instance secondaire :', authError);
-      }
+    if (!params.password || params.password.length < 6) {
+      throw new Error(
+        'Un mot de passe initial d’au moins 6 caractères est obligatoire pour créer le compte de connexion du Directeur Général.'
+      );
     }
-    if (!finalUid) {
-      finalUid = `dg-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+
+    if (isFirebaseConfigured) {
+      try {
+        finalUid = await runWithSecondaryAuth('AuthCreateDG', async (secondaryAuth) => {
+          const cred = await createUserWithEmailAndPassword(
+            secondaryAuth,
+            normalizedEmail,
+            params.password!
+          );
+          return cred.user.uid;
+        });
+      } catch (authError) {
+        const mapped = classifyAndMapAuthError(authError, { phase: 'admin_create' });
+        throw new Error(mapped.message);
+      }
+    } else {
+      throw new Error(
+        'Configuration Firebase requise pour créer un compte Directeur Général multi-appareils.'
+      );
     }
   }
 
@@ -337,29 +350,36 @@ export async function appointDirectorGeneral(
     'communication.manage',
   ];
   const userDocRef = doc(db, USERS_COLLECTION, finalUid);
-  await setDoc(
-    userDocRef,
-    {
-      uid: finalUid,
-      displayName: params.displayName.trim(),
-      email: params.email.trim(),
-      phone: params.phone?.trim() || null,
-      category: 'direction',
-      role: 'directeur_general',
-      status: 'active',
-      isApproved: true,
-      registrationStatus: 'approved',
-      permissions: dgCanonicalPermissions,
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true },
-  );
+  try {
+    await setDoc(
+      userDocRef,
+      {
+        uid: finalUid,
+        displayName: params.displayName.trim(),
+        email: normalizedEmail,
+        phone: params.phone?.trim() || null,
+        category: 'direction',
+        role: 'directeur_general',
+        status: 'active',
+        isApproved: true,
+        registrationStatus: 'approved',
+        permissions: dgCanonicalPermissions,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+  } catch (err) {
+    const mapped = classifyAndMapAuthError(err, { phase: 'profile' });
+    throw new Error(
+      `Le compte Auth du DG a été validé (UID ${finalUid}), mais l'écriture du profil Firestore a échoué : ${mapped.message}`
+    );
+  }
 
   // 2. Mettre à jour le singleton DG de gouvernance
   const dgRecord: DirectorGeneralRecord = {
     uid: finalUid,
     displayName: params.displayName.trim(),
-    email: params.email.trim(),
+    email: normalizedEmail,
     phone: params.phone?.trim() || '',
     status: 'active',
     isActive: true,

@@ -1,25 +1,40 @@
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
+import { deleteApp, getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import {
-  initializeFirestore,
+  browserLocalPersistence,
+  getAuth,
+  indexedDBLocalPersistence,
+  initializeAuth,
+  inMemoryPersistence,
+  signOut,
+  type Auth,
+} from 'firebase/auth';
+import {
   getFirestore,
+  initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
 } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
+import {
+  OFFICIAL_FIREBASE_CONFIG,
+  REQUIRED_FIREBASE_PROJECT_ID,
+  REQUIRED_PROJECT_NUMBER,
+  REQUIRED_STORAGE_BUCKET,
+  validateFirebaseConfig,
+} from './firebaseConfigValidation';
 
-// Projet Firebase officiel Ets AMANI
-export const REQUIRED_FIREBASE_PROJECT_ID = 'ets-amani';
-export const REQUIRED_PROJECT_NUMBER = '697171148070';
-export const REQUIRED_STORAGE_BUCKET = 'ets-amani.firebasestorage.app';
+export {
+  REQUIRED_FIREBASE_PROJECT_ID,
+  REQUIRED_PROJECT_NUMBER,
+  REQUIRED_STORAGE_BUCKET,
+};
 
 export const firebaseConfig = {
   apiKey:
-    import.meta.env.VITE_FIREBASE_API_KEY ||
-    'AIzaSyCte0umcFfJNPBdzlT0MbXwDFaEruRv9lI',
+    import.meta.env.VITE_FIREBASE_API_KEY || OFFICIAL_FIREBASE_CONFIG.apiKey,
   authDomain:
     import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ||
-    'ets-amani.firebaseapp.com',
+    OFFICIAL_FIREBASE_CONFIG.authDomain,
   projectId:
     import.meta.env.VITE_FIREBASE_PROJECT_ID || REQUIRED_FIREBASE_PROJECT_ID,
   storageBucket:
@@ -27,40 +42,37 @@ export const firebaseConfig = {
   messagingSenderId:
     import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || REQUIRED_PROJECT_NUMBER,
   appId:
-    import.meta.env.VITE_FIREBASE_APP_ID ||
-    '1:697171148070:web:bd1150821e623991ad55e7',
+    import.meta.env.VITE_FIREBASE_APP_ID || OFFICIAL_FIREBASE_CONFIG.appId,
 };
 
-// Vérification stricte du projet officiel
-if (firebaseConfig.projectId !== REQUIRED_FIREBASE_PROJECT_ID) {
+const configValidation = validateFirebaseConfig(firebaseConfig);
+export const isFirebaseConfigured = configValidation.valid;
+
+if (!configValidation.valid) {
   throw new Error(
-    `[Ets AMANI] Configuration Firebase invalide : projet "${firebaseConfig.projectId}" au lieu de "${REQUIRED_FIREBASE_PROJECT_ID}".`
+    `[Ets AMANI] Configuration Firebase invalide : ${configValidation.errors.join(' ')}`
   );
 }
 
-// Vérification des paramètres indispensables
-const requiredConfig = [
-  firebaseConfig.apiKey,
-  firebaseConfig.authDomain,
-  firebaseConfig.projectId,
-  firebaseConfig.storageBucket,
-  firebaseConfig.messagingSenderId,
-  firebaseConfig.appId,
-];
+// Initialisation unique de l'application Firebase [DEFAULT]
+const app: FirebaseApp = (() => {
+  const defaultApp = getApps().find((candidate) => candidate.name === '[DEFAULT]');
+  if (defaultApp) {
+    return defaultApp;
+  }
+  return getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+})();
 
-export const isFirebaseConfigured = requiredConfig.every(
-  (value) => typeof value === 'string' && value.trim().length > 0
-);
-
-if (!isFirebaseConfigured) {
-  throw new Error('[Ets AMANI] La configuration Firebase est incomplète.');
-}
-
-// Initialisation unique de Firebase
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-
-// Authentification
-export const auth = getAuth(app);
+// Authentification multi-appareils avec persistance locale fiable (IndexedDB -> LocalStorage)
+export const auth: Auth = (() => {
+  try {
+    return initializeAuth(app, {
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+    });
+  } catch {
+    return getAuth(app);
+  }
+})();
 
 // Firestore : initialisation unique avec persistance locale
 const firestoreInstance = (() => {
@@ -89,5 +101,33 @@ export const db = firestore;
 // Cloud Storage
 export const storage = getStorage(app);
 
-// Application Firebase
+/**
+ * Exécute une opération Auth administrative (ex: création d'un utilisateur par le SysAdmin)
+ * dans une instance secondaire isolée avec persistance en mémoire uniquement,
+ * sans jamais perturber la session active sur l'appareil courant.
+ */
+export async function runWithSecondaryAuth<T>(
+  label: string,
+  callback: (secondaryAuth: Auth) => Promise<T>
+): Promise<T> {
+  const appName = `${label}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const secondaryApp = initializeApp(firebaseConfig, appName);
+  let secondaryAuth: Auth;
+  try {
+    secondaryAuth = initializeAuth(secondaryApp, {
+      persistence: inMemoryPersistence,
+    });
+  } catch {
+    secondaryAuth = getAuth(secondaryApp);
+  }
+
+  try {
+    return await callback(secondaryAuth);
+  } finally {
+    await signOut(secondaryAuth).catch(() => {});
+    await deleteApp(secondaryApp).catch(() => {});
+  }
+}
+
 export default app;
+

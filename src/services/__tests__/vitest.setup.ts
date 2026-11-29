@@ -31,6 +31,7 @@ vi.mock('../../lib/firebase', () => ({
   firestoreDb: {},
   db: {},
   storage: {},
+  runWithSecondaryAuth: vi.fn(async () => ''),
   default: {},
 }));
 
@@ -43,8 +44,10 @@ vi.mock('firebase/firestore', () => ({
   limit: vi.fn(() => ({})),
   getDocs: vi.fn(async () => ({ docs: [] })),
   getDoc: vi.fn(async () => ({ exists: () => false, data: () => undefined })),
+  getDocFromServer: vi.fn(async () => ({ exists: () => false, data: () => undefined })),
   addDoc: vi.fn(async () => ({ id: 'mock-doc' })),
   setDoc: vi.fn(async () => undefined),
+  updateDoc: vi.fn(async () => undefined),
   deleteDoc: vi.fn(async () => undefined),
   runTransaction: vi.fn(async () => undefined),
   serverTimestamp: vi.fn(() => Date.now()),

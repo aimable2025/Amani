@@ -77,7 +77,7 @@ function currentUserData() {
 function isActiveUser() {
   return currentUserExists()
     && ('status' in currentUserData())
-    && currentUserData().status == 'active'
+    && currentUserData().status in ['active', 'approved']
     && ('isApproved' in currentUserData())
     && currentUserData().isApproved == true;
 }
@@ -106,7 +106,7 @@ function isSystemAdmin() {
       (
         currentUserExists()
         && currentUserData().get('role', null) == 'administrateur_systeme'
-        && currentUserData().get('status', null) == 'active'
+        && currentUserData().get('status', null) in ['active', 'approved']
         && currentUserData().get('isApproved', false) == true
       )
       ||
@@ -481,20 +481,47 @@ match /users/{uid} {
     && request.resource.data.status == 'active'
     && request.resource.data.isApproved == true;
 
-allow create: if
-  isSystemAdmin()
-  &&
-  request.resource.data.uid == uid
-  &&
-  request.resource.data.role == 'directeur_general'
-  &&
-  request.resource.data.category == 'direction'
-  &&
-  request.resource.data.status == 'active'
-  &&
-  request.resource.data.isApproved == true
-  &&
-  request.resource.data.registrationStatus == 'approved';
+  /* Création des comptes administratifs et opérationnels par l'Administrateur Système */
+  allow create: if
+    isSystemAdmin()
+    && request.resource.data.uid == uid
+    && request.resource.data.get('role', null) in [
+      'directeur_general',
+      'administrateur_agence',
+      'agent',
+      'abonne',
+      'client'
+    ]
+    && request.resource.data.get('status', null) == 'active'
+    && request.resource.data.get('isApproved', false) == true
+    && request.resource.data.get('registrationStatus', null) == 'approved';
+
+  /* Création des administrateurs d'agence, agents et comptes externes par le DG */
+  allow create: if
+    isCurrentDirectorGeneral()
+    && hasPermission('users.manage')
+    && request.resource.data.uid == uid
+    && request.resource.data.get('role', null) in [
+      'administrateur_agence',
+      'agent',
+      'abonne',
+      'client'
+    ]
+    && request.resource.data.get('status', null) == 'active'
+    && request.resource.data.get('isApproved', false) == true
+    && request.resource.data.get('registrationStatus', null) == 'approved';
+
+  /* Création d'un agent dans son agence par l'Administrateur d'Agence */
+  allow create: if
+    isAdministrateurAgence()
+    && hasPermission('users.manage')
+    && request.resource.data.uid == uid
+    && request.resource.data.get('role', null) == 'agent'
+    && currentAgencyId() != null
+    && request.resource.data.get('agencyId', null) == currentAgencyId()
+    && request.resource.data.get('status', null) == 'active'
+    && request.resource.data.get('isApproved', false) == true
+    && request.resource.data.get('registrationStatus', null) == 'approved';
 
 
   /* -------------------------------------------------------
@@ -519,8 +546,13 @@ allow create: if
 
     (
       isAdministrateurAgence()
-      && resource.data.get('agencyId', null)
-         == currentAgencyId()
+      && (
+        resource.data.get('agencyId', null) == currentAgencyId()
+        || (
+          resource.data.get('role', null) == 'client'
+          && resource.data.get('agencyId', null) == null
+        )
+      )
     )
 
     ||
@@ -857,7 +889,7 @@ allow create: if
    ========================================================= */
 
 match /system/directorGeneral {
-  allow read: if isActiveUser();
+  allow read: if isSystemAdmin() || isActiveUser();
 
   allow create, update, delete: if isSystemAdmin();
 }
@@ -869,7 +901,7 @@ match /system/directorGeneral {
 
 match /system/directorGeneral/features/{featureId} {
 
-  allow read: if isActiveUser();
+  allow read: if isSystemAdmin() || isActiveUser();
 
   allow create, update, delete: if isSystemAdmin();
 }
@@ -883,7 +915,7 @@ match /system/directorGeneral/history/{historyId} {
 
 match /systemControls/{controlId} {
 
-  allow read: if isActiveUser();
+  allow read: if isSystemAdmin() || isActiveUser();
 
   allow create, update: if isSystemAdmin() || (isDG() && controlId == 'salarySettings');
 
@@ -897,7 +929,7 @@ match /systemControls/{controlId} {
 
 match /systemFeatures/{featureId} {
 
-  allow read: if isActiveUser();
+  allow read: if isSystemAdmin() || isActiveUser();
 
   allow create, update, delete: if isSystemAdmin();
 }
@@ -909,7 +941,7 @@ match /systemFeatures/{featureId} {
 
 match /systemConfig/{configId} {
 
-  allow read: if isActiveUser();
+  allow read: if isSystemAdmin() || isActiveUser();
 
   allow create, update, delete: if isSystemAdmin();
 }

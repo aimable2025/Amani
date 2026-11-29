@@ -21,6 +21,7 @@ import { auth, isFirebaseConfigured } from '../lib/firebase';
 import {
   createPendingUserProfile,
   getUserProfile,
+  resolveAndRepairUserProfile,
   updateUserProfile,
   type PendingUserProfileInput,
 } from '../services/UserProfileService';
@@ -30,6 +31,12 @@ import {
   REFERENCE_SYSTEM_ADMIN_EMAIL,
 } from '../services/AdminAuthVerificationService';
 import { recordAuditLog } from '../services/AuditService';
+import {
+  classifyAndMapAuthError,
+  normalizeLoginEmail,
+  validateLoginInput,
+  type AuthDiagnosticState,
+} from '../utils/authErrorMessages';
 import type {
   AccountStatus,
   AppUser,
@@ -57,6 +64,9 @@ interface AuthContextValue {
   firebaseUser: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  authStatus: AuthDiagnosticState;
+  authError: string | null;
+  clearAuthError: () => void;
   role: UserRole | null;
   isAdministrateurSysteme: boolean;
   isDirecteurGeneral: boolean;
@@ -79,12 +89,13 @@ interface AuthContextValue {
     phone?: string;
     photoURL?: string | null;
   }) => Promise<{ success: boolean; message: string }>;
-  refreshUser: () => Promise<void>;
+  refreshUser: () => Promise<AppUser | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const STORAGE_KEY = 'ets_amani_session_user';
+export const AUTH_SESSION_STORAGE_KEY = 'ets_amani_session_user';
+const STORAGE_KEY = AUTH_SESSION_STORAGE_KEY;
 
 // Helper interne pour normaliser les rôles et permissions sans contourner les statuts de suspension
 const normalizeUserPermissions = (rawUser: AppUser): AppUser => {
@@ -112,180 +123,323 @@ const normalizeUserPermissions = (rawUser: AppUser): AppUser => {
   };
 };
 
+function deriveDiagnosticStateFromUser(normalized: AppUser): AuthDiagnosticState {
+  if (normalized.status === 'suspended') return 'suspended';
+  if (normalized.status === 'disabled') return 'disabled';
+  if (normalized.status === 'rejected') return 'rejected';
+  if (!normalized.isApproved || normalized.status === 'pending') return 'pending_approval';
+  return 'authenticated';
+}
+
+function getSafeOfflineCachedProfile(uid: string): AppUser | null {
+  try {
+    const cached = localStorage.getItem(STORAGE_KEY);
+    if (!cached) return null;
+    const parsed = JSON.parse(cached) as AppUser;
+    if (
+      parsed &&
+      parsed.uid === uid &&
+      parsed.role !== 'administrateur_systeme' &&
+      !isReferenceSystemAdminEmail(parsed.email)
+    ) {
+      return normalizeUserPermissions(parsed);
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(null);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [authStatus, setAuthStatus] = useState<AuthDiagnosticState>('loading');
+  const [authError, setAuthError] = useState<string | null>(null);
 
-  // Initialisation ultra-rapide via la session locale, puis mise à jour réseau
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+  }, []);
+
   useEffect(() => {
     let isMounted = true;
+    let unsubscribeAuth: (() => void) | undefined;
 
-    const restoreSession = async () => {
-      let hasLocalSession = false;
+    if (isFirebaseConfigured && auth) {
+      unsubscribeAuth = onAuthStateChanged(auth, async (fbUser) => {
+        if (!isMounted) return;
+        setFirebaseUser(fbUser);
 
+        if (!fbUser) {
+          setUser(null);
+          setAuthStatus('unauthenticated');
+          try {
+            localStorage.removeItem(STORAGE_KEY);
+          } catch {
+            // ignore
+          }
+          setIsLoading(false);
+          return;
+        }
+
+        setAuthStatus('loading_profile');
+        setAuthError(null);
+
+        try {
+          if (isReferenceSystemAdminEmail(fbUser.email)) {
+            const adminResult = await verifyAndEnsureSystemAdmin(fbUser);
+            if (!isMounted) return;
+            if (adminResult.isVerifiedAdmin && adminResult.userProfile) {
+              const normalized = normalizeUserPermissions(adminResult.userProfile);
+              setUser(normalized);
+              setAuthStatus(deriveDiagnosticStateFromUser(normalized));
+              try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+              } catch {
+                // ignore
+              }
+            } else {
+              setUser(null);
+              setAuthStatus('access_denied');
+              setAuthError(
+                adminResult.statusMessage ||
+                  "Autorisation Administrateur Système refusée."
+              );
+            }
+            setIsLoading(false);
+            return;
+          }
+
+          const resolution = await resolveAndRepairUserProfile(fbUser, {
+            preferServer: true,
+          });
+          if (!isMounted) return;
+
+          if (resolution.profile) {
+            const normalized = normalizeUserPermissions(resolution.profile);
+            setUser(normalized);
+            setAuthStatus(deriveDiagnosticStateFromUser(normalized));
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+            } catch {
+              // ignore
+            }
+          } else if (resolution.status === 'network_error') {
+            const offlineCached = getSafeOfflineCachedProfile(fbUser.uid);
+            if (offlineCached) {
+              setUser(offlineCached);
+              setAuthStatus(deriveDiagnosticStateFromUser(offlineCached));
+            } else {
+              setUser(null);
+              setAuthStatus('network_error');
+              setAuthError(
+                resolution.message ||
+                  'Connexion réseau requise pour charger votre profil Firestore.'
+              );
+            }
+          } else {
+            setUser(null);
+            try {
+              localStorage.removeItem(STORAGE_KEY);
+            } catch {
+              // ignore
+            }
+            setAuthStatus(
+              resolution.status === 'permission_denied'
+                ? 'access_denied'
+                : 'profile_not_found'
+            );
+            setAuthError(
+              resolution.message ||
+                'Profil utilisateur introuvable dans Firestore.'
+            );
+          }
+        } catch (err) {
+          if (!isMounted) return;
+          const mapped = classifyAndMapAuthError(err, { phase: 'profile' });
+          if (mapped.isNetworkError) {
+            const offlineCached = getSafeOfflineCachedProfile(fbUser.uid);
+            if (offlineCached) {
+              setUser(offlineCached);
+              setAuthStatus(deriveDiagnosticStateFromUser(offlineCached));
+              setIsLoading(false);
+              return;
+            }
+          }
+          setUser(null);
+          setAuthStatus(mapped.state || 'profile_not_found');
+          setAuthError(mapped.message);
+        } finally {
+          if (isMounted) {
+            setIsLoading(false);
+          }
+        }
+      });
+    } else {
+      // Environnement sans Firebase configuré (ex: tests unitaires isolés)
       try {
         const cached = localStorage.getItem(STORAGE_KEY);
         if (cached) {
           const parsed = JSON.parse(cached) as AppUser;
-          // Sécurité stricte : ne jamais restaurer aveuglément les privilèges d'administrateur système sans validation Firebase
-          if (parsed.role === 'administrateur_systeme' || isReferenceSystemAdminEmail(parsed.email)) {
-            // L'accès administrateur système sera validé en direct par onAuthStateChanged
-          } else if (isMounted) {
-            setUser(normalizeUserPermissions(parsed));
-            hasLocalSession = true;
-            setIsLoading(false);
+          if (
+            parsed.role !== 'administrateur_systeme' &&
+            !isReferenceSystemAdminEmail(parsed.email)
+          ) {
+            const normalized = normalizeUserPermissions(parsed);
+            setUser(normalized);
+            setAuthStatus(deriveDiagnosticStateFromUser(normalized));
+          } else {
+            setAuthStatus('unauthenticated');
           }
+        } else {
+          setAuthStatus('unauthenticated');
         }
       } catch {
-        // ignore
+        setAuthStatus('unauthenticated');
       }
-
-      if (isFirebaseConfigured && auth) {
-        onAuthStateChanged(auth, async (fbUser) => {
-          if (!isMounted) return;
-          setFirebaseUser(fbUser);
-          if (fbUser) {
-            try {
-              if (isReferenceSystemAdminEmail(fbUser.email)) {
-                const adminResult = await verifyAndEnsureSystemAdmin(fbUser);
-                if (adminResult.isVerifiedAdmin && adminResult.userProfile && isMounted) {
-                  const normalized = normalizeUserPermissions(adminResult.userProfile);
-                  setUser(normalized);
-                  localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
-                  setIsLoading(false);
-                  return;
-                }
-              }
-
-              const profile = await getUserProfile(fbUser.uid);
-              if (profile && isMounted) {
-                const normalized = normalizeUserPermissions(profile);
-                setUser(normalized);
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
-              }
-            } catch (err) {
-              console.warn('[Ets AMANI] Erreur chargement profil Firestore :', err);
-            }
-          } else if (isMounted) {
-            setUser(null);
-            localStorage.removeItem(STORAGE_KEY);
-          }
-
-          if (isMounted && !hasLocalSession) {
-            setIsLoading(false);
-          }
-        });
-      } else if (isMounted && !hasLocalSession) {
-        setIsLoading(false);
-      }
-    };
-
-    void restoreSession();
+      setIsLoading(false);
+    }
 
     return () => {
       isMounted = false;
+      unsubscribeAuth?.();
     };
   }, []);
 
   const signIn = useCallback(
     async (emailInput: string, passwordInput?: string) => {
-      const normalizedEmail = emailInput.trim().toLowerCase();
-
-      if (!normalizedEmail || !passwordInput) {
-        throw new Error('Veuillez renseigner votre email et votre mot de passe.');
-      }
-
-      const isRefAdmin = isReferenceSystemAdminEmail(normalizedEmail);
-
-      // Si l'utilisateur est hors-ligne et tente de se connecter en administrateur système :
-      if (!navigator.onLine && isRefAdmin) {
+      const validation = validateLoginInput(emailInput, passwordInput);
+      if (!validation.valid) {
         throw new Error(
-          "Authentification sécurisée requise : les privilèges d'Administrateur Système ne peuvent pas être accordés hors-ligne sans vérification Firebase Authentication."
+          validation.errorMessage ||
+            'Veuillez renseigner votre email et votre mot de passe.'
         );
       }
 
-      if (isFirebaseConfigured && auth) {
-        try {
-          const userCredential = await signInWithEmailAndPassword(
-            auth,
-            normalizedEmail,
-            passwordInput
-          );
-          setFirebaseUser(userCredential.user);
+      const normalizedEmail = validation.normalizedEmail;
+      const isRefAdmin = isReferenceSystemAdminEmail(normalizedEmail);
+      const isOnline =
+        typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
+          ? navigator.onLine
+          : true;
 
-          // Procédure de vérification stricte en 7 étapes pour le compte administrateur système
-          if (isRefAdmin) {
-            const adminResult = await verifyAndEnsureSystemAdmin(userCredential.user);
-            if (adminResult.isVerifiedAdmin && adminResult.userProfile) {
-              const normalized = normalizeUserPermissions(adminResult.userProfile);
-              setUser(normalized);
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
-              return;
-            }
-            throw new Error(adminResult.statusMessage || "Autorisation Administrateur Système refusée.");
-          }
-
-          const profile = await getUserProfile(userCredential.user.uid);
-          if (profile) {
-            const normalized = normalizeUserPermissions(profile);
-            if (normalized.status === 'suspended' || normalized.status === 'disabled' || normalized.status === 'rejected') {
-              await firebaseSignOut(auth);
-              setUser(null);
-              localStorage.removeItem(STORAGE_KEY);
-              throw new Error('Votre compte est suspendu ou désactivé par la Direction. Veuillez contacter l administrateur.');
-            }
-            setUser(normalized);
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
-            return;
-          }
-          throw new Error('Profil utilisateur introuvable dans la base Firestore.');
-        } catch (err: unknown) {
-          if (!navigator.onLine) {
-            if (isRefAdmin) {
-              throw new Error("Connexion réseau sécurisée requise pour l'accès Administrateur Système.");
-            }
-            const cached = localStorage.getItem(STORAGE_KEY);
-            if (cached) {
-              const parsed = JSON.parse(cached) as AppUser;
-              if (parsed.email?.toLowerCase() === normalizedEmail && parsed.role !== 'administrateur_systeme') {
-                const normalized = normalizeUserPermissions(parsed);
-                if (normalized.status === 'suspended' || normalized.status === 'disabled') {
-                  throw new Error('Compte suspendu ou révoqué.');
-                }
-                setUser(normalized);
-                return;
-              }
-            }
-            throw new Error('Connexion réseau requise pour valider votre session.');
-          }
-          const errorMessage = err instanceof Error ? err.message : 'Identifiants incorrects.';
-          throw new Error(errorMessage);
-        }
-      } else {
-        if (isRefAdmin) {
-          throw new Error("Service d'authentification Firebase non disponible pour l'accès Administrateur Système.");
-        }
-        const cached = localStorage.getItem(STORAGE_KEY);
-        if (cached) {
-          const parsed = JSON.parse(cached) as AppUser;
-          if (parsed.email?.toLowerCase() === normalizedEmail && parsed.role !== 'administrateur_systeme') {
-            const normalized = normalizeUserPermissions(parsed);
-            if (normalized.status === 'suspended' || normalized.status === 'disabled') {
-              throw new Error('Compte suspendu ou révoqué.');
-            }
-            setUser(normalized);
-            return;
-          }
-        }
-        throw new Error('Service d authentification indisponible. Veuillez vérifier votre connexion.');
+      if (!isOnline) {
+        throw new Error(
+          isRefAdmin
+            ? "Authentification sécurisée requise : les privilèges d'Administrateur Système ne peuvent pas être accordés hors-ligne sans vérification Firebase Authentication."
+            : 'Connexion Internet requise pour vérifier vos identifiants. Vérifiez votre réseau.'
+        );
       }
+
+      if (!isFirebaseConfigured || !auth) {
+        throw new Error(
+          "Service d'authentification Firebase indisponible. Vérifiez la configuration de l'application."
+        );
+      }
+
+      setAuthError(null);
+
+      let userCredential;
+      try {
+        userCredential = await signInWithEmailAndPassword(
+          auth,
+          normalizedEmail,
+          passwordInput!
+        );
+      } catch (authErr) {
+        const mapped = classifyAndMapAuthError(authErr, { phase: 'auth' });
+        setAuthStatus('unauthenticated');
+        throw new Error(mapped.message);
+      }
+
+      setFirebaseUser(userCredential.user);
+      setAuthStatus('loading_profile');
+
+      if (isRefAdmin) {
+        const adminResult = await verifyAndEnsureSystemAdmin(userCredential.user);
+        if (adminResult.isVerifiedAdmin && adminResult.userProfile) {
+          const normalized = normalizeUserPermissions(adminResult.userProfile);
+          setUser(normalized);
+          setAuthStatus(deriveDiagnosticStateFromUser(normalized));
+          setAuthError(null);
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+          } catch {
+            // ignore
+          }
+          return;
+        }
+        await firebaseSignOut(auth).catch(() => {});
+        setFirebaseUser(null);
+        setUser(null);
+        setAuthStatus('access_denied');
+        const adminMsg =
+          adminResult.statusMessage ||
+          'Autorisation Administrateur Système refusée.';
+        setAuthError(adminMsg);
+        throw new Error(adminMsg);
+      }
+
+      const resolution = await resolveAndRepairUserProfile(userCredential.user, {
+        preferServer: true,
+      });
+
+      if (resolution.profile) {
+        const normalized = normalizeUserPermissions(resolution.profile);
+        if (
+          normalized.status === 'suspended' ||
+          normalized.status === 'disabled' ||
+          normalized.status === 'rejected'
+        ) {
+          await firebaseSignOut(auth).catch(() => {});
+          setFirebaseUser(null);
+          setUser(null);
+          try {
+            localStorage.removeItem(STORAGE_KEY);
+          } catch {
+            // ignore
+          }
+          setAuthStatus(normalized.status);
+          const statusMsg =
+            normalized.status === 'suspended'
+              ? 'Votre compte est suspendu par la Direction. Veuillez contacter l’administrateur.'
+              : normalized.status === 'disabled'
+                ? 'Votre compte a été désactivé par l’administration.'
+                : 'Votre demande d’inscription a été rejetée.';
+          setAuthError(statusMsg);
+          throw new Error(statusMsg);
+        }
+
+        setUser(normalized);
+        setAuthStatus(deriveDiagnosticStateFromUser(normalized));
+        setAuthError(null);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      const failState: AuthDiagnosticState =
+        resolution.status === 'permission_denied'
+          ? 'access_denied'
+          : resolution.status === 'network_error'
+            ? 'network_error'
+            : 'profile_not_found';
+      const failMessage =
+        resolution.message ||
+        'Profil utilisateur introuvable dans la base Firestore.';
+      setUser(null);
+      setAuthStatus(failState);
+      setAuthError(failMessage);
+      throw new Error(failMessage);
     },
     []
   );
 
   const signInWithBiometrics = useCallback(
-    async (targetUser: AppUser, options?: { biometricMethod?: string }) => {
+    async (targetUser: AppUser, _options?: { biometricMethod?: string }) => {
       if (!targetUser || !targetUser.uid) {
         throw new Error('Profil utilisateur invalide pour la connexion biométrique.');
       }
@@ -296,10 +450,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         normalized.status === 'rejected'
       ) {
         throw new Error(
-          'Votre compte est suspendu ou désactivé par la Direction. Veuillez contacter l administrateur.'
+          'Votre compte est suspendu ou désactivé par la Direction. Veuillez contacter l’administrateur.'
         );
       }
       setUser(normalized);
+      setAuthStatus(deriveDiagnosticStateFromUser(normalized));
+      setAuthError(null);
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
       } catch {
@@ -320,6 +476,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     setUser(null);
     setFirebaseUser(null);
+    setAuthError(null);
+    setAuthStatus('unauthenticated');
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch {
@@ -328,7 +486,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resetPassword = useCallback(async (emailInput: string) => {
-    const normalizedEmail = emailInput.trim().toLowerCase();
+    const normalizedEmail = normalizeLoginEmail(emailInput || '');
     if (!normalizedEmail) {
       throw new Error('Veuillez saisir votre adresse email.');
     }
@@ -336,25 +494,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (isFirebaseConfigured && auth) {
       try {
         await sendPasswordResetEmail(auth, normalizedEmail);
-      } catch (err: any) {
-        const code = err?.code || '';
-        if (code === 'auth/user-not-found') {
-          throw new Error('Aucun compte enregistré avec cette adresse email.');
-        }
-        if (code === 'auth/invalid-email') {
-          throw new Error('Adresse email invalide. Veuillez vérifier votre saisie.');
-        }
-        if (code === 'auth/too-many-requests') {
-          throw new Error('Trop de tentatives. Veuillez patienter quelques minutes avant de réessayer.');
-        }
-        if (!navigator.onLine) {
-          throw new Error('Connexion Internet requise pour envoyer le lien de réinitialisation.');
-        }
-        throw new Error(
-          err instanceof Error
-            ? err.message
-            : 'Impossible d envoyer l email de réinitialisation. Veuillez réessayer.'
-        );
+      } catch (err: unknown) {
+        const mapped = classifyAndMapAuthError(err, { phase: 'reset' });
+        throw new Error(mapped.message);
       }
     } else {
       throw new Error('Service de réinitialisation indisponible hors-ligne.');
@@ -373,22 +515,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (isFirebaseConfigured && auth) {
         try {
           await confirmPasswordReset(auth, oobCode.trim(), newPassword);
-        } catch (err: any) {
-          const code = err?.code || '';
-          if (code === 'auth/expired-action-code') {
-            throw new Error('Ce code ou lien de réinitialisation a expiré. Veuillez en demander un nouveau.');
-          }
-          if (code === 'auth/invalid-action-code') {
-            throw new Error('Code de réinitialisation invalide ou déjà utilisé.');
-          }
-          if (code === 'auth/weak-password') {
-            throw new Error('Le mot de passe choisi est trop faible (minimum 6 caractères).');
-          }
-          throw new Error(
-            err instanceof Error
-              ? err.message
-              : 'Impossible de modifier le mot de passe. Veuillez réessayer.'
-          );
+        } catch (err: unknown) {
+          const mapped = classifyAndMapAuthError(err, { phase: 'reset' });
+          throw new Error(mapped.message);
         }
       } else {
         throw new Error('Service de réinitialisation indisponible hors-ligne.');
@@ -399,7 +528,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const registerPublicUser = useCallback(
     async (input: PublicRegistrationFormInput) => {
-      const normalizedEmail = input.email.trim().toLowerCase();
+      const normalizedEmail = normalizeLoginEmail(input.email);
       let uid = `candidate-${Date.now()}`;
 
       if (isFirebaseConfigured && auth) {
@@ -411,9 +540,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           );
           uid = cred.user.uid;
         } catch (err: unknown) {
-          console.warn('[Ets AMANI] Erreur création compte Auth :', err);
-          const msg = err instanceof Error ? err.message : 'Impossible de créer le compte utilisateur.';
-          throw new Error(msg);
+          const mapped = classifyAndMapAuthError(err, { phase: 'register' });
+          throw new Error(mapped.message);
         }
       }
 
@@ -442,9 +570,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         await createPendingUserProfile(uid, pendingData);
       } catch (err: unknown) {
-        console.warn('[Ets AMANI] Erreur écriture Firestore profil en attente :', err);
-        const msg = err instanceof Error ? err.message : 'Erreur lors de l enregistrement de la demande.';
-        throw new Error(msg);
+        const mapped = classifyAndMapAuthError(err, { phase: 'register' });
+        throw new Error(mapped.message);
       } finally {
         if (isFirebaseConfigured && auth) {
           try {
@@ -457,6 +584,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       setUser(null);
       setFirebaseUser(null);
+      setAuthStatus('unauthenticated');
       try {
         localStorage.removeItem(STORAGE_KEY);
       } catch {
@@ -486,7 +614,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (rawManaged) {
           const list = JSON.parse(rawManaged);
           if (Array.isArray(list)) {
-            const idx = list.findIndex((item: any) => item?.uid === user.uid);
+            const idx = list.findIndex((item: { uid?: string }) => item?.uid === user.uid);
             if (idx >= 0) {
               list[idx] = { ...list[idx], photoURL: photoDataUrl || null };
               localStorage.setItem('ets_amani_local_managed_users', JSON.stringify(list));
@@ -546,7 +674,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isReferenceSystemAdminEmail(user.email);
 
       if (input.email !== undefined) {
-        const candidateEmail = input.email.trim().toLowerCase();
+        const candidateEmail = normalizeLoginEmail(input.email);
         if (
           isAdminAccount &&
           candidateEmail !== REFERENCE_SYSTEM_ADMIN_EMAIL.toLowerCase()
@@ -597,7 +725,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (rawManaged) {
           const list = JSON.parse(rawManaged);
           if (Array.isArray(list)) {
-            const idx = list.findIndex((item: any) => item?.uid === user.uid);
+            const idx = list.findIndex((item: { uid?: string }) => item?.uid === user.uid);
             if (idx >= 0) {
               list[idx] = {
                 ...list[idx],
@@ -619,10 +747,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (isFirebaseConfigured && user.uid) {
+        // N'envoyer que les champs autorisés par firestore.rules pour le propriétaire
         try {
           await updateUserProfile(user.uid, {
             displayName: trimmedName,
-            email: newEmail || null,
             phone: newPhone || null,
             photoURL: newPhoto || null,
           });
@@ -683,20 +811,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user]
   );
 
-  const refreshUser = useCallback(async () => {
-    if (!user) return;
-    if (isFirebaseConfigured && user.uid) {
-      try {
-        const fresh = await getUserProfile(user.uid);
-        if (fresh) {
-          const normalized = normalizeUserPermissions(fresh);
-          setUser(normalized);
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
-        }
-      } catch {
-        // ignore
-      }
+  const refreshUser = useCallback(async (): Promise<AppUser | null> => {
+    const targetUid = auth?.currentUser?.uid || user?.uid;
+    if (!targetUid || !isFirebaseConfigured) {
+      return user;
     }
+
+    try {
+      const fresh = await getUserProfile(targetUid, { preferServer: true });
+      if (fresh) {
+        const normalized = normalizeUserPermissions(fresh);
+        setUser(normalized);
+        setAuthStatus(deriveDiagnosticStateFromUser(normalized));
+        setAuthError(null);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+        } catch {
+          // ignore
+        }
+        return normalized;
+      }
+    } catch (err) {
+      const mapped = classifyAndMapAuthError(err, { phase: 'profile' });
+      setAuthError(mapped.message);
+    }
+    return null;
   }, [user]);
 
   const value = useMemo<AuthContextValue>(() => {
@@ -731,7 +870,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       firebaseUser,
       isAuthenticated: !!user,
       isLoading,
-      role: normalizedRole as UserRole,
+      authStatus,
+      authError,
+      clearAuthError,
+      role: (normalizedRole || null) as UserRole | null,
       isAdministrateurSysteme: normalizedRole === 'administrateur_systeme',
       isDirecteurGeneral: normalizedRole === 'directeur_general',
       isAdministrateurAgence: normalizedRole === 'administrateur_agence',
@@ -754,6 +896,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     user,
     firebaseUser,
     isLoading,
+    authStatus,
+    authError,
+    clearAuthError,
     signIn,
     signInWithBiometrics,
     signOut,

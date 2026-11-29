@@ -55,6 +55,8 @@ import {
   appointDirectorGeneral,
   createAdministrativeUser,
   getAllSystemUsers,
+  isLegacyUnlinkedUid,
+  reconcileLegacyUserUid,
   updateManagedUserStatus,
   type ManagedUser,
 } from '../../services/SystemUserService';
@@ -363,6 +365,12 @@ export default function AdministrateurSystemeDashboard() {
   const [newUserPassword, setNewUserPassword] = useState('');
   const [showNewUserPassword, setShowNewUserPassword] = useState(false);
   const [isCreatingUser, setIsCreatingUser] = useState(false);
+  const [errorFeedback, setErrorFeedback] = useState<string | null>(null);
+
+  // Modal Réconciliation UID hérité (non destructive)
+  const [reconcileTarget, setReconcileTarget] = useState<ManagedUser | null>(null);
+  const [reconcileRealUid, setReconcileRealUid] = useState('');
+  const [isReconcilingUid, setIsReconcilingUid] = useState(false);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -439,6 +447,7 @@ export default function AdministrateurSystemeDashboard() {
     e.preventDefault();
     if (!user || !dgName.trim() || !dgEmail.trim()) return;
     setIsAppointingDg(true);
+    setErrorFeedback(null);
     try {
       await appointDirectorGeneral(
         {
@@ -458,8 +467,10 @@ export default function AdministrateurSystemeDashboard() {
       setFeedback('Le Directeur Général a été nommé avec succès.');
       setTimeout(() => setFeedback(null), 3500);
       await fetchUsers();
-    } catch {
-      setFeedback('Impossible de nommer le Directeur Général.');
+    } catch (err) {
+      setErrorFeedback(
+        err instanceof Error ? err.message : 'Impossible de nommer le Directeur Général.'
+      );
     } finally {
       setIsAppointingDg(false);
     }
@@ -469,6 +480,7 @@ export default function AdministrateurSystemeDashboard() {
     e.preventDefault();
     if (!user || !newUserName.trim() || !newUserEmail.trim()) return;
     setIsCreatingUser(true);
+    setErrorFeedback(null);
     try {
       await createAdministrativeUser(
         {
@@ -494,10 +506,39 @@ export default function AdministrateurSystemeDashboard() {
       setFeedback('Nouvel utilisateur créé avec succès.');
       setTimeout(() => setFeedback(null), 3500);
       await fetchUsers();
-    } catch {
-      setFeedback("Erreur lors de la création de l'utilisateur.");
+    } catch (err) {
+      setErrorFeedback(
+        err instanceof Error ? err.message : "Erreur lors de la création de l'utilisateur."
+      );
     } finally {
       setIsCreatingUser(false);
+    }
+  };
+
+  const handleReconcileLegacyUid = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !reconcileTarget || !reconcileRealUid.trim()) return;
+    setIsReconcilingUid(true);
+    setErrorFeedback(null);
+    try {
+      await reconcileLegacyUserUid(
+        reconcileTarget.uid,
+        reconcileRealUid.trim(),
+        { uid: user.uid, name: user.displayName, role: user.role }
+      );
+      setFeedback(
+        `Profil « ${reconcileTarget.displayName} » réconcilié vers l'UID Firebase ${reconcileRealUid.trim()}.`
+      );
+      setReconcileTarget(null);
+      setReconcileRealUid('');
+      await fetchUsers();
+      setTimeout(() => setFeedback(null), 4000);
+    } catch (err) {
+      setErrorFeedback(
+        err instanceof Error ? err.message : "Erreur lors de la réconciliation d'UID."
+      );
+    } finally {
+      setIsReconcilingUid(false);
     }
   };
 
@@ -779,6 +820,19 @@ export default function AdministrateurSystemeDashboard() {
                   </select>
                 </div>
 
+                {errorFeedback && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/50 p-3 text-xs font-semibold text-red-800 dark:text-red-300">
+                    <p>{errorFeedback}</p>
+                    <button
+                      type="button"
+                      onClick={() => setErrorFeedback(null)}
+                      className="rounded p-0.5 hover:bg-red-100 dark:hover:bg-red-900"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 font-bold uppercase text-slate-500 dark:text-slate-400 text-[10px]">
@@ -790,7 +844,9 @@ export default function AdministrateurSystemeDashboard() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {filteredUsers.map((u) => (
+                      {filteredUsers.map((u) => {
+                        const legacyUnlinked = isLegacyUnlinkedUid(u.uid);
+                        return (
                         <tr key={u.uid} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                           <td className="p-2.5">
                             <div className="flex items-center gap-2.5">
@@ -807,6 +863,11 @@ export default function AdministrateurSystemeDashboard() {
                                 <p className="text-[11px] text-slate-400 truncate">
                                   {u.email || u.phone || '—'}
                                 </p>
+                                {legacyUnlinked && (
+                                  <span className="mt-0.5 inline-block rounded bg-amber-100 dark:bg-amber-950/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                                    UID local hérité : {u.uid}
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </td>
@@ -839,26 +900,41 @@ export default function AdministrateurSystemeDashboard() {
                             </span>
                           </td>
                           <td className="p-2.5 text-right">
-                            {u.status === 'active' ? (
-                              <button
-                                type="button"
-                                onClick={() => void handleStatusChange(u.uid, 'disabled')}
-                                className="rounded-lg border border-red-200 dark:border-red-800 px-2.5 py-1 text-[11px] font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50"
-                              >
-                                Désactiver
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => void handleStatusChange(u.uid, 'active')}
-                                className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
-                              >
-                                Activer
-                              </button>
-                            )}
+                            <div className="flex items-center justify-end gap-1.5">
+                              {legacyUnlinked && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setReconcileTarget(u);
+                                    setReconcileRealUid('');
+                                  }}
+                                  className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100"
+                                >
+                                  Lier UID Firebase
+                                </button>
+                              )}
+                              {u.status === 'active' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleStatusChange(u.uid, 'disabled')}
+                                  className="rounded-lg border border-red-200 dark:border-red-800 px-2.5 py-1 text-[11px] font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50"
+                                >
+                                  Désactiver
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleStatusChange(u.uid, 'active')}
+                                  className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                                >
+                                  Activer
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -1218,6 +1294,71 @@ export default function AdministrateurSystemeDashboard() {
                     className="rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-4 py-2 font-bold text-white dark:text-[#0B192C] hover:opacity-95 disabled:opacity-50"
                   >
                     {isCreatingUser ? 'Création...' : "Créer l'utilisateur"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+        {/* Modal Réconciliation UID hérité */}
+        {reconcileTarget && (
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setReconcileTarget(null);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[2px]"
+          >
+            <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl space-y-4 text-slate-900 dark:text-slate-100">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div>
+                  <h3 className="text-base font-bold">Lier un profil hérité à Firebase Auth</h3>
+                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    Copie non destructive des rôles et agences vers le vrai UID Firebase Authentication.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReconcileTarget(null)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <form onSubmit={handleReconcileLegacyUid} className="space-y-3 text-xs">
+                <div className="rounded-lg bg-slate-50 dark:bg-slate-800/70 p-3 space-y-1">
+                  <p className="font-bold">{reconcileTarget.displayName}</p>
+                  <p className="text-slate-500">{reconcileTarget.email || '—'}</p>
+                  <p className="font-mono text-[11px] text-amber-700 dark:text-amber-300">
+                    Ancien ID : {reconcileTarget.uid}
+                  </p>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    UID réel dans Firebase Authentication *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={reconcileRealUid}
+                    onChange={(e) => setReconcileRealUid(e.target.value)}
+                    placeholder="Ex: xYz91AbCdEf..."
+                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-2.5 font-mono text-slate-900 dark:text-white outline-none"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setReconcileTarget(null)}
+                    className="rounded-lg border border-slate-200 dark:border-slate-700 px-3.5 py-2 font-semibold"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isReconcilingUid}
+                    className="rounded-lg bg-amber-600 px-4 py-2 font-bold text-white hover:bg-amber-700 disabled:opacity-50"
+                  >
+                    {isReconcilingUid ? 'Réconciliation...' : 'Migrer vers cet UID'}
                   </button>
                 </div>
               </form>

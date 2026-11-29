@@ -39,25 +39,22 @@ export default function ApprovalPendingPage() {
     try {
       setIsRefreshing(true);
       setStatusFeedback(null);
-      if (refreshUser) {
-        await refreshUser();
-      } else {
-        window.location.reload();
-        return;
-      }
+      const latestUser = refreshUser ? await refreshUser() : null;
+      const evaluatedUser = latestUser || user;
 
       const isAccountActiveAndApproved =
-        user?.isApproved && (user?.status === 'active' || user?.status === 'approved');
+        evaluatedUser?.isApproved &&
+        (evaluatedUser?.status === 'active' || evaluatedUser?.status === 'approved');
 
       if (isAccountActiveAndApproved) {
         window.location.href = '/';
       } else {
         setStatusFeedback(
-          user?.status === 'suspended'
+          evaluatedUser?.status === 'suspended'
             ? 'Votre compte a été suspendu par la Direction.'
-            : user?.status === 'disabled'
+            : evaluatedUser?.status === 'disabled'
             ? 'Votre compte a été désactivé.'
-            : user?.status === 'rejected'
+            : evaluatedUser?.status === 'rejected'
             ? 'Votre demande d’inscription a été rejetée.'
             : "Votre compte n'a pas encore été validé par la Direction."
         );
@@ -70,7 +67,7 @@ export default function ApprovalPendingPage() {
     }
   };
 
-  // Action : Déconnexion forcée et nettoyage total
+  // Action : Déconnexion ciblée sans effacer les données locales métier/Dexie
   const handleLogout = async () => {
     try {
       setIsLoggingOut(true);
@@ -80,8 +77,11 @@ export default function ApprovalPendingPage() {
     } catch (err) {
       console.warn('[Ets AMANI] Erreur déconnexion Firebase :', err);
     } finally {
-      localStorage.clear();
-      sessionStorage.clear();
+      try {
+        localStorage.removeItem('ets_amani_session_user');
+      } catch {
+        // ignore
+      }
       window.location.href = '/login';
     }
   };

@@ -58,12 +58,6 @@ export async function getAgencyUsers(
     return [];
   }
 
-  const usersMap = new Map<string, AgencyUser>();
-
-  getLocalCachedUsers()
-    .filter((u) => u.agencyId === normalizedAgencyId)
-    .forEach((u) => usersMap.set(u.uid, u));
-
   try {
     const reference = collection(db, USERS_COLLECTION);
     const usersQuery = query(
@@ -72,13 +66,13 @@ export async function getAgencyUsers(
     );
 
     const snapshot = await getDocs(usersQuery);
-    snapshot.docs.forEach((document) => {
+    const firestoreUsers: AgencyUser[] = snapshot.docs.map((document) => {
       const data = document.data();
       const uid = typeof data.uid === 'string' && data.uid ? data.uid : document.id;
-      usersMap.set(uid, {
+      return {
         uid,
         displayName: typeof data.displayName === 'string' ? data.displayName : 'Utilisateur',
-        email: typeof data.email === 'string' ? data.email : undefined,
+        email: typeof data.email === 'string' ? data.email.trim().toLowerCase() : undefined,
         phone: typeof data.phone === 'string' ? data.phone : undefined,
         photoURL: typeof data.photoURL === 'string' ? data.photoURL : null,
         role: data.role as UserRole,
@@ -86,15 +80,19 @@ export async function getAgencyUsers(
         agencyId: typeof data.agencyId === 'string' ? data.agencyId : null,
         status: data.status as AccountStatus,
         isApproved: data.isApproved === true,
-      });
+      };
     });
+
+    if (firestoreUsers.length > 0) {
+      return firestoreUsers.sort((a, b) => a.displayName.localeCompare(b.displayName));
+    }
   } catch (error) {
     console.warn('Ets AMANI - lecture locale des utilisateurs d agence :', error);
   }
 
-  return Array.from(usersMap.values()).sort((a, b) =>
-    a.displayName.localeCompare(b.displayName),
-  );
+  return getLocalCachedUsers()
+    .filter((u) => u.agencyId === normalizedAgencyId)
+    .sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
 export async function getAgencyUsersByRole(
@@ -106,12 +104,6 @@ export async function getAgencyUsersByRole(
     return [];
   }
 
-  const usersMap = new Map<string, AgencyUser>();
-
-  getLocalCachedUsers()
-    .filter((u) => u.agencyId === normalizedAgencyId && u.role === role)
-    .forEach((u) => usersMap.set(u.uid, u));
-
   try {
     const reference = collection(db, USERS_COLLECTION);
     const usersQuery = query(
@@ -121,13 +113,13 @@ export async function getAgencyUsersByRole(
     );
 
     const snapshot = await getDocs(usersQuery);
-    snapshot.docs.forEach((document) => {
+    const firestoreUsers: AgencyUser[] = snapshot.docs.map((document) => {
       const data = document.data();
       const uid = typeof data.uid === 'string' && data.uid ? data.uid : document.id;
-      usersMap.set(uid, {
+      return {
         uid,
         displayName: typeof data.displayName === 'string' ? data.displayName : 'Utilisateur',
-        email: typeof data.email === 'string' ? data.email : undefined,
+        email: typeof data.email === 'string' ? data.email.trim().toLowerCase() : undefined,
         phone: typeof data.phone === 'string' ? data.phone : undefined,
         photoURL: typeof data.photoURL === 'string' ? data.photoURL : null,
         role: data.role as UserRole,
@@ -135,15 +127,19 @@ export async function getAgencyUsersByRole(
         agencyId: typeof data.agencyId === 'string' ? data.agencyId : null,
         status: data.status as AccountStatus,
         isApproved: data.isApproved === true,
-      });
+      };
     });
+
+    if (firestoreUsers.length > 0) {
+      return firestoreUsers.sort((a, b) => a.displayName.localeCompare(b.displayName));
+    }
   } catch (error) {
     console.warn(`Ets AMANI - lecture locale des utilisateurs (${role}) de l agence :`, error);
   }
 
-  return Array.from(usersMap.values()).sort((a, b) =>
-    a.displayName.localeCompare(b.displayName),
-  );
+  return getLocalCachedUsers()
+    .filter((u) => u.agencyId === normalizedAgencyId && u.role === role)
+    .sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
 export interface AgencyUserStats {
