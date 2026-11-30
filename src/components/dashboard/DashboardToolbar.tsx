@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Grid2X2, List, Search } from 'lucide-react';
+import { Grid2X2, List, Search, X } from 'lucide-react';
 
 export type DashboardViewMode = 'list' | 'grid' | 'compact';
 
@@ -42,8 +42,18 @@ export default function DashboardToolbar({
               value={searchValue}
               onChange={(event) => onSearchChange(event.target.value)}
               placeholder={searchPlaceholder}
-              className="h-8 w-full rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/60 pl-8 pr-3 text-xs text-slate-900 dark:text-white outline-none transition placeholder:text-slate-400 focus:border-slate-400 dark:focus:border-slate-500 focus:bg-white dark:focus:bg-slate-800"
+              className="h-8 w-full rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/60 pl-8 pr-7 text-xs text-slate-900 dark:text-white outline-none transition placeholder:text-slate-400 focus:border-slate-400 dark:focus:border-slate-500 focus:bg-white dark:focus:bg-slate-800"
             />
+            {searchValue && (
+              <button
+                type="button"
+                aria-label="Effacer la recherche"
+                onClick={() => onSearchChange('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         )}
         {children}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeftRight,
   Building2,
@@ -17,6 +17,10 @@ interface UnifiedExecutiveOverviewProps {
   kicker?: string;
   title?: string;
   subtitle?: string;
+  topToolbar?: ReactNode;
+  topModulesSlot?: ReactNode;
+  extraKpisSlot?: ReactNode;
+  isSearching?: boolean;
   onNewTransfer?: () => void;
   onNewOperation?: () => void;
   onViewAgencies?: () => void;
@@ -30,6 +34,10 @@ export default function UnifiedExecutiveOverview({
   kicker = 'SUPERVISION INSTITUTIONNELLE',
   title = 'Tableau de bord',
   subtitle = "Vue consolidée de l'ensemble des agences du réseau.",
+  topToolbar,
+  topModulesSlot,
+  extraKpisSlot,
+  isSearching = false,
   onNewTransfer,
   onNewOperation,
   onViewAgencies,
@@ -224,6 +232,14 @@ export default function UnifiedExecutiveOverview({
         )}
       </div>
 
+      {/* Barre de recherche & contrôles en haut */}
+      {topToolbar}
+
+      {/* Si recherche active, résultats des modules immédiatement sous la barre */}
+      {isSearching && topModulesSlot}
+
+      {extraKpisSlot}
+
       {/* 8 KPI Cards Compactes */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <button
@@ -368,6 +384,9 @@ export default function UnifiedExecutiveOverview({
           </div>
         </button>
       </div>
+
+      {/* Grille unifiée de modules (hors recherche active) */}
+      {!isSearching && topModulesSlot}
 
       {/* Activité 7 jours & Réseau d'agences */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">

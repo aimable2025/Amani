@@ -8,8 +8,6 @@ import {
   FileText,
   Flame,
   MessageSquare,
-  RefreshCw,
-  Search,
   Share2,
   Shield,
   ShieldCheck,
@@ -26,7 +24,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import AppLayout from '../../components/layout/AppLayout';
-import UserAvatar from '../../components/common/UserAvatar';
 import DashboardModuleCard from '../../components/dashboard/DashboardModuleCard';
 import DashboardModuleGrid from '../../components/dashboard/DashboardModuleGrid';
 import WorkspaceNavigationHeader from '../../components/dashboard/WorkspaceNavigationHeader';
@@ -48,6 +45,7 @@ import AgenciesModule from './components/AgenciesModule';
 import InternalNumbersModule from './components/InternalNumbersModule';
 import CommandesClientsModule from './components/CommandesClientsModule';
 import FinancialSupervisionModule from './components/FinancialSupervisionModule';
+import UserDatabaseModule from './components/UserDatabaseModule';
 import UnifiedExecutiveOverview from '../../components/dashboard/UnifiedExecutiveOverview';
 import { getAgencies, type Agency } from '../../services/AgencyService';
 import { startFinancialNotificationWatcher } from '../../services/LocalNotificationService';
@@ -55,12 +53,10 @@ import {
   appointDirectorGeneral,
   createAdministrativeUser,
   getAllSystemUsers,
-  isLegacyUnlinkedUid,
   reconcileLegacyUserUid,
-  updateManagedUserStatus,
   type ManagedUser,
 } from '../../services/SystemUserService';
-import type { AccountStatus, UserCategory, UserFunction, UserRole } from '../../types/auth';
+import type { UserCategory, UserFunction, UserRole } from '../../types/auth';
 
 type ActiveView =
   | 'overview'
@@ -131,13 +127,13 @@ const SYSTEM_VIEWS_META: Record<
     category: 'Gouvernance',
   },
   agencies: {
-    title: 'Réseau des Agences',
-    description: "Gestion des succursales, guichets et administrateurs d'agence",
+    title: 'Base de données des agences',
+    description: "Registre unifié Cloud Firestore & Dexie des succursales, guichets, responsables et exports",
     category: 'Réseau',
   },
   users: {
-    title: 'Gestion des Comptes & Rôles',
-    description: "Attribution des privilèges, statuts d'activité et affectations aux agences",
+    title: 'Base de données utilisateurs',
+    description: 'Registre unifié Cloud Firestore & Dexie, rôles RBAC, agences et exports',
     category: 'Personnel',
   },
   registrations: {
@@ -185,9 +181,9 @@ const SYSTEM_MODULE_CARDS: Array<{
   {
     id: 'users',
     pole: '01. Gouvernance, Personnel & Agences',
-    title: 'Gestion des Comptes & Rôles',
-    shortTitle: 'Utilisateurs',
-    description: 'Consulter, activer, bloquer et modifier les attributions de privilèges.',
+    title: 'Base de données utilisateurs',
+    shortTitle: 'BDD Utilisateurs',
+    description: 'Registre complet Cloud & Dexie, filtres multi-critères, édition et exports.',
     icon: Users,
     variant: 'primary',
   },
@@ -213,9 +209,9 @@ const SYSTEM_MODULE_CARDS: Array<{
   {
     id: 'agencies',
     pole: '01. Gouvernance, Personnel & Agences',
-    title: 'Réseau des Agences',
-    shortTitle: 'Agences',
-    description: "Création, modification et supervision des succursales et responsables.",
+    title: 'Base de données des agences',
+    shortTitle: 'BDD Agences',
+    description: 'Registre complet Cloud & Dexie, filtres multi-critères, statuts, édition et exports.',
     icon: Building2,
     variant: 'primary',
   },
@@ -336,9 +332,7 @@ export default function AdministrateurSystemeDashboard() {
   const [activeView, setActiveView] = useState<ActiveView>('overview');
   const [systemUsers, setSystemUsers] = useState<ManagedUser[]>([]);
   const [agencies, setAgencies] = useState<Agency[]>([]);
-  const [loadingUsers, setLoadingUsers] = useState(false);
-  const [userSearch, setUserSearch] = useState('');
-  const [roleFilter, setRoleFilter] = useState<string>('all');
+  const [usersRefreshTrigger, setUsersRefreshTrigger] = useState(0);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [moduleSearch, setModuleSearch] = useState('');
   const [viewMode, setViewMode] = useState<DashboardViewMode>('grid');
@@ -384,7 +378,6 @@ export default function AdministrateurSystemeDashboard() {
   }, []);
 
   const fetchUsers = async () => {
-    setLoadingUsers(true);
     try {
       const [list, agencyList] = await Promise.all([
         getAllSystemUsers(),
@@ -392,10 +385,9 @@ export default function AdministrateurSystemeDashboard() {
       ]);
       setSystemUsers(list);
       setAgencies(agencyList);
+      setUsersRefreshTrigger((prev) => prev + 1);
     } catch {
       // ignore
-    } finally {
-      setLoadingUsers(false);
     }
   };
 
@@ -412,36 +404,6 @@ export default function AdministrateurSystemeDashboard() {
       (u) => u.role === 'directeur_general' && u.status === 'active'
     );
   }, [systemUsers]);
-
-  const filteredUsers = useMemo(() => {
-    return systemUsers.filter((u) => {
-      if (roleFilter !== 'all' && u.role !== roleFilter) return false;
-      if (!userSearch.trim()) return true;
-      const q = userSearch.toLowerCase();
-      return (
-        u.displayName.toLowerCase().includes(q) ||
-        (u.email || '').toLowerCase().includes(q) ||
-        (u.phone || '').includes(q) ||
-        u.role.toLowerCase().includes(q)
-      );
-    });
-  }, [systemUsers, roleFilter, userSearch]);
-
-  const handleStatusChange = async (targetUid: string, nextStatus: AccountStatus) => {
-    if (!user) return;
-    try {
-      await updateManagedUserStatus(
-        targetUid,
-        nextStatus,
-        { uid: user.uid, name: user.displayName, role: user.role }
-      );
-      setFeedback(`Statut mis à jour vers « ${nextStatus} ».`);
-      setTimeout(() => setFeedback(null), 3000);
-      await fetchUsers();
-    } catch {
-      setFeedback('Erreur lors de la mise à jour du statut.');
-    }
-  };
 
   const handleAppointDg = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -604,10 +566,104 @@ export default function AdministrateurSystemeDashboard() {
       <div className="space-y-4">
         {activeView === 'overview' ? (
           <div className="space-y-4">
+            {feedback && (
+              <div className="flex items-center gap-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 p-3 text-xs font-semibold text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <p>{feedback}</p>
+              </div>
+            )}
+
             <UnifiedExecutiveOverview
               kicker="ADMINISTRATEUR SYSTÈME"
               title={`Bonjour, ${user?.displayName?.split(' ')[0] || 'Administrateur'}`}
               subtitle="Supervision technique, comptes privilégiés et infrastructure du réseau."
+              isSearching={moduleSearch.trim() !== ''}
+              topToolbar={
+                <DashboardToolbar
+                  viewMode={viewMode}
+                  onViewModeChange={setViewMode}
+                  searchValue={moduleSearch}
+                  onSearchChange={setModuleSearch}
+                  searchPlaceholder="Rechercher un module système..."
+                >
+                  <div className="hidden sm:flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setShowAddUserModal(true)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-2.5 py-1.5 text-[11px] font-bold text-white dark:text-[#0B192C] hover:opacity-95 transition whitespace-nowrap"
+                    >
+                      <UserPlus className="h-3.5 w-3.5" />
+                      <span>Nouveau compte</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowDgModal(true)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition whitespace-nowrap"
+                    >
+                      <Shield className="h-3.5 w-3.5" />
+                      <span>{currentDg ? 'Remplacer DG' : 'Nommer DG'}</span>
+                    </button>
+                  </div>
+                </DashboardToolbar>
+              }
+              topModulesSlot={(() => {
+                const q = moduleSearch.trim().toLowerCase();
+                const filteredModules = q
+                  ? SYSTEM_MODULE_CARDS.filter(
+                      (m) =>
+                        m.title.toLowerCase().includes(q) ||
+                        m.shortTitle.toLowerCase().includes(q) ||
+                        m.description.toLowerCase().includes(q)
+                    )
+                  : SYSTEM_MODULE_CARDS;
+
+                if (filteredModules.length === 0) {
+                  return (
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-8 text-center">
+                      <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                        Aucun module système ne correspond à votre recherche
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setModuleSearch('')}
+                        className="mt-3 rounded-lg bg-slate-900 dark:bg-[#C58B39] px-3 py-1.5 text-xs font-bold text-white dark:text-[#0B192C]"
+                      >
+                        Réinitialiser la recherche
+                      </button>
+                    </div>
+                  );
+                }
+
+                return (
+                  <DashboardModuleGrid
+                    columns={4}
+                    layout={viewMode === 'list' ? 'list' : 'grid'}
+                  >
+                    {filteredModules.map((item) => (
+                      <DashboardModuleCard
+                        key={item.id}
+                        title={item.title}
+                        shortTitle={item.shortTitle}
+                        description={item.description}
+                        icon={item.icon}
+                        variant={item.variant}
+                        badge={
+                          item.id === 'users'
+                            ? `${systemUsers.length}`
+                            : item.id === 'agencies'
+                              ? `${agencies.length}`
+                              : item.badge
+                        }
+                        layout={viewMode === 'list' ? 'list' : 'tile'}
+                        onClick={() => {
+                          setActiveView(item.id);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                      />
+                    ))}
+                  </DashboardModuleGrid>
+                );
+              })()}
               onNewTransfer={() => {
                 setActiveView('transfers');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -633,91 +689,6 @@ export default function AdministrateurSystemeDashboard() {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
             />
-
-            {feedback && (
-              <div className="flex items-center gap-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 p-3 text-xs font-semibold text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <p>{feedback}</p>
-              </div>
-            )}
-
-            <DashboardToolbar
-              viewMode={viewMode}
-              onViewModeChange={setViewMode}
-              searchValue={moduleSearch}
-              onSearchChange={setModuleSearch}
-              searchPlaceholder="Rechercher un module système..."
-            >
-              <div className="hidden sm:flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setShowAddUserModal(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-2.5 py-1.5 text-[11px] font-bold text-white dark:text-[#0B192C] hover:opacity-95 transition whitespace-nowrap"
-                >
-                  <UserPlus className="h-3.5 w-3.5" />
-                  <span>Nouveau compte</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowDgModal(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition whitespace-nowrap"
-                >
-                  <Shield className="h-3.5 w-3.5" />
-                  <span>{currentDg ? 'Remplacer DG' : 'Nommer DG'}</span>
-                </button>
-              </div>
-            </DashboardToolbar>
-
-            <div className="space-y-4">
-              {Array.from(new Set(SYSTEM_MODULE_CARDS.map((m) => m.pole))).map((pole) => {
-                const poleModules = SYSTEM_MODULE_CARDS.filter(
-                  (m) =>
-                    m.pole === pole &&
-                    (!moduleSearch.trim() ||
-                      m.title.toLowerCase().includes(moduleSearch.toLowerCase()) ||
-                      m.shortTitle.toLowerCase().includes(moduleSearch.toLowerCase()) ||
-                      m.description.toLowerCase().includes(moduleSearch.toLowerCase()))
-                );
-                if (poleModules.length === 0) return null;
-
-                return (
-                  <div key={pole} className="space-y-2">
-                    <div className="border-b border-slate-200/80 dark:border-slate-800 pb-1.5">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                        {pole}
-                      </h3>
-                    </div>
-                    <DashboardModuleGrid
-                      columns={4}
-                      layout={viewMode === 'list' ? 'list' : 'grid'}
-                    >
-                      {poleModules.map((item) => (
-                        <DashboardModuleCard
-                          key={item.id}
-                          title={item.title}
-                          shortTitle={item.shortTitle}
-                          description={item.description}
-                          icon={item.icon}
-                          variant={item.variant}
-                          badge={
-                            item.id === 'users'
-                              ? `${systemUsers.length}`
-                              : item.id === 'agencies'
-                                ? `${agencies.length}`
-                                : item.badge
-                          }
-                          layout={viewMode === 'list' ? 'list' : 'tile'}
-                          onClick={() => {
-                            setActiveView(item.id);
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                          }}
-                        />
-                      ))}
-                    </DashboardModuleGrid>
-                  </div>
-                );
-              })}
-            </div>
           </div>
         ) : (
           <div className="space-y-4">
@@ -753,73 +724,9 @@ export default function AdministrateurSystemeDashboard() {
               }}
             />
 
-            {/* VUE USERS */}
+            {/* VUE USERS — BASE DE DONNÉES UTILISATEURS */}
             {activeView === 'users' && (
-              <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                      Utilisateurs & Droits d&apos;Accès
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                      {systemUsers.length} comptes enregistrés dans le système
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void fetchUsers()}
-                      disabled={loadingUsers}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
-                    >
-                      <RefreshCw className={`h-3.5 w-3.5 ${loadingUsers ? 'animate-spin' : ''}`} />
-                      Actualiser
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowDgModal(true)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/60 px-3 py-1.5 text-xs font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100"
-                    >
-                      <Shield className="h-3.5 w-3.5" />
-                      {currentDg ? 'Remplacer DG' : 'Nommer DG'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowAddUserModal(true)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3.5 py-1.5 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-95"
-                    >
-                      <UserPlus className="h-3.5 w-3.5" />
-                      Nouveau compte
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="text"
-                      value={userSearch}
-                      onChange={(e) => setUserSearch(e.target.value)}
-                      placeholder="Rechercher par nom, email, téléphone, rôle..."
-                      className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 pl-9 pr-3 text-xs text-slate-900 dark:text-white outline-none focus:bg-white dark:focus:bg-slate-800"
-                    />
-                  </div>
-                  <select
-                    value={roleFilter}
-                    onChange={(e) => setRoleFilter(e.target.value)}
-                    className="h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-3 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none"
-                  >
-                    <option value="all">Tous les rôles</option>
-                    <option value="administrateur_systeme">Administrateur Système</option>
-                    <option value="directeur_general">Directeur Général</option>
-                    <option value="administrateur_agence">Admin Agence</option>
-                    <option value="agent">Agent</option>
-                    <option value="client">Client</option>
-                    <option value="abonne">Abonné</option>
-                  </select>
-                </div>
-
+              <div className="space-y-4">
                 {errorFeedback && (
                   <div className="flex items-center justify-between gap-2 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/50 p-3 text-xs font-semibold text-red-800 dark:text-red-300">
                     <p>{errorFeedback}</p>
@@ -832,112 +739,37 @@ export default function AdministrateurSystemeDashboard() {
                     </button>
                   </div>
                 )}
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 font-bold uppercase text-slate-500 dark:text-slate-400 text-[10px]">
-                      <tr>
-                        <th className="p-2.5">Utilisateur</th>
-                        <th className="p-2.5">Rôle & Agence</th>
-                        <th className="p-2.5">Statut</th>
-                        <th className="p-2.5 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {filteredUsers.map((u) => {
-                        const legacyUnlinked = isLegacyUnlinkedUid(u.uid);
-                        return (
-                        <tr key={u.uid} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                          <td className="p-2.5">
-                            <div className="flex items-center gap-2.5">
-                              <UserAvatar
-                                name={u.displayName}
-                                photoURL={u.photoURL}
-                                email={u.email}
-                                size="sm"
-                              />
-                              <div className="min-w-0">
-                                <p className="font-bold text-slate-900 dark:text-white truncate">
-                                  {u.displayName}
-                                </p>
-                                <p className="text-[11px] text-slate-400 truncate">
-                                  {u.email || u.phone || '—'}
-                                </p>
-                                {legacyUnlinked && (
-                                  <span className="mt-0.5 inline-block rounded bg-amber-100 dark:bg-amber-950/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300">
-                                    UID local hérité : {u.uid}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-                          <td className="p-2.5">
-                            <span className="inline-block rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-700 dark:text-slate-300">
-                              {u.role}
-                            </span>
-                            {u.function && (
-                              <span className="ml-1 inline-block rounded bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 text-[10px] font-bold uppercase text-blue-700 dark:text-blue-300">
-                                {u.function.replace(/_/g, ' ')}
-                              </span>
-                            )}
-                            {u.agencyId && (
-                              <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400">
-                                ({u.agencyId})
-                              </span>
-                            )}
-                          </td>
-                          <td className="p-2.5">
-                            <span
-                              className={`inline-block rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
-                                u.status === 'active'
-                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
-                                  : u.status === 'disabled'
-                                    ? 'bg-red-100 text-red-800 dark:bg-red-950/70 dark:text-red-300'
-                                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
-                              }`}
-                            >
-                              {u.status}
-                            </span>
-                          </td>
-                          <td className="p-2.5 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
-                              {legacyUnlinked && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setReconcileTarget(u);
-                                    setReconcileRealUid('');
-                                  }}
-                                  className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:bg-amber-100"
-                                >
-                                  Lier UID Firebase
-                                </button>
-                              )}
-                              {u.status === 'active' ? (
-                                <button
-                                  type="button"
-                                  onClick={() => void handleStatusChange(u.uid, 'disabled')}
-                                  className="rounded-lg border border-red-200 dark:border-red-800 px-2.5 py-1 text-[11px] font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50"
-                                >
-                                  Désactiver
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => void handleStatusChange(u.uid, 'active')}
-                                  className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
-                                >
-                                  Activer
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                <UserDatabaseModule
+                  canEdit={true}
+                  canCreateUser={true}
+                  canAppointDg={true}
+                  canReconcileLegacyUid={true}
+                  currentDgUid={currentDg?.uid}
+                  agencies={agencies}
+                  refreshTrigger={usersRefreshTrigger}
+                  onCreateUser={() => setShowAddUserModal(true)}
+                  onAppointDg={() => setShowDgModal(true)}
+                  onReconcileLegacyUid={(record) => {
+                    setReconcileTarget({
+                      uid: record.uid,
+                      displayName: record.displayName,
+                      email: record.email,
+                      phone: record.phone,
+                      photoURL: record.photoURL,
+                      category: record.category,
+                      role: record.role,
+                      function: record.function,
+                      agencyId: record.agencyId,
+                      status: record.status,
+                      isApproved: record.isApproved,
+                      permissions: record.permissions,
+                    });
+                    setReconcileRealUid('');
+                  }}
+                  onUsersChanged={() => {
+                    void getAllSystemUsers().then(setSystemUsers).catch(() => {});
+                  }}
+                />
               </div>
             )}
 

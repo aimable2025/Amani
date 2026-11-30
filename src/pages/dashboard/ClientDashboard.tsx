@@ -288,15 +288,15 @@ export default function ClientDashboard() {
                 <button
                   type="button"
                   onClick={() => openCommande('nouvelle_commande')}
-                  className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 hover:border-blue-400 dark:hover:border-blue-700 transition"
+                  className="aspect-square flex flex-col items-center justify-center text-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 hover:border-blue-400 dark:hover:border-blue-700 transition"
                 >
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 mb-2">
-                    <FilePlus2 className="h-4 w-4" />
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 mb-2">
+                    <FilePlus2 className="h-5 w-5" />
                   </div>
-                  <p className="text-xs font-bold text-slate-900 dark:text-white">
+                  <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
                     Nouvelle commande
                   </p>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
                     Dépôt, retrait, transfert, change
                   </p>
                 </button>
@@ -304,15 +304,15 @@ export default function ClientDashboard() {
                 <button
                   type="button"
                   onClick={() => openCommande('transaction_non_recue')}
-                  className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 hover:border-amber-400 dark:hover:border-amber-700 transition"
+                  className="aspect-square flex flex-col items-center justify-center text-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 hover:border-amber-400 dark:hover:border-amber-700 transition"
                 >
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 mb-2">
-                    <AlertCircle className="h-4 w-4" />
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 mb-2">
+                    <AlertCircle className="h-5 w-5" />
                   </div>
-                  <p className="text-xs font-bold text-slate-900 dark:text-white">
+                  <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
                     Transaction non reçue
                   </p>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
                     Signaler un transfert attendu
                   </p>
                 </button>
@@ -320,15 +320,15 @@ export default function ClientDashboard() {
                 <button
                   type="button"
                   onClick={() => openCommande('reclamation_service')}
-                  className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 hover:border-indigo-400 dark:hover:border-indigo-700 transition"
+                  className="aspect-square flex flex-col items-center justify-center text-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 hover:border-indigo-400 dark:hover:border-indigo-700 transition"
                 >
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 mb-2">
-                    <ShieldAlert className="h-4 w-4" />
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 mb-2">
+                    <ShieldAlert className="h-5 w-5" />
                   </div>
-                  <p className="text-xs font-bold text-slate-900 dark:text-white">
+                  <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
                     Réclamation service
                   </p>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
                     Signaler un incident ou retard
                   </p>
                 </button>
@@ -336,15 +336,15 @@ export default function ClientDashboard() {
                 <button
                   type="button"
                   onClick={() => openCommande('restitution_argent')}
-                  className="text-left rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 hover:border-rose-400 dark:hover:border-rose-700 transition"
+                  className="aspect-square flex flex-col items-center justify-center text-center rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 hover:border-rose-400 dark:hover:border-rose-700 transition"
                 >
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 mb-2">
-                    <RotateCcw className="h-4 w-4" />
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 mb-2">
+                    <RotateCcw className="h-5 w-5" />
                   </div>
-                  <p className="text-xs font-bold text-slate-900 dark:text-white">
+                  <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
                     Restitution d’argent
                   </p>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
                     Demander un remboursement
                   </p>
                 </button>

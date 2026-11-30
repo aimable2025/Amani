@@ -549,117 +549,124 @@ export default function AdministrateurAgenceDashboard() {
             </div>
           </div>
         ) : (
-          <div className="space-y-4">
-            {/* Bandeau Caisse Locale synthétique */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Caisse Agence USD
-                </span>
-                <p className="mt-1 text-lg font-black tabular-nums text-emerald-700 dark:text-emerald-400">
-                  ${totalUsd.toLocaleString('fr-FR')}
-                </p>
+          <UnifiedExecutiveOverview
+            kicker="ADMINISTRATION D'AGENCE"
+            title={`Bonjour, ${user?.displayName?.split(' ')[0] || 'Responsable'}`}
+            subtitle={`Agence ${agencyName} • Vue opérationnelle et caisse locale`}
+            agencyIdFilter={user?.agencyId}
+            isSearching={search.trim() !== ''}
+            topToolbar={
+              <DashboardToolbar
+                viewMode={viewMode}
+                onViewModeChange={setViewMode}
+                searchValue={search}
+                onSearchChange={setSearch}
+                searchPlaceholder="Rechercher un module d'agence..."
+              />
+            }
+            extraKpisSlot={
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Caisse Agence USD
+                  </span>
+                  <p className="mt-1 text-lg font-black tabular-nums text-emerald-700 dark:text-emerald-400">
+                    ${totalUsd.toLocaleString('fr-FR')}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Caisse Agence CDF
+                  </span>
+                  <p className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white">
+                    {totalCdf.toLocaleString('fr-FR')} CDF
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Agents Actifs
+                  </span>
+                  <p className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white">
+                    {activeAgentsCount}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Missions en cours
+                  </span>
+                  <p className="mt-1 text-lg font-black tabular-nums text-amber-600 dark:text-amber-400">
+                    {activeOperationsCount}
+                  </p>
+                </div>
               </div>
-              <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Caisse Agence CDF
-                </span>
-                <p className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white">
-                  {totalCdf.toLocaleString('fr-FR')} CDF
-                </p>
-              </div>
-              <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Agents Actifs
-                </span>
-                <p className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white">
-                  {activeAgentsCount}
-                </p>
-              </div>
-              <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Missions en cours
-                </span>
-                <p className="mt-1 text-lg font-black tabular-nums text-amber-600 dark:text-amber-400">
-                  {activeOperationsCount}
-                </p>
-              </div>
-            </div>
+            }
+            topModulesSlot={(() => {
+              const q = search.trim().toLowerCase();
+              const filteredModules = q
+                ? AGENCY_MODULE_CARDS.filter(
+                    (m) =>
+                      m.title.toLowerCase().includes(q) ||
+                      m.shortTitle.toLowerCase().includes(q) ||
+                      m.description.toLowerCase().includes(q)
+                  )
+                : AGENCY_MODULE_CARDS;
 
-            <UnifiedExecutiveOverview
-              kicker="ADMINISTRATION D'AGENCE"
-              title={`Bonjour, ${user?.displayName?.split(' ')[0] || 'Responsable'}`}
-              subtitle={`Agence ${agencyName} • Vue opérationnelle et caisse locale`}
-              agencyIdFilter={user?.agencyId}
-              onNewTransfer={() => setActiveModule('transfers')}
-              onNewOperation={() => setActiveModule('operations')}
-              onViewAgencies={() => setActiveModule('agents')}
-              onViewTransfers={() => setActiveModule('transfers')}
-              onViewReports={() => setActiveModule('reports')}
-              onViewOperations={() => setActiveModule('operations')}
-            />
-
-            <DashboardToolbar
-              viewMode={viewMode}
-              onViewModeChange={setViewMode}
-              searchValue={search}
-              onSearchChange={setSearch}
-              searchPlaceholder="Rechercher un module d'agence..."
-            />
-
-            <div className="space-y-4">
-              {Array.from(new Set(AGENCY_MODULE_CARDS.map((m) => m.pole))).map((pole) => {
-                const poleModules = AGENCY_MODULE_CARDS.filter(
-                  (m) =>
-                    m.pole === pole &&
-                    (!search.trim() ||
-                      m.title.toLowerCase().includes(search.toLowerCase()) ||
-                      m.shortTitle.toLowerCase().includes(search.toLowerCase()) ||
-                      m.description.toLowerCase().includes(search.toLowerCase()))
-                );
-                if (poleModules.length === 0) return null;
-
+              if (filteredModules.length === 0) {
                 return (
-                  <div key={pole} className="space-y-2">
-                    <div className="border-b border-slate-200/80 dark:border-slate-800 pb-1.5">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                        {pole}
-                      </h3>
-                    </div>
-                    <DashboardModuleGrid
-                      columns={4}
-                      layout={viewMode === 'list' ? 'list' : 'grid'}
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-8 text-center">
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                      Aucun module d&apos;agence ne correspond à votre recherche
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setSearch('')}
+                      className="mt-3 rounded-lg bg-slate-900 dark:bg-[#C58B39] px-3 py-1.5 text-xs font-bold text-white dark:text-[#0B192C]"
                     >
-                      {poleModules.map((item) => (
-                        <DashboardModuleCard
-                          key={item.id}
-                          title={item.title}
-                          shortTitle={item.shortTitle}
-                          description={item.description}
-                          icon={item.icon}
-                          variant={item.variant}
-                          badge={
-                            item.id === 'operations' && activeOperationsCount > 0
-                              ? `${activeOperationsCount}`
-                              : item.id === 'commandes' && pendingClientOrdersCount > 0
-                                ? `${pendingClientOrdersCount}`
-                                : item.id === 'agents' && activeAgentsCount > 0
-                                  ? `${activeAgentsCount}`
-                                  : item.badge
-                          }
-                          layout={viewMode === 'list' ? 'list' : 'tile'}
-                          onClick={() => {
-                            setActiveModule(item.id);
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                          }}
-                        />
-                      ))}
-                    </DashboardModuleGrid>
+                      Réinitialiser la recherche
+                    </button>
                   </div>
                 );
-              })}
-            </div>
-          </div>
+              }
+
+              return (
+                <DashboardModuleGrid
+                  columns={4}
+                  layout={viewMode === 'list' ? 'list' : 'grid'}
+                >
+                  {filteredModules.map((item) => (
+                    <DashboardModuleCard
+                      key={item.id}
+                      title={item.title}
+                      shortTitle={item.shortTitle}
+                      description={item.description}
+                      icon={item.icon}
+                      variant={item.variant}
+                      badge={
+                        item.id === 'operations' && activeOperationsCount > 0
+                          ? `${activeOperationsCount}`
+                          : item.id === 'commandes' && pendingClientOrdersCount > 0
+                            ? `${pendingClientOrdersCount}`
+                            : item.id === 'agents' && activeAgentsCount > 0
+                              ? `${activeAgentsCount}`
+                              : item.badge
+                      }
+                      layout={viewMode === 'list' ? 'list' : 'tile'}
+                      onClick={() => {
+                        setActiveModule(item.id);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                    />
+                  ))}
+                </DashboardModuleGrid>
+              );
+            })()}
+            onNewTransfer={() => setActiveModule('transfers')}
+            onNewOperation={() => setActiveModule('operations')}
+            onViewAgencies={() => setActiveModule('agents')}
+            onViewTransfers={() => setActiveModule('transfers')}
+            onViewReports={() => setActiveModule('reports')}
+            onViewOperations={() => setActiveModule('operations')}
+          />
         )}
       </div>
     </AppLayout>

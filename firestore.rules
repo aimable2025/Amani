@@ -708,6 +708,8 @@ match /users/{uid} {
       (
         hasPermission('users.manage')
         &&
+        request.resource.data.uid == resource.data.uid
+        &&
         request.resource.data.diff(resource.data)
           .affectedKeys()
           .hasOnly([
@@ -719,7 +721,22 @@ match /users/{uid} {
             'agentCategory',
             'agenceId',
             'agenceNom',
-            'notes'
+            'notes',
+            'displayName',
+            'phone',
+            'phoneNumber',
+            'category',
+            'function',
+            'functions',
+            'serviceAssignments',
+            'multiServiceEnabled',
+            'authorizedAgencyIds',
+            'mobilityScope',
+            'agencyId',
+            'status',
+            'isApproved',
+            'permissions',
+            'updatedAt'
           ])
         &&
         request.resource.data.role
@@ -868,6 +885,41 @@ match /users/{uid} {
                 'updatedAt'
               ])
           )
+        )
+      )
+
+      ||
+
+      (
+        resource.data.get('role', null) == 'agent'
+        &&
+        request.resource.data.get('role', null) == 'agent'
+        &&
+        resource.data.get('agencyId', null) == currentAgencyId()
+        &&
+        request.resource.data.get('agencyId', null) == currentAgencyId()
+        &&
+        request.resource.data.diff(resource.data)
+          .affectedKeys()
+          .hasOnly([
+            'function',
+            'functions',
+            'serviceAssignments',
+            'multiServiceEnabled',
+            'permissions',
+            'updatedAt'
+          ])
+        &&
+        (
+          !('permissions' in request.resource.data)
+          ||
+          !request.resource.data.permissions.hasAny([
+            '*',
+            'op.*',
+            'users.manage',
+            'registrations.validate',
+            'system.admin'
+          ])
         )
       )
     );
@@ -1084,19 +1136,41 @@ match /delegations/{uid} {
    AGENCES
    ========================================================= */
 
+function isValidAgencyWrite(agencyId) {
+  return request.resource.data.name is string
+    && request.resource.data.name.size() >= 2
+    && request.resource.data.name.size() <= 140
+    && request.resource.data.get('status', 'active') in ['active', 'inactive', 'suspended']
+    && (!request.resource.data.keys().hasAny(['id']) || request.resource.data.id == agencyId);
+}
+
 match /agencies/{agencyId} {
 
   allow read: if true;
 
   allow create: if
-    isSystemAdmin()
-    ||
-    hasPermission('agencies.manage');
+    (
+      isSystemAdmin()
+      ||
+      hasPermission('agencies.manage')
+    )
+    && isValidAgencyWrite(agencyId);
 
   allow update: if
-    isSystemAdmin()
-    ||
-    hasPermission('agencies.manage');
+    (
+      isSystemAdmin()
+      ||
+      hasPermission('agencies.manage')
+    )
+    && (!request.resource.data.keys().hasAny(['name']) || (
+      request.resource.data.name is string
+      && request.resource.data.name.size() >= 2
+      && request.resource.data.name.size() <= 140
+    ))
+    && (!request.resource.data.keys().hasAny(['status']) || (
+      request.resource.data.status in ['active', 'inactive', 'suspended']
+    ))
+    && (!request.resource.data.keys().hasAny(['id']) || request.resource.data.id == agencyId);
 
   allow delete: if isSystemAdmin();
 }
@@ -1741,10 +1815,18 @@ match /operations/{operationId} {
       request.resource.data.get('agencyId', null) == resource.data.get('agencyId', null)
       &&
       (
-        resource.data.get('status', '') != 'validated'
+        (
+          resource.data.get('status', '') != 'validated'
+          &&
+          resource.data.get('workflowState', '') != 'cloturee'
+        )
         ||
         (
           request.resource.data.get('amount', null) == resource.data.get('amount', null)
+          &&
+          request.resource.data.get('amountSent', null) == resource.data.get('amountSent', null)
+          &&
+          request.resource.data.get('amountReceived', null) == resource.data.get('amountReceived', null)
           &&
           request.resource.data.get('currency', null) == resource.data.get('currency', null)
         )
@@ -1775,6 +1857,47 @@ match /operationAssignments/{assignmentId} {
       (isAdministrateurAgence() || isAgent())
       &&
       request.resource.data.get('agencyId', null) == currentAgencyId()
+    );
+
+  allow delete: if isSystemAdmin() || isDG();
+}
+
+match /bordereaux/{bordereauId} {
+  allow read: if
+    isSystemAdmin()
+    ||
+    isDG()
+    ||
+    (
+      (isAdministrateurAgence() || isAgent())
+      &&
+      belongsToAgency(resource.data.get('agencyId', null))
+    );
+
+  allow create: if
+    isSystemAdmin()
+    ||
+    isDG()
+    ||
+    (
+      (isAdministrateurAgence() || isAgent())
+      &&
+      request.resource.data.get('agencyId', null) == currentAgencyId()
+      &&
+      request.resource.data.get('preparedByUid', null) == request.auth.uid
+    );
+
+  allow update: if
+    isSystemAdmin()
+    ||
+    isDG()
+    ||
+    (
+      (isAdministrateurAgence() || isAgent())
+      &&
+      resource.data.get('agencyId', null) == currentAgencyId()
+      &&
+      request.resource.data.get('agencyId', null) == resource.data.get('agencyId', null)
     );
 
   allow delete: if isSystemAdmin() || isDG();
@@ -2887,6 +3010,16 @@ match /physicalInventories/{inventoryId} {
     );
 
   allow delete: if false;
+}
+
+
+/* =========================================================
+   VERIFICATION CONNECTIVITE FIRESTORE AU DEMARRAGE
+   ========================================================= */
+
+match /test/connection {
+  allow read: if true;
+  allow write: if false;
 }
 
 

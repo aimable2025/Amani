@@ -1,57 +1,344 @@
 {
-  "projectId": "ets-amani",
-  "collections": {
-    "users": {
-      "description": "User profiles and RBAC role assignments across Ets AMANI.",
-      "fields": ["uid", "email", "displayName", "role", "category", "function", "functions", "agencyId", "status", "isApproved", "permissions"]
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Compte et profil utilisateur Ets AMANI avec rôle RBAC, rattachement agence, identité civile et permissions.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifiant unique Firebase Authentication."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140,
+          "description": "Nom complet affiché dans l'application."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 180,
+          "description": "Adresse email normalisée en minuscules."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Numéro de téléphone principal."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 250000,
+          "description": "Photo de profil (URL ou DataURL compressée)."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["direction", "administrateur_agence", "agent", "abonne", "client"],
+          "description": "Catégorie institutionnelle du compte."
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "administrateur_systeme",
+            "directeur_general",
+            "administrateur_agence",
+            "agent",
+            "abonne",
+            "client"
+          ],
+          "description": "Rôle RBAC officiel."
+        },
+        "function": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Fonction opérationnelle principale d'un agent."
+        },
+        "agencyId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Identifiant de l'agence d'affectation."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "active", "suspended", "disabled", "rejected"],
+          "description": "Statut opérationnel du compte."
+        },
+        "isApproved": {
+          "type": "boolean",
+          "description": "Indique si le compte est officiellement approuvé."
+        },
+        "registrationStatus": {
+          "type": "string",
+          "enum": ["pending", "under_review", "approved", "rejected"],
+          "description": "État du dossier d'inscription publique."
+        },
+        "requestedRole": {
+          "type": "string",
+          "enum": ["client", "abonne"],
+          "description": "Rôle demandé lors de l'inscription publique."
+        },
+        "permissions": {
+          "type": "array",
+          "description": "Liste des permissions attribuées."
+        },
+        "firstName": { "type": "string", "maxLength": 80 },
+        "postName": { "type": "string", "maxLength": 80 },
+        "lastName": { "type": "string", "maxLength": 80 },
+        "gender": { "type": "string", "maxLength": 20 },
+        "dateOfBirth": { "type": "string", "maxLength": 32 },
+        "placeOfBirth": { "type": "string", "maxLength": 120 },
+        "avenue": { "type": "string", "maxLength": 120 },
+        "neighborhood": { "type": "string", "maxLength": 120 },
+        "commune": { "type": "string", "maxLength": 120 },
+        "province": { "type": "string", "maxLength": 120 },
+        "nationality": { "type": "string", "maxLength": 80 },
+        "profession": { "type": "string", "maxLength": 120 },
+        "identityDocument": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "migratedFromLegacyUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "category", "role", "status", "isApproved", "permissions"]
     },
-    "agencies": {
-      "description": "Physical Ets AMANI agencies.",
-      "fields": ["id", "code", "name", "city", "status"]
+    "Agency": {
+      "title": "Agency",
+      "description": "Succursale ou point de service physique Ets AMANI.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 32 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "city": { "type": "string", "maxLength": 100 },
+        "country": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 240 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "managerId": { "type": "string", "maxLength": 128 },
+        "managerName": { "type": "string", "maxLength": 140 },
+        "observations": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["active", "inactive", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "status"]
     },
-    "agentFundStocks": {
-      "description": "Recalculable per-agent, per-currency dual-stock projections (physicalCash vs virtualCredit). Direct agent mutation prohibited; updated via validated transactions/allocations.",
-      "fields": ["id", "agentId", "agencyId", "currency", "physicalCashConfirmed", "virtualCreditConfirmed", "netAttributedCapital", "invariantResidual", "status", "lastLedgerEntryId", "recalculatedAt", "updatedAt"]
+    "RegistrationRequest": {
+      "title": "RegistrationRequest",
+      "description": "Ancien registre des demandes d'inscription publiques conservé pour compatibilité.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "requestedRole": { "type": "string", "enum": ["client", "abonne"] },
+        "status": { "type": "string", "enum": ["pending", "under_review", "approved", "rejected"] },
+        "agencyId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["uid", "requestedRole", "status"]
     },
-    "financialLedger": {
-      "description": "Append-only immutable accounting ledger separating USD and CDF.",
-      "fields": ["id", "idempotencyKey", "reference", "operationCategory", "agentId", "agencyId", "currency", "physicalCashDelta", "virtualCreditDelta", "capitalDelta", "feeDelta", "fxNetDelta", "adjustmentDelta", "authorUid", "authorRole", "syncLifecycle", "createdAt"]
+    "ClientOrder": {
+      "title": "ClientOrder",
+      "description": "Commande de transaction, signalement ou demande de restitution soumise par un Client ou Abonné.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "reference": { "type": "string", "maxLength": 64 },
+        "category": {
+          "type": "string",
+          "enum": ["nouvelle_commande", "transaction_non_recue", "reclamation_service", "restitution_argent"]
+        },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorRole": { "type": "string", "enum": ["client", "abonne"] },
+        "agencyId": { "type": "string", "maxLength": 128 },
+        "assignedAgentId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "category", "authorUid", "authorRole", "status"]
     },
-    "financialTransactions": {
-      "description": "Agent-declared financial transactions (deposits, withdrawals, virtual transfers, FX, fees) with SMS reconciliation tracking.",
-      "fields": ["id", "idempotencyKey", "reference", "transactionType", "agentId", "agencyId", "operator", "currency", "amount", "feeAmount", "reconciliationStatus", "linkedSmsOperationId", "status", "createdAt", "updatedAt"]
+    "AgentFundStock": {
+      "title": "AgentFundStock",
+      "description": "Solde cash physique vs crédit virtuel recalculable par agent et par devise (USD/CDF).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 160 },
+        "agentId": { "type": "string", "maxLength": 128 },
+        "agencyId": { "type": "string", "maxLength": 128 },
+        "currency": { "type": "string", "enum": ["USD", "CDF"] },
+        "physicalCashConfirmed": { "type": "number" },
+        "virtualCreditConfirmed": { "type": "number" },
+        "netAttributedCapital": { "type": "number" },
+        "status": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "agentId", "agencyId", "currency"]
     },
-    "replenishmentRequests": {
-      "description": "Agent requests for virtual credit or physical cash replenishment approved or rejected by DG or explicitly delegated agency admin.",
-      "fields": ["id", "reference", "idempotencyKey", "agentId", "agencyId", "requestType", "currency", "requestedAmount", "approvedAmount", "status", "reviewedByUid", "createdAt", "updatedAt"]
+    "FinancialLedgerEntry": {
+      "title": "FinancialLedgerEntry",
+      "description": "Grand livre comptable immuable séparant USD et CDF.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 160 },
+        "idempotencyKey": { "type": "string", "maxLength": 160 },
+        "reference": { "type": "string", "maxLength": 64 },
+        "operationCategory": { "type": "string", "maxLength": 64 },
+        "agentId": { "type": "string", "maxLength": 128 },
+        "agencyId": { "type": "string", "maxLength": 128 },
+        "currency": { "type": "string", "enum": ["USD", "CDF"] },
+        "authorUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "idempotencyKey", "operationCategory", "currency", "authorUid"]
     },
-    "cashHandovers": {
-      "description": "Bilateral cash receipts and handovers requiring two-party confirmation.",
-      "fields": ["id", "reference", "idempotencyKey", "direction", "agentId", "agencyId", "currency", "amount", "initiatedByUid", "status", "confirmedByUid", "createdAt", "updatedAt"]
+    "FinancialTransaction": {
+      "title": "FinancialTransaction",
+      "description": "Transaction financière déclarée par un agent avec suivi de rapprochement SMS.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 160 },
+        "idempotencyKey": { "type": "string", "maxLength": 160 },
+        "reference": { "type": "string", "maxLength": 64 },
+        "transactionType": { "type": "string", "maxLength": 64 },
+        "agentId": { "type": "string", "maxLength": 128 },
+        "agencyId": { "type": "string", "maxLength": 128 },
+        "currency": { "type": "string", "enum": ["USD", "CDF"] },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "idempotencyKey", "transactionType", "agentId", "currency", "amount"]
     },
-    "reconciliationRecords": {
-      "description": "Automatic and manual reconciliation matches between Mobile Money SMS operations and declared financial transactions.",
-      "fields": ["id", "smsOperationId", "financialTransactionId", "agentId", "agencyId", "status", "confidenceScore", "amountDifference", "createdAt", "updatedAt"]
+    "SmsOperation": {
+      "title": "SmsOperation",
+      "description": "SMS opérateur Mobile Money capturé automatiquement depuis la flotte de numéros internes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 160 },
+        "internalNumberId": { "type": "string", "maxLength": 128 },
+        "agencyId": { "type": "string", "maxLength": 128 },
+        "operator": { "type": "string", "maxLength": 64 },
+        "transactionReference": { "type": "string", "maxLength": 128 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "enum": ["USD", "CDF"] }
+      },
+      "required": ["id", "internalNumberId", "operator", "amount"]
     },
-    "financialAnomalies": {
-      "description": "Append-only financial anomalies and justification workflow; deletion strictly prohibited.",
-      "fields": ["id", "reference", "dedupKey", "anomalyType", "severity", "status", "agentId", "agencyId", "discrepancyAmount", "createdAt", "updatedAt"]
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Journal d'audit immuable des actions administratives, RBAC et financières.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 160 },
+        "action": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 40 },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical", "security"] },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorRole": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["action", "category", "severity", "actorRole"]
     },
-    "physicalInventories": {
-      "description": "Scheduled and unannounced physical cash and virtual channel inventory controls.",
-      "fields": ["id", "reference", "controlType", "agentId", "agencyId", "status", "immutableLocked", "requestedByUid", "validatedByUid", "createdAt", "updatedAt"]
+    "Operation": {
+      "title": "Operation",
+      "description": "Opération financière de service ou ordre de mission Ets AMANI avec traçabilité complète de bout en bout (demande, réception, comptage, exécution, remise, preuve, bordereau, rapprochement et litige).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 160 },
+        "operationNumber": { "type": "string", "maxLength": 64 },
+        "type": { "type": "string", "maxLength": 40 },
+        "serviceCategory": {
+          "type": "string",
+          "enum": ["depot_physique", "retrait_physique", "change_virtuel", "change_cash", "mission_interne"]
+        },
+        "workflowState": {
+          "type": "string",
+          "enum": ["en_attente", "recu_et_compte", "en_execution", "executee", "remise_confirmee", "cloturee", "en_litige", "annulee"]
+        },
+        "title": { "type": "string", "maxLength": 200 },
+        "agencyId": { "type": "string", "maxLength": 128 },
+        "agencyName": { "type": "string", "maxLength": 140 },
+        "amountSent": { "type": "number" },
+        "sentCurrency": { "type": "string", "enum": ["USD", "CDF"] },
+        "amountReceived": { "type": "number" },
+        "receivedCurrency": { "type": "string", "enum": ["USD", "CDF"] },
+        "commissionAmount": { "type": "number" },
+        "operatorName": { "type": "string", "maxLength": 80 },
+        "accountNumber": { "type": "string", "maxLength": 128 },
+        "requestedByUid": { "type": "string", "maxLength": 128 },
+        "receivedByUid": { "type": "string", "maxLength": 128 },
+        "countedByUid": { "type": "string", "maxLength": 128 },
+        "executedByUid": { "type": "string", "maxLength": 128 },
+        "handedOverByUid": { "type": "string", "maxLength": 128 },
+        "executionSucceeded": { "type": "boolean" },
+        "fundsHandedOverConfirmed": { "type": "boolean" },
+        "proofType": { "type": "string", "maxLength": 64 },
+        "proofReference": { "type": "string", "maxLength": 160 },
+        "bordereauId": { "type": "string", "maxLength": 160 },
+        "reconciliationStatus": { "type": "string", "enum": ["non_rapproche", "rapproche", "ecart_signale"] },
+        "status": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "operationNumber", "agencyId", "status"]
     },
-    "financialDelegations": {
-      "description": "Explicit, time-bounded, limit-capped credit approval delegations from DG to Administrateur d'Agence.",
-      "fields": ["id", "delegateUid", "agencyId", "grantedByUid", "status", "canApproveReplenishment", "maxAmountUsd", "maxAmountCdf", "expiresAt", "createdAt", "updatedAt"]
+    "Bordereau": {
+      "title": "Bordereau",
+      "description": "Bordereau opérationnel numéroté regroupant des opérations de service avec chaîne préparation/transmission/réception.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 160 },
+        "bordereauNumber": { "type": "string", "maxLength": 64 },
+        "agencyId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["depot_physique", "retrait_physique", "change_virtuel", "change_cash", "mixte"] },
+        "currency": { "type": "string", "enum": ["USD", "CDF", "MIXTE"] },
+        "totalAmountUSD": { "type": "number" },
+        "totalAmountCDF": { "type": "number" },
+        "status": { "type": "string", "enum": ["prepare", "transmis", "recu_confirme", "litige", "annule"] },
+        "preparedByUid": { "type": "string", "maxLength": 128 },
+        "transmittedByUid": { "type": "string", "maxLength": 128 },
+        "receivedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "bordereauNumber", "agencyId", "type", "status", "preparedByUid"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Base de données centrale des utilisateurs Ets AMANI (projet ets-amani)."
     },
-    "smsOperations": {
-      "description": "Mobile Money operator SMS captured automatically from collector SIM devices (preserved independent source).",
-      "fields": ["id", "internalNumberId", "agencyId", "operator", "transactionReference", "amount", "currency", "reconciliationStatus", "receivedAt"]
+    "/agencies/{agencyId}": {
+      "schema": { "$ref": "#/entities/Agency" },
+      "description": "Réseau des agences physiques Ets AMANI."
     },
-    "auditLogs": {
-      "description": "Immutable append-only audit trail.",
-      "fields": ["id", "action", "category", "severity", "actorUid", "actorRole", "agencyId", "timestamp"]
+    "/registrationRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/RegistrationRequest" },
+      "description": "Ancien registre des demandes d'inscription publiques."
+    },
+    "/clientOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/ClientOrder" },
+      "description": "Commandes, réclamations et demandes de restitution clients/abonnés."
+    },
+    "/agentFundStocks/{stockId}": {
+      "schema": { "$ref": "#/entities/AgentFundStock" },
+      "description": "Soldes cash/virtuel par agent et devise."
+    },
+    "/financialLedger/{entryId}": {
+      "schema": { "$ref": "#/entities/FinancialLedgerEntry" },
+      "description": "Grand livre comptable append-only."
+    },
+    "/financialTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/FinancialTransaction" },
+      "description": "Transactions financières déclarées par les agents."
+    },
+    "/smsOperations/{operationId}": {
+      "schema": { "$ref": "#/entities/SmsOperation" },
+      "description": "Opérations SMS capturées depuis les numéros internes."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Journal d'audit système immuable."
+    },
+    "/operations/{operationId}": {
+      "schema": { "$ref": "#/entities/Operation" },
+      "description": "Opérations de service et missions opérationnelles avec traçabilité complète."
+    },
+    "/bordereaux/{bordereauId}": {
+      "schema": { "$ref": "#/entities/Bordereau" },
+      "description": "Bordereaux opérationnels d'encaissement, de remise et de transmission."
     }
   }
 }

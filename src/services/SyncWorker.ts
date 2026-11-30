@@ -24,7 +24,7 @@ import type {
   LocalSalaryClaim,
   LocalSalaryAdvance,
 } from '../lib/db';
-import type { Operation, OperationAssignment } from '../types/operation';
+import type { Bordereau, Operation, OperationAssignment } from '../types/operation';
 import type { ClientOrder } from '../types/clientOrder';
 import type { AppUser } from '../types/auth';
 import type {
@@ -46,6 +46,18 @@ import {
   sanitizeForFirestore,
 } from './FinancialLedgerService';
 import { raiseFinancialAnomaly } from './AnomalyDetectionService';
+import {
+  mirrorDexieUsersToLocalStorage,
+  normalizeTimestampMs,
+  sanitizeUserUpdatePayload,
+  toLocalUserRecord,
+} from './UserDatabaseService';
+import {
+  AGENCIES_COLLECTION,
+  mirrorDexieAgenciesToLocalStorage,
+  sanitizeAgencyWritePayload,
+  toLocalAgencyRecord,
+} from './AgencyDatabaseService';
 
 const SYNC_INTERVAL_MS = 10000;
 const MAX_ATTEMPTS = 5;
@@ -182,6 +194,46 @@ async function pullRemoteDataToLocal(): Promise<void> {
     }
   } catch {
     // Silencieux
+  }
+
+  // 2b. Hydratation descendante des bordereaux opérationnels
+  if (!isExternal) {
+    try {
+      const bordereauxSnap =
+        !isGlobalSupervisor && sessionCtx.agencyId
+          ? await getDocs(
+              query(
+                collection(firestore, 'bordereaux'),
+                where('agencyId', '==', sessionCtx.agencyId),
+                limit(150)
+              )
+            )
+          : await getDocs(query(collection(firestore, 'bordereaux'), limit(150)));
+
+      for (const docSnap of bordereauxSnap.docs) {
+        const remoteData = docSnap.data() as Bordereau;
+        const id = remoteData.id || docSnap.id;
+        if (await isPendingDelete('bordereau', id)) continue;
+
+        const localExisting = await db.bordereaux.get(id);
+        const remoteUpdatedAt = Number(remoteData.updatedAt || 0);
+        const localUpdatedAt = Number(localExisting?.updatedAt || 0);
+
+        if (
+          !localExisting ||
+          localExisting.syncStatus !== 'pending' ||
+          remoteUpdatedAt > localUpdatedAt
+        ) {
+          await db.bordereaux.put({
+            ...remoteData,
+            id,
+            syncStatus: 'synced',
+          });
+        }
+      }
+    } catch {
+      // Silencieux
+    }
   }
 
   // 3. Hydratation descendante des billetages
@@ -644,6 +696,66 @@ async function pullRemoteDataToLocal(): Promise<void> {
       });
     }
   }
+
+  // 11. Hydratation descendante de la base de données utilisateurs (Dexie users)
+  if (isGlobalSupervisor || (sessionCtx.role === 'administrateur_agence' && sessionCtx.agencyId)) {
+    try {
+      const usersQuery = isGlobalSupervisor
+        ? query(collection(firestore, 'users'), limit(500))
+        : query(
+            collection(firestore, 'users'),
+            where('agencyId', '==', sessionCtx.agencyId),
+            limit(300)
+          );
+      const usersSnap = await getDocs(usersQuery);
+      const now = Date.now();
+      for (const docSnap of usersSnap.docs) {
+        const data = docSnap.data() as Record<string, unknown>;
+        const localExisting = await db.users.get(docSnap.id);
+        const remoteUpdated = normalizeTimestampMs(data.updatedAt);
+        if (
+          !localExisting ||
+          localExisting.syncStatus !== 'pending' ||
+          remoteUpdated > localExisting.updatedAt
+        ) {
+          const rec = toLocalUserRecord(docSnap.id, { ...data, lastSyncedAt: now }, 'synced');
+          await db.users.put(rec);
+        }
+      }
+      await mirrorDexieUsersToLocalStorage().catch(() => {});
+    } catch {
+      // Silencieux si hors-ligne ou règles restreintes
+    }
+  }
+
+  // 12. Hydratation descendante de la base de données des agences (Dexie agencies)
+  try {
+    const agenciesSnap = await getDocs(
+      query(collection(firestore, AGENCIES_COLLECTION), limit(250))
+    );
+    const now = Date.now();
+    for (const docSnap of agenciesSnap.docs) {
+      if (await isPendingDelete('agency', docSnap.id)) continue;
+      const data = docSnap.data() as Record<string, unknown>;
+      const localExisting = await db.agencies.get(docSnap.id);
+      const remoteUpdated = normalizeTimestampMs(data.updatedAt);
+      if (
+        !localExisting ||
+        localExisting.syncStatus !== 'pending' ||
+        remoteUpdated > localExisting.updatedAt
+      ) {
+        const rec = toLocalAgencyRecord(
+          docSnap.id,
+          { ...data, lastSyncedAt: now },
+          'synced'
+        );
+        await db.agencies.put(rec);
+      }
+    }
+    await mirrorDexieAgenciesToLocalStorage().catch(() => {});
+  } catch {
+    // Silencieux si hors-ligne ou règles restreintes
+  }
 }
 
 async function markOfflineEntryAsConflict(params: {
@@ -843,15 +955,37 @@ async function syncSingleItem(item: SyncQueueItem): Promise<void> {
       const docRef = doc(firestore, 'operations', entityId);
       await setDoc(
         docRef,
-        {
+        sanitizeForFirestore({
           ...op,
           syncedAt: serverTimestamp(),
           syncStatus: 'synced',
-        },
+        }),
         { merge: true }
       );
 
       await db.operations.update(entityId, {
+        syncStatus: 'synced',
+        updatedAt: Date.now(),
+      });
+    }
+  } else if (entity === 'bordereau') {
+    if (operation === 'delete') {
+      await deleteDoc(doc(firestore, 'bordereaux', entityId));
+    } else {
+      const bordereau = await db.bordereaux.get(entityId);
+      if (!bordereau) {
+        return;
+      }
+      await setDoc(
+        doc(firestore, 'bordereaux', entityId),
+        sanitizeForFirestore({
+          ...bordereau,
+          syncedAt: serverTimestamp(),
+          syncStatus: 'synced',
+        }),
+        { merge: true }
+      );
+      await db.bordereaux.update(entityId, {
         syncStatus: 'synced',
         updatedAt: Date.now(),
       });
@@ -1350,6 +1484,49 @@ async function syncSingleItem(item: SyncQueueItem): Promise<void> {
       }),
       { merge: true }
     );
+  } else if (entity === 'user') {
+    if (operation === 'delete') return;
+    const localUser = await db.users.get(entityId);
+    if (!localUser) return;
+    const payload = sanitizeUserUpdatePayload(localUser);
+    await setDoc(
+      doc(firestore, 'users', entityId),
+      sanitizeForFirestore({
+        ...payload,
+        updatedAt: serverTimestamp(),
+      }),
+      { merge: true }
+    );
+    await db.users.update(entityId, {
+      syncStatus: 'synced',
+      lastSyncedAt: Date.now(),
+    });
+    await mirrorDexieUsersToLocalStorage().catch(() => {});
+  } else if (entity === 'agency') {
+    if (operation === 'delete') {
+      await deleteDoc(doc(firestore, AGENCIES_COLLECTION, entityId));
+      await db.agencies.delete(entityId);
+      await mirrorDexieAgenciesToLocalStorage().catch(() => {});
+      return;
+    }
+    const localAgency = await db.agencies.get(entityId);
+    if (!localAgency) return;
+    const payload = sanitizeAgencyWritePayload(localAgency);
+    await setDoc(
+      doc(firestore, AGENCIES_COLLECTION, entityId),
+      sanitizeForFirestore({
+        id: entityId,
+        ...payload,
+        ...(operation === 'create' ? { createdAt: serverTimestamp() } : {}),
+        updatedAt: serverTimestamp(),
+      }),
+      { merge: true }
+    );
+    await db.agencies.update(entityId, {
+      syncStatus: 'synced',
+      lastSyncedAt: Date.now(),
+    });
+    await mirrorDexieAgenciesToLocalStorage().catch(() => {});
   }
 }
 

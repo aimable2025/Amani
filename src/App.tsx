@@ -15,6 +15,7 @@ import { startSyncWorker } from './services/SyncWorker';
 import { startSmsSyncWorker } from './services/SmsOperationService';
 import { startSmsListener } from './services/SmsListenerService';
 import { registerNotificationServiceWorker } from './services/LocalNotificationService';
+import { testConnection } from './lib/firestoreErrorHandler';
 import FramePhone from './components/common/FramePhone';
 import { ThemeProvider } from './contexts/ThemeContext';
 
@@ -98,6 +99,7 @@ function PublicOnlyRoute({ children }: { children: React.ReactNode }) {
 
 function AppRoutes() {
   useEffect(() => {
+    void testConnection();
     void registerNotificationServiceWorker();
 
     const stopSyncWorker = startSyncWorker();

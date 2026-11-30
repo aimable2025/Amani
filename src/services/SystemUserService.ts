@@ -8,10 +8,18 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { db as dexieDb } from '../lib/db';
 import { db, isFirebaseConfigured, runWithSecondaryAuth } from '../lib/firebase';
 import { recordAuditLog } from './AuditService';
 import { appointDirectorGeneral as appointDgCore } from './DirectorGeneralService';
 import { classifyAndMapAuthError, normalizeLoginEmail } from '../utils/authErrorMessages';
+import {
+  getAllLocalUsers,
+  mirrorDexieUsersToLocalStorage,
+  saveUserRecordChanges,
+  toLocalUserRecord,
+  upsertLocalUserRecord,
+} from './UserDatabaseService';
 import type {
   AccountStatus,
   PublicRegistrationRole,
@@ -131,87 +139,104 @@ function saveLocalManagedUser(user: ManagedUser): void {
   }
 }
 
+function toManagedUser(raw: ReturnType<typeof toLocalUserRecord>): ManagedUser {
+  return {
+    uid: raw.uid,
+    displayName: raw.displayName,
+    email: raw.email ?? null,
+    phone: raw.phone ?? null,
+    phoneNumber: raw.phoneNumber ?? null,
+    photoURL: raw.photoURL ?? null,
+    category: raw.category,
+    role: raw.role,
+    function: raw.function,
+    functions: raw.functions,
+    serviceAssignments: raw.serviceAssignments,
+    multiServiceEnabled: raw.multiServiceEnabled,
+    authorizedAgencyIds: raw.authorizedAgencyIds,
+    mobilityScope: raw.mobilityScope,
+    agencyId: raw.agencyId ?? null,
+    status: raw.status,
+    isApproved: raw.isApproved,
+    registrationStatus: raw.registrationStatus,
+    requestedRole: raw.requestedRole,
+    permissions: raw.permissions,
+    createdAt: raw.createdAt,
+    updatedAt: raw.updatedAt,
+    notes: raw.notes,
+    rejectionReason: raw.rejectionReason,
+  };
+}
+
 export async function getAllSystemUsers(): Promise<ManagedUser[]> {
   const usersMap = new Map<string, ManagedUser>();
 
   try {
-    const usersReference = collection(db, USERS_COLLECTION);
-    const snapshot = await getDocs(usersReference);
-    if (!snapshot.empty) {
-      snapshot.docs.forEach((docSnap) => {
-        const data = docSnap.data();
-        const role = (data.role || 'client') as UserRole;
-        const rawPerms: string[] = Array.isArray(data.permissions) ? data.permissions : [];
-        let mergedPerms = rawPerms;
-        if (role === 'directeur_general') {
-          mergedPerms = Array.from(new Set([...rawPerms, ...DG_CANONICAL_PERMISSIONS]));
-        } else if (role === 'administrateur_agence') {
-          mergedPerms = Array.from(new Set([...rawPerms, ...AGENCY_ADMIN_CANONICAL_PERMISSIONS]));
-        } else if (role === 'agent') {
-          mergedPerms = Array.from(new Set([...rawPerms, ...AGENT_CANONICAL_PERMISSIONS]));
+    if (isFirebaseConfigured) {
+      const usersReference = collection(db, USERS_COLLECTION);
+      const snapshot = await getDocs(usersReference);
+      if (!snapshot.empty) {
+        const now = Date.now();
+        for (const docSnap of snapshot.docs) {
+          const data = docSnap.data();
+          const role = (data.role || 'client') as UserRole;
+          const rawPerms: string[] = Array.isArray(data.permissions) ? data.permissions : [];
+          let mergedPerms = rawPerms;
+          if (role === 'directeur_general') {
+            mergedPerms = Array.from(new Set([...rawPerms, ...DG_CANONICAL_PERMISSIONS]));
+          } else if (role === 'administrateur_agence') {
+            mergedPerms = Array.from(new Set([...rawPerms, ...AGENCY_ADMIN_CANONICAL_PERMISSIONS]));
+          } else if (role === 'agent') {
+            mergedPerms = Array.from(new Set([...rawPerms, ...AGENT_CANONICAL_PERMISSIONS]));
+          }
+
+          if (
+            (role === 'directeur_general' || role === 'administrateur_agence' || role === 'agent') &&
+            !rawPerms.includes('users.read')
+          ) {
+            void updateDoc(doc(db, USERS_COLLECTION, docSnap.id), {
+              permissions: mergedPerms,
+            }).catch(() => {});
+          }
+
+          const localRecord = toLocalUserRecord(
+            docSnap.id,
+            {
+              ...data,
+              role,
+              permissions: mergedPerms,
+              lastSyncedAt: now,
+            },
+            'synced'
+          );
+          await dexieDb.users.put(localRecord).catch(() => {});
+
+          const userItem = toManagedUser(localRecord);
+          usersMap.set(userItem.uid, userItem);
         }
 
-        if (
-          (role === 'directeur_general' || role === 'administrateur_agence' || role === 'agent') &&
-          !rawPerms.includes('users.read')
-        ) {
-          void updateDoc(doc(db, USERS_COLLECTION, docSnap.id), {
-            permissions: mergedPerms,
-          }).catch(() => {});
-        }
+        const authoritativeList = Array.from(usersMap.values()).sort((a, b) =>
+          a.displayName.localeCompare(b.displayName)
+        );
 
-        const userItem: ManagedUser = {
-          uid: docSnap.id,
-          displayName: data.displayName || 'Utilisateur',
-          email: typeof data.email === 'string' && data.email ? data.email.trim().toLowerCase() : null,
-          phone: data.phone || null,
-          phoneNumber: data.phoneNumber || null,
-          photoURL: data.photoURL || null,
-          category: data.category || 'client',
-          role,
-          function: data.function,
-          functions: Array.isArray(data.functions) ? data.functions : undefined,
-          serviceAssignments: Array.isArray(data.serviceAssignments)
-            ? data.serviceAssignments
-            : undefined,
-          multiServiceEnabled: data.multiServiceEnabled === true,
-          authorizedAgencyIds: Array.isArray(data.authorizedAgencyIds)
-            ? data.authorizedAgencyIds
-            : undefined,
-          mobilityScope: data.mobilityScope,
-          agencyId: data.agencyId || null,
-          status: data.status || 'pending',
-          isApproved: data.isApproved === true,
-          registrationStatus: data.registrationStatus,
-          requestedRole: data.requestedRole,
-          permissions: mergedPerms,
-          createdAt: data.createdAt,
-          updatedAt: data.updatedAt,
-          notes: data.notes,
-          rejectionReason: data.rejectionReason,
-        };
-        usersMap.set(userItem.uid, userItem);
-      });
-
-      const authoritativeList = Array.from(usersMap.values()).sort((a, b) =>
-        a.displayName.localeCompare(b.displayName)
-      );
-
-      try {
-        localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(authoritativeList));
-      } catch {
-        // ignore
+        await mirrorDexieUsersToLocalStorage().catch(() => {});
+        return authoritativeList;
       }
-
-      return authoritativeList;
     }
   } catch (error) {
-    console.warn('Ets AMANI - Utilisation du cache local pour la liste des utilisateurs:', error);
+    console.warn('Ets AMANI - Utilisation de la base locale Dexie pour les utilisateurs:', error);
   }
 
-  getLocalManagedUsers().forEach((u) => {
-    usersMap.set(u.uid, u);
-  });
+  const localDexieUsers = await getAllLocalUsers().catch(() => []);
+  if (localDexieUsers.length > 0) {
+    localDexieUsers.forEach((u) => {
+      usersMap.set(u.uid, toManagedUser(u));
+    });
+  } else {
+    getLocalManagedUsers().forEach((u) => {
+      usersMap.set(u.uid, u);
+    });
+  }
 
   return Array.from(usersMap.values()).sort((a, b) => {
     return a.displayName.localeCompare(b.displayName);
@@ -241,27 +266,16 @@ export async function updateManagedUserStatus(
 
   const isApproved = newStatus === 'active';
 
-  try {
-    const ref = doc(db, USERS_COLLECTION, targetUid);
-    await updateDoc(ref, {
+  await saveUserRecordChanges(
+    targetUid,
+    {
       status: newStatus,
       isApproved,
       ...(reason ? { notes: reason } : {}),
-      updatedAt: serverTimestamp(),
-    });
-
-    const dgConfigRef = doc(db, 'system', 'directorGeneral');
-    const dgSnap = await getDoc(dgConfigRef);
-    if (dgSnap.exists() && dgSnap.data()?.uid === targetUid) {
-      await updateDoc(dgConfigRef, {
-        status: newStatus,
-        updatedBy: actor.uid,
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (error) {
-    console.warn('Mise à jour Firestore impossible (mode hors-ligne):', error);
-  }
+    },
+    actor,
+    { skipAudit: true }
+  );
 
   if (existingTarget) {
     existingTarget.status = newStatus;
@@ -305,27 +319,12 @@ export async function updateManagedUserProfile(
     }
   }
 
-  try {
-    const ref = doc(db, USERS_COLLECTION, targetUid);
-    await updateDoc(ref, {
-      ...updates,
-      updatedAt: serverTimestamp(),
-    });
-
-    if (updates.displayName) {
-      const dgConfigRef = doc(db, 'system', 'directorGeneral');
-      const dgSnap = await getDoc(dgConfigRef);
-      if (dgSnap.exists() && dgSnap.data()?.uid === targetUid) {
-        await updateDoc(dgConfigRef, {
-          displayName: updates.displayName,
-          updatedBy: actor.uid,
-          updatedAt: serverTimestamp(),
-        });
-      }
-    }
-  } catch (error) {
-    console.warn('Mise à jour Firestore impossible:', error);
-  }
+  await saveUserRecordChanges(
+    targetUid,
+    updates as Partial<ReturnType<typeof toLocalUserRecord>>,
+    actor,
+    { skipAudit: true }
+  );
 
   if (existing) {
     Object.assign(existing, updates);
@@ -376,6 +375,7 @@ export async function appointDirectorGeneral(
     updatedAt: Date.now(),
   };
 
+  await upsertLocalUserRecord(dgUser, 'synced').catch(() => {});
   saveLocalManagedUser(dgUser);
   return dgUser;
 }
@@ -493,6 +493,7 @@ export async function createAdministrativeUser(
     );
   }
 
+  await upsertLocalUserRecord(newUser, 'synced').catch(() => {});
   saveLocalManagedUser(newUser);
 
   await recordAuditLog({
@@ -582,6 +583,7 @@ export async function reconcileLegacyUserUid(
   } catch {
     // ignore
   }
+  await dexieDb.users.delete(cleanLegacyId).catch(() => {});
 
   await recordAuditLog({
     action: 'RECONCILIATION_UID_FIREBASE',
@@ -595,6 +597,8 @@ export async function reconcileLegacyUserUid(
 
   const refreshed = await getDoc(doc(db, USERS_COLLECTION, cleanRealUid));
   const data = (refreshed.exists() ? refreshed.data() : migratedDoc) as Record<string, unknown>;
+  const reconciledRecord = toLocalUserRecord(cleanRealUid, data, 'synced');
+  await upsertLocalUserRecord(reconciledRecord, 'synced').catch(() => {});
   return {
     uid: cleanRealUid,
     displayName: typeof data.displayName === 'string' ? data.displayName : 'Utilisateur',

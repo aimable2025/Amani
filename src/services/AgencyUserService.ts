@@ -5,6 +5,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { getAllLocalUsers, upsertLocalUserRecord } from './UserDatabaseService';
 import type {
   AccountStatus,
   UserFunction,
@@ -27,7 +28,27 @@ export interface AgencyUser {
   isApproved: boolean;
 }
 
-function getLocalCachedUsers(): AgencyUser[] {
+async function getDexieOrLocalCachedUsers(): Promise<AgencyUser[]> {
+  try {
+    const dexieUsers = await getAllLocalUsers();
+    if (dexieUsers.length > 0) {
+      return dexieUsers.map((u) => ({
+        uid: u.uid,
+        displayName: u.displayName,
+        email: u.email || undefined,
+        phone: u.phone || undefined,
+        photoURL: u.photoURL || null,
+        role: u.role,
+        function: u.function,
+        agencyId: u.agencyId ?? null,
+        status: u.status,
+        isApproved: u.isApproved,
+      }));
+    }
+  } catch {
+    // Fallback vers localStorage ci-dessous
+  }
+
   try {
     const raw = localStorage.getItem(LOCAL_USERS_KEY);
     if (!raw) return [];
@@ -66,10 +87,11 @@ export async function getAgencyUsers(
     );
 
     const snapshot = await getDocs(usersQuery);
-    const firestoreUsers: AgencyUser[] = snapshot.docs.map((document) => {
+    const firestoreUsers: AgencyUser[] = [];
+    for (const document of snapshot.docs) {
       const data = document.data();
       const uid = typeof data.uid === 'string' && data.uid ? data.uid : document.id;
-      return {
+      const mapped: AgencyUser = {
         uid,
         displayName: typeof data.displayName === 'string' ? data.displayName : 'Utilisateur',
         email: typeof data.email === 'string' ? data.email.trim().toLowerCase() : undefined,
@@ -81,7 +103,9 @@ export async function getAgencyUsers(
         status: data.status as AccountStatus,
         isApproved: data.isApproved === true,
       };
-    });
+      firestoreUsers.push(mapped);
+      void upsertLocalUserRecord({ ...data, uid }, 'synced').catch(() => {});
+    }
 
     if (firestoreUsers.length > 0) {
       return firestoreUsers.sort((a, b) => a.displayName.localeCompare(b.displayName));
@@ -90,7 +114,8 @@ export async function getAgencyUsers(
     console.warn('Ets AMANI - lecture locale des utilisateurs d agence :', error);
   }
 
-  return getLocalCachedUsers()
+  const cached = await getDexieOrLocalCachedUsers();
+  return cached
     .filter((u) => u.agencyId === normalizedAgencyId)
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
@@ -113,10 +138,11 @@ export async function getAgencyUsersByRole(
     );
 
     const snapshot = await getDocs(usersQuery);
-    const firestoreUsers: AgencyUser[] = snapshot.docs.map((document) => {
+    const firestoreUsers: AgencyUser[] = [];
+    for (const document of snapshot.docs) {
       const data = document.data();
       const uid = typeof data.uid === 'string' && data.uid ? data.uid : document.id;
-      return {
+      const mapped: AgencyUser = {
         uid,
         displayName: typeof data.displayName === 'string' ? data.displayName : 'Utilisateur',
         email: typeof data.email === 'string' ? data.email.trim().toLowerCase() : undefined,
@@ -128,7 +154,9 @@ export async function getAgencyUsersByRole(
         status: data.status as AccountStatus,
         isApproved: data.isApproved === true,
       };
-    });
+      firestoreUsers.push(mapped);
+      void upsertLocalUserRecord({ ...data, uid }, 'synced').catch(() => {});
+    }
 
     if (firestoreUsers.length > 0) {
       return firestoreUsers.sort((a, b) => a.displayName.localeCompare(b.displayName));
@@ -137,7 +165,8 @@ export async function getAgencyUsersByRole(
     console.warn(`Ets AMANI - lecture locale des utilisateurs (${role}) de l agence :`, error);
   }
 
-  return getLocalCachedUsers()
+  const cached = await getDexieOrLocalCachedUsers();
+  return cached
     .filter((u) => u.agencyId === normalizedAgencyId && u.role === role)
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
 }

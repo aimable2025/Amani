@@ -49,6 +49,16 @@ import { getCombinedAuditLogs, type AuditLogEntry } from '../../../services/Audi
 import { useAuth } from '../../../contexts/AuthContext';
 import UserAvatar from '../../../components/common/UserAvatar';
 import type { AppUser, UserFunction } from '../../../types/auth';
+import {
+  OPERATION_PERMISSION_DEFINITIONS,
+  type OperationPermissionKey,
+} from '../../../types/operationPermissions';
+import {
+  canConfigureOperationPermissions,
+  resolveEffectiveOperationPermissions,
+  saveUserOperationPermissions,
+} from '../../../services/OperationPermissionService';
+import { saveUserRecordChanges } from '../../../services/UserDatabaseService';
 
 interface Props {
   users?: AppUser[];
@@ -206,12 +216,15 @@ export default function AgentManagementModule({
     });
   }, [managedUsers, search, filterAgency, filterService, filterStatus, canManageAllAgencies, currentAgencyId, agencies]);
 
-  // Toggle multi-service polyvalence
+  // Toggle multi-service polyvalence (NE donne aucune permission automatique)
   const handleToggleMultiService = async (targetUser: ManagedUser) => {
     const nextVal = !(targetUser as unknown as AppUser).multiServiceEnabled;
     try {
-      const userRef = doc(firestoreDb, 'users', targetUser.uid);
-      await updateDoc(userRef, { multiServiceEnabled: nextVal });
+      await saveUserRecordChanges(
+        targetUser.uid,
+        { multiServiceEnabled: nextVal },
+        actor,
+      );
     } catch (err) {
       console.warn('Mise à jour polyvalence en mode local:', err);
     }
@@ -222,6 +235,50 @@ export default function AgentManagementModule({
     );
     if (editingAgent?.uid === targetUser.uid) {
       setEditingAgent({ ...editingAgent, multiServiceEnabled: nextVal });
+    }
+  };
+
+  // Toggle granular operational permission for an agent
+  const handleToggleOperationPermission = async (
+    targetUser: AppUser,
+    permKey: OperationPermissionKey,
+  ) => {
+    if (!currentLoggedUser) return;
+    setErrorMessage(null);
+    const effective = resolveEffectiveOperationPermissions(targetUser);
+    const nextSet = new Set(effective);
+    if (nextSet.has(permKey)) {
+      nextSet.delete(permKey);
+    } else {
+      nextSet.add(permKey);
+    }
+    try {
+      const nextPermissions = await saveUserOperationPermissions({
+        targetUid: targetUser.uid,
+        existingPermissions: targetUser.permissions,
+        selectedOperationPermissions: Array.from(nextSet),
+        targetRole: targetUser.role,
+        targetAgencyId: targetUser.agencyId,
+        actor: currentLoggedUser,
+      });
+      setManagedUsers((prev) =>
+        prev.map((u) =>
+          u.uid === targetUser.uid
+            ? ({ ...u, permissions: nextPermissions } as unknown as ManagedUser)
+            : u,
+        ),
+      );
+      if (editingAgent?.uid === targetUser.uid) {
+        setEditingAgent({ ...editingAgent, permissions: nextPermissions });
+      }
+      setSuccessMessage(`Permissions opérationnelles de ${targetUser.displayName} mises à jour.`);
+      setTimeout(() => setSuccessMessage(null), 3000);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de mettre à jour les permissions opérationnelles.',
+      );
     }
   };
 
@@ -259,8 +316,11 @@ export default function AgentManagementModule({
     }
 
     try {
-      const userRef = doc(firestoreDb, 'users', targetUser.uid);
-      await updateDoc(userRef, { serviceAssignments: updatedAssignments });
+      await saveUserRecordChanges(
+        targetUser.uid,
+        { serviceAssignments: updatedAssignments },
+        actor,
+      );
     } catch (err) {
       console.warn('Mise à jour services en mode local:', err);
     }
@@ -1284,6 +1344,69 @@ export default function AgentManagementModule({
                 );
               })}
             </div>
+
+            {/* Permissions Opérationnelles (17 droits granulaires configurables par la hiérarchie) */}
+            {canConfigureOperationPermissions(currentLoggedUser) && (
+              <div className="mt-5 border-t border-slate-100 dark:border-slate-800 pt-4 space-y-3">
+                <div>
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-900 dark:text-white">
+                    Permissions du Module Opérations (Contrôle hiérarchique strict)
+                  </h4>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    La polyvalence ne donne aucun droit automatique : cochez exactement les actions autorisées pour cet agent.
+                  </p>
+                </div>
+
+                {(['caisse', 'execution', 'bordereau', 'controle'] as const).map((groupKey) => {
+                  const groupDefs = OPERATION_PERMISSION_DEFINITIONS.filter(
+                    (d) => d.group === groupKey,
+                  );
+                  const effective = resolveEffectiveOperationPermissions(editingAgent);
+                  return (
+                    <div key={groupKey} className="space-y-1.5">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                        {groupDefs[0]?.groupLabel}
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {groupDefs.map((def) => {
+                          const enabled = effective.has(def.key);
+                          return (
+                            <button
+                              key={def.key}
+                              type="button"
+                              onClick={() =>
+                                void handleToggleOperationPermission(editingAgent, def.key)
+                              }
+                              className={`flex items-start justify-between gap-2 rounded-xl border p-2.5 text-left transition ${
+                                enabled
+                                  ? 'border-emerald-300 dark:border-emerald-700 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-200'
+                                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold leading-snug">{def.label}</p>
+                                <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                  {def.description}
+                                </p>
+                              </div>
+                              <div
+                                className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                                  enabled
+                                    ? 'border-emerald-600 bg-emerald-600 text-white'
+                                    : 'border-slate-300 dark:border-slate-600'
+                                }`}
+                              >
+                                {enabled && <Check className="h-3 w-3" />}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             <div className="mt-5 flex justify-end">
               <button

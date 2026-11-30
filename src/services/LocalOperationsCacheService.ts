@@ -254,23 +254,27 @@ export async function syncOperationsToIndexedDBCache(params?: {
       snapshot.docs.forEach((docSnap) => {
         const data = docSnap.data();
         const op: Operation = {
+          ...(data as Partial<Operation>),
           id: docSnap.id,
           operationNumber: data.operationNumber || `OP-${docSnap.id.slice(0, 8)}`,
-          type: data.type || 'autre',
+          type: (data.type as OperationType) || 'autre',
           title: data.title || 'Opération',
           description: data.description || '',
-          priority: data.priority || 'normal',
-          status: data.status || 'cree',
+          priority: (data.priority as OperationPriority) || 'normal',
+          status: (data.status as OperationStatus) || 'cree',
           agencyId: data.agencyId || 'globale',
           agencyName: data.agencyName || 'Agence',
-          assignedAgentIds: data.assignedAgentIds || [],
-          assignedAgentNames: data.assignedAgentNames || [],
+          assignedAgentIds: Array.isArray(data.assignedAgentIds) ? data.assignedAgentIds : [],
+          assignedAgentNames: Array.isArray(data.assignedAgentNames) ? data.assignedAgentNames : [],
           createdBy: data.createdBy || '',
           createdByName: data.createdByName || '',
           createdByRole:
             data.createdByRole === 'administrateur_agence' ||
             data.createdByRole === 'administrateur_systeme' ||
-            data.createdByRole === 'directeur_general'
+            data.createdByRole === 'directeur_general' ||
+            data.createdByRole === 'agent' ||
+            data.createdByRole === 'client' ||
+            data.createdByRole === 'abonne'
               ? data.createdByRole
               : 'directeur_general',
           createdAt: typeof data.createdAt?.toMillis === 'function' ? data.createdAt.toMillis() : Number(data.createdAt || now),

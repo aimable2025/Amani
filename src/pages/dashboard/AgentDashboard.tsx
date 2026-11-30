@@ -33,7 +33,9 @@ import ConnectivityModule from './components/ConnectivityModule';
 import TreasuryTransfersDebtsModule from './components/TreasuryTransfersDebtsModule';
 import SalaryModule from './components/SalaryModule';
 import ReportsModule from './components/ReportsModule';
-import CommandesClientsModule from './components/CommandesClientsModule';
+import OperationModule, { type OperationSectionId } from './components/OperationModule';
+import TransactionsQuickViewModule from './components/TransactionsQuickViewModule';
+import AgentCommandesHubModule from './components/AgentCommandesHubModule';
 import { db } from '../../lib/db';
 import { getAgency } from '../../services/AgencyService';
 import { fetchScopedClientOrders } from '../../services/ClientOrderService';
@@ -58,8 +60,10 @@ import type { Operation } from '../../types/operation';
 
 type AgentView =
   | 'overview'
-  | 'funds'
+  | 'operations'
+  | 'transactions'
   | 'commandes'
+  | 'funds'
   | 'billetage'
   | 'salary'
   | 'transfers'
@@ -70,8 +74,10 @@ type AgentView =
 
 const AGENT_TABS: WorkspaceTab[] = [
   { id: 'overview', label: 'Missions', icon: LayoutDashboard },
+  { id: 'operations', label: 'Opérations', icon: Briefcase },
+  { id: 'transactions', label: 'Transactions', icon: ArrowLeftRight },
+  { id: 'commandes', label: 'Commandes', icon: ClipboardList },
   { id: 'funds', label: 'Crédits & Fonds', icon: Wallet },
-  { id: 'commandes', label: 'Commandes Clients', icon: ClipboardList },
   { id: 'reports', label: 'Rapports', icon: FileText },
   { id: 'billetage', label: 'Billetage', icon: Coins },
   { id: 'salary', label: 'Mon Salaire', icon: WalletCards },
@@ -85,6 +91,9 @@ export default function AgentDashboard() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [activeView, setActiveView] = useState<AgentView>('overview');
+  const [operationInitialSection, setOperationInitialSection] = useState<
+    OperationSectionId | undefined
+  >(undefined);
   const [assignedOperations, setAssignedOperations] = useState<Operation[]>([]);
   const [loading, setLoading] = useState(false);
   const [completingId, setCompletingId] = useState<string | null>(null);
@@ -350,7 +359,12 @@ export default function AgentDashboard() {
       handleSelectView('chat');
     } else if (item === 'connectivity' || item === 'settings') {
       handleSelectView('connectivity');
-    } else if (item === 'dashboard' || item === 'transactions' || item === 'operations') {
+    } else if (item === 'operations') {
+      setOperationInitialSection(undefined);
+      handleSelectView('operations');
+    } else if (item === 'transactions') {
+      handleSelectView('transactions');
+    } else if (item === 'dashboard') {
       handleSelectView('overview');
     }
   };
@@ -424,24 +438,28 @@ export default function AgentDashboard() {
           category={agencyLabel || 'Guichet Local'}
           activeModuleTitle={
             activeView === 'overview'
-              ? 'Missions & Opérations'
-              : activeView === 'funds'
-                ? 'Crédits Virtuels, Caisse & Guichet'
-                : activeView === 'commandes'
-                  ? 'Commandes & Réclamations Clients'
-                  : activeView === 'reports'
-                    ? "Mes Rapports d'Activité"
-                    : activeView === 'billetage'
-                      ? 'Billetage & Tenue de Caisse'
-                      : activeView === 'salary'
-                        ? 'Mon Salaire'
-                        : activeView === 'transfers'
-                          ? 'Transferts Inter-Agences'
-                          : activeView === 'debts'
-                            ? 'Engagements & Dettes'
-                            : activeView === 'connectivity'
-                              ? 'Disponibilité & Synchro'
-                              : 'Messagerie & Annonces'
+              ? 'Accueil & Missions'
+              : activeView === 'operations'
+                ? 'Module Opérations (Workflows & Bordereaux)'
+                : activeView === 'transactions'
+                  ? 'Transactions & Statistiques Opérationnelles'
+                  : activeView === 'funds'
+                    ? 'Crédits Virtuels, Caisse & Guichet'
+                    : activeView === 'commandes'
+                      ? 'Commandes de Ravitaillement (DG) & Clients'
+                      : activeView === 'reports'
+                        ? "Mes Rapports d'Activité"
+                        : activeView === 'billetage'
+                          ? 'Billetage & Tenue de Caisse'
+                          : activeView === 'salary'
+                            ? 'Mon Salaire'
+                            : activeView === 'transfers'
+                              ? 'Transferts Inter-Agences'
+                              : activeView === 'debts'
+                                ? 'Engagements & Dettes'
+                                : activeView === 'connectivity'
+                                  ? 'Disponibilité & Synchro'
+                                  : 'Messagerie & Annonces'
           }
           backLabel="Missions"
           onBack={() => handleSelectView('overview')}
@@ -460,13 +478,31 @@ export default function AgentDashboard() {
           onTabChange={(id) => handleSelectView(id as AgentView)}
         />
 
+        {activeView === 'operations' && (
+          <OperationModule
+            initialSection={operationInitialSection}
+            onClose={() => handleSelectView('overview')}
+          />
+        )}
+        {activeView === 'transactions' && (
+          <TransactionsQuickViewModule
+            onOpenOperations={(cat) => {
+              setOperationInitialSection(
+                cat && cat !== 'mission_interne' ? cat : 'historique',
+              );
+              handleSelectView('operations');
+            }}
+            onClose={() => handleSelectView('overview')}
+          />
+        )}
         {activeView === 'funds' && (
           <AgentFundsModule onClose={() => handleSelectView('overview')} />
         )}
         {activeView === 'commandes' && (
-          <CommandesClientsModule
-            onClose={() => handleSelectView('overview')}
+          <AgentCommandesHubModule
+            pendingClientOrdersCount={pendingClientOrdersCount}
             onOrdersUpdated={() => void loadOperations()}
+            onClose={() => handleSelectView('overview')}
           />
         )}
         {activeView === 'reports' && (

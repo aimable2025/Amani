@@ -124,9 +124,9 @@ export default function DashboardModuleCard({
     );
   }
 
-  // Mode Tuile Compacte (3 ou 4 colonnes) par défaut
+  // Mode Tuile Carrée (3 ou 4 colonnes) par défaut
   const tileClasses = [
-    'group relative flex flex-col items-center justify-center text-center w-full min-h-[88px] sm:min-h-[96px] rounded-xl border border-slate-200/85 dark:border-slate-800 bg-white dark:bg-slate-900 px-2 py-2.5 sm:p-3 transition-all active:scale-[0.98]',
+    'group relative flex aspect-square flex-col items-center justify-center text-center w-full rounded-xl border border-slate-200/85 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 sm:p-3.5 lg:p-4 overflow-hidden transition-all duration-150 active:scale-[0.98]',
     isUnavailable
       ? 'cursor-not-allowed opacity-60'
       : 'hover:border-[#C58B39]/60 dark:hover:border-[#C58B39]/50 hover:bg-slate-50/70 dark:hover:bg-slate-800/60',
@@ -138,7 +138,7 @@ export default function DashboardModuleCard({
       {badge && (
         <span
           className={[
-            'absolute top-1.5 right-1.5 rounded px-1.5 py-0.5 text-[9px] font-bold tabular-nums leading-none',
+            'absolute top-1.5 right-1.5 sm:top-2.5 sm:right-2.5 rounded px-1.5 py-0.5 text-[9px] sm:text-[10px] font-bold tabular-nums leading-none',
             variantStyles[variant].badge,
           ].join(' ')}
         >
@@ -148,7 +148,7 @@ export default function DashboardModuleCard({
 
       <div
         className={[
-          'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-transform duration-150',
+          'flex h-9 w-9 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl transition-transform duration-150',
           variantStyles[variant].icon,
           !isUnavailable && 'group-hover:scale-105',
         ]
@@ -156,15 +156,21 @@ export default function DashboardModuleCard({
           .join(' ')}
       >
         {locked ? (
-          <Lock className="h-4 w-4" strokeWidth={2} />
+          <Lock className="h-4 w-4 sm:h-5 sm:w-5" strokeWidth={2} />
         ) : (
-          <Icon className="h-4 w-4" strokeWidth={2} />
+          <Icon className="h-4 w-4 sm:h-5 sm:w-5" strokeWidth={2} />
         )}
       </div>
 
-      <span className="mt-1.5 text-[11px] sm:text-xs font-semibold leading-tight text-slate-800 dark:text-slate-100 line-clamp-2 group-hover:text-[#C58B39] transition-colors">
+      <span className="mt-1.5 sm:mt-2.5 text-[11px] sm:text-xs font-bold leading-tight text-slate-800 dark:text-slate-100 line-clamp-2 group-hover:text-[#C58B39] transition-colors">
         {tileLabel}
       </span>
+
+      {description && (
+        <span className="hidden md:line-clamp-2 mt-1 text-[10px] leading-snug text-slate-500 dark:text-slate-400 max-w-[95%]">
+          {description}
+        </span>
+      )}
     </>
   );
 

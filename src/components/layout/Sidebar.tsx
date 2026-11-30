@@ -81,9 +81,10 @@ export default function Sidebar({
   } else if (isAgent) {
     pilotageItems = [
       { id: 'dashboard', label: 'Accueil & Missions', icon: LayoutGrid },
+      { id: 'operations', label: 'Opérations', icon: Share2 },
+      { id: 'transactions', label: 'Transactions', icon: ArrowLeftRight },
+      { id: 'commandes', label: 'Commandes', icon: ClipboardList },
       { id: 'funds', label: 'Crédits & Fonds', icon: Wallet },
-      { id: 'transactions', label: 'Missions & Opérations', icon: Share2 },
-      { id: 'commandes', label: 'Commandes Clients', icon: ClipboardList },
       { id: 'billetage', label: 'Billetage Caisse', icon: Coins },
       { id: 'salaries', label: 'Mon Salaire', icon: WalletCards },
       { id: 'transfers', label: 'Transferts', icon: ArrowLeftRight },
@@ -293,7 +294,8 @@ function NavigationGroup({
             activeItem === item.id ||
             (item.id === 'dashboard' && (activeItem === 'overview' || activeItem === '')) ||
             (item.id === 'commandes' && (activeItem === 'commandes' || activeItem === 'orders' || activeItem === 'client-orders')) ||
-            (item.id === 'transactions' && (activeItem === 'operations' || activeItem === 'operations-management')) ||
+            (item.id === 'operations' && (activeItem === 'operations' || activeItem === 'operations-management')) ||
+            (item.id === 'transactions' && (activeItem === 'transactions' || (!items.some((x) => x.id === 'operations') && (activeItem === 'operations' || activeItem === 'operations-management')))) ||
             (item.id === 'chat' && (activeItem === 'internal-chat' || activeItem === 'messages')) ||
             (item.id === 'reports' && (activeItem === 'reports-center' || activeItem === 'reports_audit')) ||
             (item.id === 'treasury' && (activeItem === 'billetage' || activeItem === 'treasury')) ||

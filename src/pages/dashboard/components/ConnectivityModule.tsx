@@ -39,6 +39,10 @@ interface LocalDbStats {
   syncQueueFailed: number;
   smsSyncQueuePending: number;
   smsSyncQueueFailed: number;
+  usersTotal: number;
+  usersPending: number;
+  agenciesTotal: number;
+  agenciesPending: number;
 }
 
 interface ConnectivityModuleProps {
@@ -63,6 +67,10 @@ export default function ConnectivityModule({ onClose }: ConnectivityModuleProps)
     syncQueueFailed: 0,
     smsSyncQueuePending: 0,
     smsSyncQueueFailed: 0,
+    usersTotal: 0,
+    usersPending: 0,
+    agenciesTotal: 0,
+    agenciesPending: 0,
   });
 
   const loadStats = useCallback(async () => {
@@ -77,6 +85,10 @@ export default function ConnectivityModule({ onClose }: ConnectivityModuleProps)
         syncQueueItemsList,
         smsSyncQueuePending,
         smsSyncQueueFailed,
+        usersTotal,
+        usersPending,
+        agenciesTotal,
+        agenciesPending,
       ] = await Promise.all([
         dexieDb.billetages.count(),
         dexieDb.billetages.where('syncStatus').anyOf('local', 'pending').count().catch(() => 0),
@@ -87,6 +99,10 @@ export default function ConnectivityModule({ onClose }: ConnectivityModuleProps)
         dexieDb.syncQueue.toArray().catch(() => []),
         dexieDb.smsSyncQueue.where('status').equals('pending').count().catch(() => 0),
         dexieDb.smsSyncQueue.where('status').equals('failed').count().catch(() => 0),
+        dexieDb.users.count().catch(() => 0),
+        dexieDb.users.where('syncStatus').anyOf('local', 'pending', 'error').count().catch(() => 0),
+        dexieDb.agencies.count().catch(() => 0),
+        dexieDb.agencies.where('syncStatus').anyOf('local', 'pending', 'error').count().catch(() => 0),
       ]);
 
       const syncQueuePending = syncQueueItemsList.filter((item) => item.status === 'pending' || item.status === 'processing').length;
@@ -103,6 +119,10 @@ export default function ConnectivityModule({ onClose }: ConnectivityModuleProps)
         syncQueueFailed,
         smsSyncQueuePending,
         smsSyncQueueFailed,
+        usersTotal,
+        usersPending,
+        agenciesTotal,
+        agenciesPending,
       });
       setSyncQueueItems(syncQueueItemsList.slice(-20).reverse());
     } catch (err) {
@@ -336,7 +356,17 @@ export default function ConnectivityModule({ onClose }: ConnectivityModuleProps)
           </button>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-3.5">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Base utilisateurs</p>
+            <p className="mt-1 text-xl font-bold tabular-nums text-slate-900 dark:text-white">{dbStats.usersTotal}</p>
+            <p className="mt-0.5 text-[11px] tabular-nums text-amber-600 dark:text-amber-400">{dbStats.usersPending} à synchroniser</p>
+          </div>
+          <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-3.5">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Base agences</p>
+            <p className="mt-1 text-xl font-bold tabular-nums text-slate-900 dark:text-white">{dbStats.agenciesTotal}</p>
+            <p className="mt-0.5 text-[11px] tabular-nums text-amber-600 dark:text-amber-400">{dbStats.agenciesPending} à synchroniser</p>
+          </div>
           <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-3.5">
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Billetages caisse</p>
             <p className="mt-1 text-xl font-bold tabular-nums text-slate-900 dark:text-white">{dbStats.billetagesTotal}</p>

@@ -9,14 +9,10 @@ import {
   DollarSign,
   FileText,
   Grid2X2,
-  LayoutGrid,
-  List,
-  Search,
   ShieldCheck,
   UserCheck,
   Users,
   Wallet,
-  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -25,7 +21,9 @@ import AppLayout from '../../components/layout/AppLayout';
 import DashboardModuleCard from '../../components/dashboard/DashboardModuleCard';
 import DashboardModuleGrid from '../../components/dashboard/DashboardModuleGrid';
 import WorkspaceNavigationHeader from '../../components/dashboard/WorkspaceNavigationHeader';
-import { type DashboardViewMode } from '../../components/dashboard/DashboardToolbar';
+import DashboardToolbar, {
+  type DashboardViewMode,
+} from '../../components/dashboard/DashboardToolbar';
 import {
   DG_MODULES,
   type DgModuleCategory,
@@ -46,6 +44,7 @@ import TreasuryTransfersDebtsModule from './components/TreasuryTransfersDebtsMod
 import SalaryModule from './components/SalaryModule';
 import CommandesClientsModule from './components/CommandesClientsModule';
 import FinancialSupervisionModule from './components/FinancialSupervisionModule';
+import UserDatabaseModule from './components/UserDatabaseModule';
 import { getDgFeatures } from '../../services/DgFeatureService';
 import { getAgencies, type Agency } from '../../services/AgencyService';
 import { getAllSystemUsers, type ManagedUser } from '../../services/SystemUserService';
@@ -58,60 +57,18 @@ import {
 import type { DgFeatures } from '../../types/management';
 import type { Operation } from '../../types/operation';
 
-interface ExecutivePoleSection {
-  key: DgModuleCategory;
-  index: string;
-  title: string;
-  subtitle: string;
-}
-
-const EXECUTIVE_POLES: ExecutivePoleSection[] = [
-  {
-    key: 'finance',
-    index: '01',
-    title: 'Finance, Paie & Trésorerie',
-    subtitle: 'Salaires, avances, transferts inter-agences, dettes et états certifiés.',
-  },
-  {
-    key: 'operations',
-    index: '02',
-    title: 'Opérations & Contrôle de Caisse',
-    subtitle: 'Billetage USD/CDF, affectation des missions et supervision flotte SMS.',
-  },
-  {
-    key: 'network',
-    index: '03',
-    title: 'Réseau, Équipes & Communication',
-    subtitle: 'Agences, administrateurs, agents, chat interne et synchronisation.',
-  },
-  {
-    key: 'oversight',
-    index: '04',
-    title: 'Gouvernance, Conformité & Audit',
-    subtitle: 'Validations clients/abonnés et journal d’audit immuable.',
-  },
-  {
-    key: 'settings',
-    index: '05',
-    title: 'Paramètres de Direction',
-    subtitle: 'Configuration générale et préférences du poste DG.',
-  },
-];
-
-const CATEGORY_FILTER_TABS: Array<{ id: DgModuleCategory | 'all'; label: string }> = [
-  { id: 'all', label: 'Tous' },
-  { id: 'finance', label: 'Finance & Paie' },
-  { id: 'operations', label: 'Opérations & Caisse' },
-  { id: 'network', label: 'Réseau & Équipes' },
-  { id: 'oversight', label: 'Audit & Conformité' },
-  { id: 'settings', label: 'Configuration' },
-];
+const MODULE_CATEGORY_LABELS: Record<DgModuleCategory, string> = {
+  finance: 'Finance & Paie',
+  operations: 'Opérations & Caisse',
+  network: 'Réseau & Équipes',
+  oversight: 'Audit & Conformité',
+  settings: 'Configuration',
+};
 
 export default function DirecteurGeneralDashboard() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [activeModuleId, setActiveModuleId] = useState<string | null>(null);
-  const [selectedCategory, setSelectedCategory] = useState<DgModuleCategory | 'all'>('all');
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<DashboardViewMode>('grid');
   const [features, setFeatures] = useState<DgFeatures | undefined>(undefined);
@@ -314,19 +271,15 @@ export default function DirecteurGeneralDashboard() {
   }, [features]);
 
   const visibleModules = useMemo(() => {
-    return availableModules.filter((mod) => {
-      if (selectedCategory !== 'all' && mod.category !== selectedCategory) {
-        return false;
-      }
-      if (!search.trim()) return true;
-      const q = search.toLowerCase();
-      return (
+    if (!search.trim()) return availableModules;
+    const q = search.toLowerCase();
+    return availableModules.filter(
+      (mod) =>
         mod.title.toLowerCase().includes(q) ||
         mod.shortTitle.toLowerCase().includes(q) ||
         mod.description.toLowerCase().includes(q)
-      );
-    });
-  }, [availableModules, selectedCategory, search]);
+    );
+  }, [availableModules, search]);
 
   const activeModuleMeta = useMemo(
     () => DG_MODULES.find((m) => m.id === activeModuleId) || null,
@@ -368,6 +321,8 @@ export default function DirecteurGeneralDashboard() {
       agencies: 'agencies',
       agency_admins: 'agency-admins-management',
       members: 'agents-management',
+      users: 'users-database',
+      'users-database': 'users-database',
       registrations: 'registration-requests',
       regulations: 'registration-requests',
       reports: 'reports-center',
@@ -409,6 +364,9 @@ export default function DirecteurGeneralDashboard() {
     if (mod.id === 'client-orders' && pendingClientOrdersCount > 0) {
       return `${pendingClientOrdersCount}`;
     }
+    if (mod.id === 'users-database' && users.length > 0) {
+      return `${users.length}`;
+    }
     return mod.badge;
   };
 
@@ -445,6 +403,7 @@ export default function DirecteurGeneralDashboard() {
       agencies: 'agencies',
       'agency-admins-management': 'members',
       'agents-management': 'members',
+      'users-database': 'users',
       'salaries-management': 'salaries',
       'reports-center': 'reports',
       'inter-agency-transfers': 'transfers',
@@ -487,7 +446,7 @@ export default function DirecteurGeneralDashboard() {
               activeModuleDescription={activeModuleMeta?.description}
               category={
                 activeModuleMeta?.category
-                  ? EXECUTIVE_POLES.find((p) => p.key === activeModuleMeta.category)?.title
+                  ? MODULE_CATEGORY_LABELS[activeModuleMeta.category]
                   : undefined
               }
               onBack={() => setActiveModuleId(null)}
@@ -578,6 +537,14 @@ export default function DirecteurGeneralDashboard() {
               {activeModuleId === 'financial-supervision' && (
                 <FinancialSupervisionModule mode="dg" onClose={() => setActiveModuleId(null)} />
               )}
+              {activeModuleId === 'users-database' && (
+                <UserDatabaseModule
+                  canEdit={!isSuspended}
+                  agencies={agencies}
+                  onUsersChanged={() => void loadDashboardStats()}
+                  onClose={() => setActiveModuleId(null)}
+                />
+              )}
             </div>
           </section>
         ) : (
@@ -634,6 +601,38 @@ export default function DirecteurGeneralDashboard() {
                   </div>
                 </div>
               </div>
+            )}
+
+            {/* Barre de recherche & affichage en haut */}
+            <DashboardToolbar
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
+              searchValue={search}
+              onSearchChange={setSearch}
+              searchPlaceholder="Rechercher un module..."
+            />
+
+            {/* Résultats immédiats sous la barre de recherche */}
+            {search.trim() !== '' && (
+              <section aria-label="Résultats de recherche des modules">
+                {visibleModules.length === 0 ? (
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-8 text-center">
+                    <Grid2X2 className="mx-auto h-7 w-7 text-slate-300 dark:text-slate-600" />
+                    <p className="mt-2 text-xs font-bold text-slate-800 dark:text-slate-200">
+                      Aucun module ne correspond à votre recherche
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setSearch('')}
+                      className="mt-3 rounded-lg bg-slate-900 dark:bg-[#C58B39] px-3 py-1.5 text-xs font-bold text-white dark:text-[#0B192C]"
+                    >
+                      Réinitialiser la recherche
+                    </button>
+                  </div>
+                ) : (
+                  renderModuleItems(visibleModules)
+                )}
+              </section>
             )}
 
             {/* NIVEAU 1 : Situation générale (KPIs unifiés et non redondants) */}
@@ -740,6 +739,13 @@ export default function DirecteurGeneralDashboard() {
                 </p>
               </button>
             </section>
+
+            {/* Grille unifiée de modules (sans titres de groupes) */}
+            {search.trim() === '' && (
+              <section aria-label="Modules de direction">
+                {renderModuleItems(visibleModules)}
+              </section>
+            )}
 
             {/* NIVEAU 2 : Alertes & interventions en attente */}
             <section
@@ -949,129 +955,6 @@ export default function DirecteurGeneralDashboard() {
               </div>
             </section>
 
-            {/* NIVEAU 4 : Accès rapide — Grille compacte 3 / 4 colonnes */}
-            <section aria-label="Accès rapide aux modules" className="space-y-3">
-              <div className="flex flex-col gap-2 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 lg:flex-row lg:items-center lg:justify-between">
-                <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">
-                  {CATEGORY_FILTER_TABS.map((tab) => {
-                    const active = selectedCategory === tab.id;
-                    const count =
-                      tab.id === 'all'
-                        ? availableModules.length
-                        : availableModules.filter((m) => m.category === tab.id).length;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setSelectedCategory(tab.id)}
-                        className={`flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
-                          active
-                            ? 'bg-[#0B192C] text-white dark:bg-[#C58B39] dark:text-[#0B192C]'
-                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        <span>{tab.label}</span>
-                        <span className="font-mono text-[10px] tabular-nums opacity-75">
-                          ({count})
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1 sm:w-56">
-                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="search"
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      placeholder="Rechercher un module..."
-                      className="h-8 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 pl-8 pr-7 text-xs text-slate-900 dark:text-white outline-none transition focus:border-slate-400 dark:focus:border-slate-500"
-                    />
-                    {search && (
-                      <button
-                        type="button"
-                        onClick={() => setSearch('')}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="flex shrink-0 items-center rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('grid')}
-                      aria-label="Affichage en grille"
-                      className={`flex h-7 items-center gap-1 rounded-md px-2 text-xs font-semibold transition ${
-                        viewMode === 'grid'
-                          ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs'
-                          : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-                      }`}
-                    >
-                      <LayoutGrid className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('list')}
-                      aria-label="Affichage en liste"
-                      className={`flex h-7 items-center gap-1 rounded-md px-2 text-xs font-semibold transition ${
-                        viewMode === 'list'
-                          ? 'bg-white dark:bg-slate-900 text-slate-950 dark:text-white shadow-2xs'
-                          : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-                      }`}
-                    >
-                      <List className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {visibleModules.length === 0 ? (
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-8 text-center">
-                  <Grid2X2 className="mx-auto h-7 w-7 text-slate-300 dark:text-slate-600" />
-                  <p className="mt-2 text-xs font-bold text-slate-800 dark:text-slate-200">
-                    Aucun module ne correspond à votre recherche
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedCategory('all');
-                      setSearch('');
-                    }}
-                    className="mt-3 rounded-lg bg-slate-900 dark:bg-[#C58B39] px-3 py-1.5 text-xs font-bold text-white dark:text-[#0B192C]"
-                  >
-                    Réinitialiser les filtres
-                  </button>
-                </div>
-              ) : selectedCategory === 'all' && !search.trim() ? (
-                <div className="space-y-4">
-                  {EXECUTIVE_POLES.map((pole) => {
-                    const poleModules = visibleModules.filter(
-                      (m) => m.category === pole.key
-                    );
-                    if (poleModules.length === 0) return null;
-                    return (
-                      <div key={pole.key} className="space-y-2">
-                        <div className="flex items-baseline justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800 pb-1.5">
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                            {pole.index}. {pole.title}
-                          </h3>
-                          <span className="text-[10px] text-slate-400 tabular-nums">
-                            {poleModules.length} module(s)
-                          </span>
-                        </div>
-                        {renderModuleItems(poleModules)}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                renderModuleItems(visibleModules)
-              )}
-            </section>
           </div>
         )}
       </div>
