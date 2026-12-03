@@ -1,4 +1,6 @@
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../lib/db';
+import { db as firestoreDb, isFirebaseConfigured } from '../lib/firebase';
 import type { AppUser } from '../types/auth';
 import {
   DEFAULT_FINANCIAL_THRESHOLDS,
@@ -92,8 +94,32 @@ export function getFinancialThresholds(): ReconciliationToleranceConfig {
   return { ...DEFAULT_FINANCIAL_THRESHOLDS };
 }
 
+export async function loadFinancialThresholds(): Promise<ReconciliationToleranceConfig> {
+  const cached = getFinancialThresholds();
+  if (!isFirebaseConfigured || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+    return cached;
+  }
+  try {
+    const snap = await getDoc(doc(firestoreDb, 'systemControls', 'financialThresholds'));
+    if (snap.exists()) {
+      const remote = {
+        ...DEFAULT_FINANCIAL_THRESHOLDS,
+        ...(snap.data() as Partial<ReconciliationToleranceConfig>),
+      };
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(FINANCIAL_THRESHOLDS_KEY, JSON.stringify(remote));
+      }
+      return remote;
+    }
+  } catch {
+    // fallback cache local
+  }
+  return cached;
+}
+
 export function saveFinancialThresholds(
-  config: Partial<ReconciliationToleranceConfig>
+  config: Partial<ReconciliationToleranceConfig>,
+  actorUid?: string,
 ): ReconciliationToleranceConfig {
   const merged = { ...getFinancialThresholds(), ...config };
   try {
@@ -102,6 +128,18 @@ export function saveFinancialThresholds(
     }
   } catch {
     // ignore
+  }
+  if (isFirebaseConfigured && (typeof navigator === 'undefined' || navigator.onLine)) {
+    void setDoc(
+      doc(firestoreDb, 'systemControls', 'financialThresholds'),
+      {
+        ...merged,
+        updatedAt: Date.now(),
+        ...(actorUid ? { updatedByUid: actorUid } : {}),
+        updatedAtServer: serverTimestamp(),
+      },
+      { merge: true },
+    ).catch(() => {});
   }
   return merged;
 }

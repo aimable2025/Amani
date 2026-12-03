@@ -254,3 +254,51 @@ export async function saveUserOperationPermissions(params: {
 
   return nextPermissions;
 }
+
+export interface SeparationOfDutiesAlert {
+  code: string;
+  label: string;
+  description: string;
+}
+
+/**
+ * Analyse la matrice des permissions opérationnelles pour signaler tout cumul sensible
+ * contraire au principe bancaire de séparation des responsabilités (four-eyes).
+ */
+export function detectSeparationOfDutiesConflicts(
+  effectivePermissions: Iterable<OperationPermissionKey>,
+): SeparationOfDutiesAlert[] {
+  const perms = new Set(effectivePermissions);
+  const alerts: SeparationOfDutiesAlert[] = [];
+
+  if (perms.has('op.receive_cash') && perms.has('op.supervise_validate')) {
+    alerts.push({
+      code: 'CASH_AND_SUPERVISE',
+      label: 'Cumul Caisse + Validation',
+      description: "L'agent peut recevoir du cash et valider/superviser des opérations.",
+    });
+  }
+  if (
+    (perms.has('op.execute_deposit') ||
+      perms.has('op.execute_withdrawal') ||
+      perms.has('op.execute_virtual_exchange') ||
+      perms.has('op.execute_cash_exchange')) &&
+    perms.has('op.reconcile')
+  ) {
+    alerts.push({
+      code: 'EXECUTE_AND_RECONCILE',
+      label: 'Cumul Exécution + Rapprochement',
+      description: "L'exécutant ne devrait pas rapprocher ses propres écritures.",
+    });
+  }
+  if (perms.has('op.prepare_bordereau') && perms.has('op.confirm_handover')) {
+    alerts.push({
+      code: 'PREPARE_AND_CONFIRM_HANDOVER',
+      label: 'Cumul Préparation + Confirmation remise',
+      description: 'La préparation d’un bordereau et la confirmation de remise doivent être séparées.',
+    });
+  }
+
+  return alerts;
+}
+

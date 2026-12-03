@@ -48,6 +48,7 @@ import { getDgFeatures } from '../../services/DgFeatureService';
 import { getAgencies, type Agency } from '../../services/AgencyService';
 import { getAllSystemUsers, type ManagedUser } from '../../services/SystemUserService';
 import { db, type LocalInterAgencyTransfer, type LocalReport } from '../../lib/db';
+import { computeConsolidatedAgencyLiquidity } from '../../services/CashSessionService';
 import { startFinancialNotificationWatcher } from '../../services/LocalNotificationService';
 import {
   subscribeToDirectorGeneralConfig,
@@ -80,6 +81,11 @@ export default function DirecteurGeneralDashboard() {
   const [reports, setReports] = useState<LocalReport[]>([]);
   const [totalBilletageUSD, setTotalBilletageUSD] = useState(0);
   const [totalBilletageCDF, setTotalBilletageCDF] = useState(0);
+  const [virtualCreditUSD, setVirtualCreditUSD] = useState(0);
+  const [openCashSessionsCount, setOpenCashSessionsCount] = useState(0);
+  const [pendingCashValidationCount, setPendingCashValidationCount] = useState(0);
+  const [openAnomaliesCount, setOpenAnomaliesCount] = useState(0);
+  const [smsReconciliationRate, setSmsReconciliationRate] = useState<number | null>(null);
   const [pendingSalaryClaimsCount, setPendingSalaryClaimsCount] = useState(0);
   const [pendingClientOrdersCount, setPendingClientOrdersCount] = useState(0);
 
@@ -89,22 +95,26 @@ export default function DirecteurGeneralDashboard() {
         agenciesList,
         usersList,
         opsList,
-        billetagesList,
+        liquidity,
         transfersList,
         reportsList,
         advancesList,
         claimsList,
         clientOrdersList,
+        anomaliesList,
+        smsList,
       ] = await Promise.all([
         getAgencies(),
         getAllSystemUsers(),
         db.operations.toArray(),
-        db.billetages.toArray(),
+        computeConsolidatedAgencyLiquidity(),
         db.interAgencyTransfers.toArray(),
         db.reports.toArray(),
         db.salaryAdvances.toArray(),
         db.salaryClaims.toArray(),
         db.clientOrders.toArray(),
+        db.financialAnomalies.toArray(),
+        db.smsOperations.toArray(),
       ]);
 
       setAgencies(agenciesList);
@@ -113,15 +123,21 @@ export default function DirecteurGeneralDashboard() {
       setTransfers(transfersList);
       setReports(reportsList);
 
-      let usdSum = 0;
-      let cdfSum = 0;
-      for (const b of billetagesList) {
-        const val = b.calculatedTotal || b.declaredAmount || 0;
-        if (b.currency === 'USD') usdSum += val;
-        if (b.currency === 'CDF') cdfSum += val;
+      setTotalBilletageUSD(liquidity.physicalCashUSD);
+      setTotalBilletageCDF(liquidity.physicalCashCDF);
+      setVirtualCreditUSD(liquidity.virtualCreditUSD);
+      setOpenCashSessionsCount(liquidity.openSessionsCount + liquidity.pendingCloseSessionsCount);
+      setPendingCashValidationCount(liquidity.pendingCloseSessionsCount);
+      setOpenAnomaliesCount(anomaliesList.filter((a) => a.status !== 'cloturee').length);
+
+      if (smsList.length > 0) {
+        const matched = smsList.filter(
+          (s) => s.reconciliationStatus === 'matched' || s.reconciliationStatus === 'validated' || s.status === 'matched' || s.status === 'validated'
+        ).length;
+        setSmsReconciliationRate(Math.round((matched / smsList.length) * 100));
+      } else {
+        setSmsReconciliationRate(null);
       }
-      setTotalBilletageUSD(usdSum);
-      setTotalBilletageCDF(cdfSum);
 
       const pendingAdv = advancesList.filter(
         (a) => a.status === 'soumise' || a.status === 'en_examen'
@@ -423,6 +439,8 @@ export default function DirecteurGeneralDashboard() {
     metrics.pendingTransfers +
     pendingSalaryClaimsCount +
     pendingClientOrdersCount +
+    openAnomaliesCount +
+    pendingCashValidationCount +
     metrics.returnedReports;
 
   return (
@@ -646,7 +664,7 @@ export default function DirecteurGeneralDashboard() {
                   ${totalBilletageUSD.toLocaleString('fr-FR')}
                 </p>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
-                  {totalBilletageCDF.toLocaleString('fr-FR')} CDF
+                  {totalBilletageCDF.toLocaleString('fr-FR')} CDF · Virtuel ${virtualCreditUSD.toLocaleString('fr-FR')} ({openCashSessionsCount} caisse{openCashSessionsCount > 1 ? 's' : ''})
                 </p>
               </button>
 
@@ -828,6 +846,54 @@ export default function DirecteurGeneralDashboard() {
                   </div>
                   <span className="font-mono text-xs font-black tabular-nums text-slate-900 dark:text-white">
                     {pendingSalaryClaimsCount}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleOpenModule('audit-logs')}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 px-2.5 py-2 text-left hover:border-[#C58B39]/60 transition"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-600 dark:text-rose-400" />
+                    <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 truncate">
+                      Anomalies ouvertes
+                    </span>
+                  </div>
+                  <span className="font-mono text-xs font-black tabular-nums text-rose-700 dark:text-rose-400">
+                    {openAnomaliesCount}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleOpenModule('billetage')}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 px-2.5 py-2 text-left hover:border-[#C58B39]/60 transition"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 truncate">
+                      Caisses à valider
+                    </span>
+                  </div>
+                  <span className="font-mono text-xs font-black tabular-nums text-slate-900 dark:text-white">
+                    {pendingCashValidationCount}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleOpenModule('financial-supervision')}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 px-2.5 py-2 text-left hover:border-[#C58B39]/60 transition col-span-2"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Activity className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
+                    <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 truncate">
+                      Taux rapprochement SMS
+                    </span>
+                  </div>
+                  <span className="font-mono text-xs font-black tabular-nums text-slate-900 dark:text-white">
+                    {smsReconciliationRate !== null ? `${smsReconciliationRate}%` : '—'}
                   </span>
                 </button>
               </div>

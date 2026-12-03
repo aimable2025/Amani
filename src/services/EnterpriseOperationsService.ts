@@ -21,7 +21,16 @@ import {
   type LocalInterAgencyTransfer,
 } from '../lib/db';
 import type { AppUser } from '../types/auth';
+import type { FinancialLedgerEntry } from '../types/financialSupervision';
+import { assertAgencyIsOperational } from './AgencyDatabaseService';
 import { recordAuditLog } from './AuditService';
+import {
+  buildFinancialReference,
+  enqueueFinancialSync,
+  getOrCreateLocalAgentStock,
+  reconcileAndPersistAgentStock,
+  roundCurrency,
+} from './FinancialLedgerService';
 
 /* =========================================================
    1. CHAT INTERNE — MESSAGERIE PROFESSIONNELLE
@@ -964,12 +973,23 @@ export async function recordDebtRepayment(
     throw new Error('Violation RBAC : cette dette appartient à une autre agence.');
   }
 
-  const cleanAmount = Math.max(0, Number(amount));
-  const nextRemaining = Math.max(0, existing.remainingAmount - cleanAmount);
+  await assertAgencyIsOperational(existing.agencyId);
+
+  const cleanAmount = roundCurrency(Number(amount));
+  if (!Number.isFinite(cleanAmount) || cleanAmount <= 0) {
+    throw new Error('Le montant du remboursement doit être strictement positif.');
+  }
+  if (cleanAmount > existing.remainingAmount + 0.01) {
+    throw new Error(
+      `Le remboursement (${cleanAmount} ${existing.currency}) dépasse le solde restant (${existing.remainingAmount} ${existing.currency}).`
+    );
+  }
+
+  const nextRemaining = roundCurrency(Math.max(0, existing.remainingAmount - cleanAmount));
   const now = Date.now();
 
   const nextStatus: LocalDebt['status'] =
-    nextRemaining <= 0
+    nextRemaining <= 0.009
       ? 'rembourse'
       : existing.dueDate < now
         ? 'en_retard'
@@ -987,12 +1007,59 @@ export async function recordDebtRepayment(
 
   const updated: LocalDebt = {
     ...existing,
-    remainingAmount: nextRemaining,
+    remainingAmount: nextRemaining <= 0.009 ? 0 : nextRemaining,
     status: nextStatus,
     repayments: [...(existing.repayments || []), repayment],
     syncStatus: 'pending',
     updatedAt: now,
   };
+
+  const idempotencyKey = `debt-repayment:${repayment.id}`;
+  const existingLedger = await db.financialLedger
+    .where('idempotencyKey')
+    .equals(idempotencyKey)
+    .first();
+
+  const stock = await getOrCreateLocalAgentStock({
+    agentId: user.uid,
+    agentName: user.displayName || user.email || user.uid,
+    agencyId: existing.agencyId || null,
+    agencyName: existing.agencyName || 'Agence',
+    currency: existing.currency,
+  });
+
+  const ledgerEntry: FinancialLedgerEntry | null = existingLedger
+    ? null
+    : {
+        id: `led-debt-${repayment.id}`,
+        idempotencyKey,
+        reference: buildFinancialReference('REC'),
+        operationCategory: 'reception_cash',
+        agentId: user.uid,
+        agentName: user.displayName || user.email || user.uid,
+        agencyId: existing.agencyId || null,
+        agencyName: existing.agencyName || 'Agence',
+        currency: existing.currency,
+        physicalCashDelta: cleanAmount,
+        virtualCreditDelta: 0,
+        capitalDelta: cleanAmount,
+        feeDelta: 0,
+        fxNetDelta: 0,
+        adjustmentDelta: 0,
+        physicalCashBefore: stock.physicalCashAvailable,
+        physicalCashAfter: roundCurrency(stock.physicalCashAvailable + cleanAmount),
+        virtualCreditBefore: stock.virtualCreditAvailable,
+        virtualCreditAfter: stock.virtualCreditAvailable,
+        authorUid: user.uid,
+        authorName: user.displayName || user.email || user.uid,
+        authorRole: user.role,
+        reason: `Remboursement dette ${existing.reference} (${existing.debtorName})`,
+        notes: note.trim() || null,
+        syncLifecycle: 'en_attente_synchro',
+        syncStatus: 'pending',
+        createdAt: now,
+        updatedAt: now,
+      };
 
   await db.debts.put(updated);
   await db.syncQueue.add({
@@ -1006,15 +1073,38 @@ export async function recordDebtRepayment(
     updatedAt: now,
   });
 
+  if (ledgerEntry) {
+    await db.financialLedger.put(ledgerEntry);
+    await reconcileAndPersistAgentStock({
+      agentId: user.uid,
+      agentName: user.displayName || user.email || user.uid,
+      agencyId: existing.agencyId || null,
+      agencyName: existing.agencyName || 'Agence',
+      currency: existing.currency,
+    });
+    if (isGlobal) {
+      await enqueueFinancialSync('financialLedger', ledgerEntry.id, 'create');
+      await enqueueFinancialSync('agentFundStock', stock.id, 'update');
+    }
+  }
+
   await recordAuditLog({
     action: 'Remboursement sur dette',
     category: 'operations',
     severity: 'info',
-    details: `Remboursement de ${cleanAmount} ${existing.currency} sur ${existing.reference} (${existing.debtorName}). Reste : ${nextRemaining} ${existing.currency}.`,
+    details: `Remboursement de ${cleanAmount} ${existing.currency} sur ${existing.reference} (${existing.debtorName}). Reste : ${updated.remainingAmount} ${existing.currency}.`,
     actorName: user.displayName || 'Utilisateur',
     actorRole: user.role,
     actorUid: user.uid,
-    metadata: { debtId, reference: existing.reference, paid: cleanAmount, remaining: nextRemaining },
+    agencyId: existing.agencyId,
+    agencyName: existing.agencyName,
+    metadata: {
+      debtId,
+      reference: existing.reference,
+      paid: cleanAmount,
+      remaining: updated.remainingAmount,
+      ledgerEntryId: ledgerEntry?.id || existingLedger?.id || null,
+    },
   });
 
   return updated;
@@ -1133,6 +1223,50 @@ export async function updateInterAgencyTransferStatus(
   const existing = await db.interAgencyTransfers.get(transferId);
   if (!existing) throw new Error('Transfert introuvable.');
 
+  if (existing.status === 'recu' || existing.status === 'rejete') {
+    throw new Error(`Ce transfert est déjà clôturé (${existing.status}) et ne peut plus être modifié.`);
+  }
+
+  const isGlobal =
+    user.role === 'administrateur_systeme' || user.role === 'directeur_general';
+
+  if (!isGlobal) {
+    if (nextStatus === 'valide') {
+      throw new Error(
+        'Principe des 4 yeux : seule la Direction Générale peut autoriser un transfert inter-agences.'
+      );
+    }
+    if (nextStatus === 'recu') {
+      if (existing.status !== 'valide') {
+        throw new Error(
+          'Transition interdite : un transfert doit être validé par la Direction avant réception.'
+        );
+      }
+      if (!user.agencyId || user.agencyId !== existing.targetAgencyId) {
+        throw new Error(
+          'Violation RBAC : seule l’agence destinataire peut confirmer la réception des fonds.'
+        );
+      }
+      if (existing.initiatedBy === user.uid) {
+        throw new Error(
+          'Principe des 4 yeux : l’initiateur d’un transfert ne peut pas en confirmer lui-même la réception.'
+        );
+      }
+    }
+    if (nextStatus === 'rejete' && user.agencyId !== existing.sourceAgencyId && user.agencyId !== existing.targetAgencyId) {
+      throw new Error('Violation RBAC : ce transfert ne concerne pas votre agence.');
+    }
+  } else if (nextStatus === 'recu' && existing.status !== 'valide') {
+    throw new Error('Un transfert doit être validé avant d’être marqué comme reçu.');
+  }
+
+  if (nextStatus === 'valide') {
+    await assertAgencyIsOperational(existing.sourceAgencyId);
+    await assertAgencyIsOperational(existing.targetAgencyId);
+  } else if (nextStatus === 'recu') {
+    await assertAgencyIsOperational(existing.targetAgencyId);
+  }
+
   const now = Date.now();
   const patch: Partial<LocalInterAgencyTransfer> = {
     status: nextStatus,
@@ -1169,6 +1303,127 @@ export async function updateInterAgencyTransferStatus(
     updatedAt: now,
   });
 
+  const amount = roundCurrency(Number(existing.amount) || 0);
+  if (amount > 0 && (nextStatus === 'valide' || nextStatus === 'recu')) {
+    if (nextStatus === 'valide') {
+      const outKey = `inter-agency-out:${existing.id}`;
+      const existingOut = await db.financialLedger
+        .where('idempotencyKey')
+        .equals(outKey)
+        .first();
+      const sourceHolderId = existing.initiatedBy || user.uid;
+      const sourceStock = await getOrCreateLocalAgentStock({
+        agentId: sourceHolderId,
+        agentName: existing.initiatedByName || 'Émetteur',
+        agencyId: existing.sourceAgencyId,
+        agencyName: existing.sourceAgencyName,
+        currency: existing.currency,
+      });
+
+      if (!existingOut && sourceStock.physicalCashAvailable + 0.0001 >= amount) {
+        const outEntry: FinancialLedgerEntry = {
+          id: `led-trf-out-${existing.id}`,
+          idempotencyKey: outKey,
+          reference: existing.reference,
+          operationCategory: 'remise_cash',
+          agentId: sourceHolderId,
+          agentName: existing.initiatedByName || 'Émetteur',
+          agencyId: existing.sourceAgencyId,
+          agencyName: existing.sourceAgencyName,
+          currency: existing.currency,
+          physicalCashDelta: -amount,
+          virtualCreditDelta: 0,
+          capitalDelta: -amount,
+          feeDelta: 0,
+          fxNetDelta: 0,
+          adjustmentDelta: 0,
+          physicalCashBefore: sourceStock.physicalCashAvailable,
+          physicalCashAfter: roundCurrency(sourceStock.physicalCashAvailable - amount),
+          virtualCreditBefore: sourceStock.virtualCreditAvailable,
+          virtualCreditAfter: sourceStock.virtualCreditAvailable,
+          authorUid: user.uid,
+          authorName: user.displayName || 'Direction',
+          authorRole: user.role,
+          reason: `Sortie inter-agences ${existing.reference} vers ${existing.targetAgencyName}`,
+          notes: existing.reason || null,
+          syncLifecycle: 'en_attente_synchro',
+          syncStatus: 'pending',
+          createdAt: now,
+          updatedAt: now,
+        };
+        await db.financialLedger.put(outEntry);
+        await reconcileAndPersistAgentStock({
+          agentId: sourceHolderId,
+          agentName: existing.initiatedByName || 'Émetteur',
+          agencyId: existing.sourceAgencyId,
+          agencyName: existing.sourceAgencyName,
+          currency: existing.currency,
+        });
+        if (isGlobal || (user.role === 'administrateur_agence' && sourceHolderId !== user.uid)) {
+          await enqueueFinancialSync('financialLedger', outEntry.id, 'create');
+          await enqueueFinancialSync('agentFundStock', sourceStock.id, 'update');
+        }
+      }
+    } else if (nextStatus === 'recu') {
+      const inKey = `inter-agency-in:${existing.id}`;
+      const existingIn = await db.financialLedger
+        .where('idempotencyKey')
+        .equals(inKey)
+        .first();
+      if (!existingIn) {
+        const receiverStock = await getOrCreateLocalAgentStock({
+          agentId: user.uid,
+          agentName: user.displayName || 'Réceptionnaire',
+          agencyId: existing.targetAgencyId,
+          agencyName: existing.targetAgencyName,
+          currency: existing.currency,
+        });
+        const inEntry: FinancialLedgerEntry = {
+          id: `led-trf-in-${existing.id}`,
+          idempotencyKey: inKey,
+          reference: existing.reference,
+          operationCategory: 'reception_cash',
+          agentId: user.uid,
+          agentName: user.displayName || 'Réceptionnaire',
+          agencyId: existing.targetAgencyId,
+          agencyName: existing.targetAgencyName,
+          currency: existing.currency,
+          physicalCashDelta: amount,
+          virtualCreditDelta: 0,
+          capitalDelta: amount,
+          feeDelta: 0,
+          fxNetDelta: 0,
+          adjustmentDelta: 0,
+          physicalCashBefore: receiverStock.physicalCashAvailable,
+          physicalCashAfter: roundCurrency(receiverStock.physicalCashAvailable + amount),
+          virtualCreditBefore: receiverStock.virtualCreditAvailable,
+          virtualCreditAfter: receiverStock.virtualCreditAvailable,
+          authorUid: user.uid,
+          authorName: user.displayName || 'Réceptionnaire',
+          authorRole: user.role,
+          reason: `Réception inter-agences ${existing.reference} depuis ${existing.sourceAgencyName}`,
+          notes: existing.reason || null,
+          syncLifecycle: 'en_attente_synchro',
+          syncStatus: 'pending',
+          createdAt: now,
+          updatedAt: now,
+        };
+        await db.financialLedger.put(inEntry);
+        await reconcileAndPersistAgentStock({
+          agentId: user.uid,
+          agentName: user.displayName || 'Réceptionnaire',
+          agencyId: existing.targetAgencyId,
+          agencyName: existing.targetAgencyName,
+          currency: existing.currency,
+        });
+        if (isGlobal) {
+          await enqueueFinancialSync('financialLedger', inEntry.id, 'create');
+          await enqueueFinancialSync('agentFundStock', receiverStock.id, 'update');
+        }
+      }
+    }
+  }
+
   await recordAuditLog({
     action: `Transfert inter-agences : ${nextStatus}`,
     category: 'operations',
@@ -1177,6 +1432,8 @@ export async function updateInterAgencyTransferStatus(
     actorName: user.displayName || 'Utilisateur',
     actorRole: user.role,
     actorUid: user.uid,
+    agencyId: nextStatus === 'recu' ? existing.targetAgencyId : existing.sourceAgencyId,
+    agencyName: nextStatus === 'recu' ? existing.targetAgencyName : existing.sourceAgencyName,
     metadata: { transferId, reference: existing.reference, status: nextStatus },
   });
 

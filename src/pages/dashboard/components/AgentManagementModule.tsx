@@ -55,6 +55,7 @@ import {
 } from '../../../types/operationPermissions';
 import {
   canConfigureOperationPermissions,
+  detectSeparationOfDutiesConflicts,
   resolveEffectiveOperationPermissions,
   saveUserOperationPermissions,
 } from '../../../services/OperationPermissionService';
@@ -236,6 +237,50 @@ export default function AgentManagementModule({
     if (editingAgent?.uid === targetUser.uid) {
       setEditingAgent({ ...editingAgent, multiServiceEnabled: nextVal });
     }
+  };
+
+  // Toggle mobility scope (mono-agence vs multi-agences)
+  const handleChangeMobilityScope = async (
+    targetUser: AppUser,
+    nextScope: 'single_agency' | 'multi_agency',
+    nextAuthorizedAgencies?: string[],
+  ) => {
+    const cleanAuthorized =
+      nextScope === 'single_agency'
+        ? []
+        : Array.from(new Set(nextAuthorizedAgencies ?? targetUser.authorizedAgencyIds ?? []));
+    try {
+      await saveUserRecordChanges(
+        targetUser.uid,
+        {
+          mobilityScope: nextScope,
+          authorizedAgencyIds: cleanAuthorized,
+        },
+        actor,
+      );
+    } catch (err) {
+      console.warn('Mise à jour mobilité en mode local:', err);
+    }
+    setManagedUsers((prev) =>
+      prev.map((u) =>
+        u.uid === targetUser.uid
+          ? ({
+              ...u,
+              mobilityScope: nextScope,
+              authorizedAgencyIds: cleanAuthorized,
+            } as ManagedUser)
+          : u
+      )
+    );
+    if (editingAgent?.uid === targetUser.uid) {
+      setEditingAgent({
+        ...editingAgent,
+        mobilityScope: nextScope,
+        authorizedAgencyIds: cleanAuthorized,
+      });
+    }
+    setSuccessMessage(`Périmètre de mobilité de ${targetUser.displayName} mis à jour.`);
+    setTimeout(() => setSuccessMessage(null), 2500);
   };
 
   // Toggle granular operational permission for an agent
@@ -765,6 +810,8 @@ export default function AgentManagementModule({
                     const agentAppUser = agent as unknown as AppUser;
                     const activeAssignments = (agentAppUser.serviceAssignments || []).filter((s) => s.active);
                     const assignedAgency = agencies.find((a) => a.id === agent.agencyId);
+                    const effectiveOpPerms = resolveEffectiveOperationPermissions(agentAppUser);
+                    const sodAlerts = detectSeparationOfDutiesConflicts(effectiveOpPerms);
                     return (
                       <tr key={agent.uid} className="transition hover:bg-slate-50 dark:hover:bg-slate-800/40">
                         <td className="p-3.5">
@@ -783,13 +830,35 @@ export default function AgentManagementModule({
                         </td>
                         <td className="p-3.5">
                           {assignedAgency ? (
-                            <span className="font-semibold text-slate-800 dark:text-slate-200">{assignedAgency.name}</span>
+                            <div>
+                              <span className="font-semibold text-slate-800 dark:text-slate-200">{assignedAgency.name}</span>
+                              {agentAppUser.mobilityScope === 'multi_agency' && (
+                                <span className="ml-1.5 inline-block rounded bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-300">
+                                  Multi-agences
+                                </span>
+                              )}
+                            </div>
                           ) : (
                             <span className="text-slate-400 dark:text-slate-500 italic">Non affecté</span>
                           )}
                         </td>
-                        <td className="p-3.5 font-semibold text-slate-800 dark:text-slate-200">
-                          {agent.function || 'Agent standard'}
+                        <td className="p-3.5">
+                          <p className="font-semibold text-slate-800 dark:text-slate-200">
+                            {agent.function || 'Agent standard'}
+                          </p>
+                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                            <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+                              {effectiveOpPerms.size} droit(s) op.
+                            </span>
+                            {sodAlerts.length > 0 && (
+                              <span
+                                className="rounded bg-amber-100 dark:bg-amber-950/60 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300"
+                                title={sodAlerts.map((a) => a.label).join(' • ')}
+                              >
+                                Cumul sensible ({sodAlerts.length})
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="p-3.5">
                           <button
@@ -1246,6 +1315,35 @@ export default function AgentManagementModule({
                       </div>
                     )}
                   </div>
+
+                  {/* Audit Trail Personnel */}
+                  <div>
+                    <h4 className="flex items-center gap-2 font-bold text-slate-900 dark:text-white mb-2 tabular-nums">
+                      <ShieldCheck className="h-4 w-4 text-slate-700 dark:text-slate-300" />
+                      Journal d'Audit Personnel ({agentAuditLogs.length})
+                    </h4>
+                    {agentAuditLogs.length === 0 ? (
+                      <p className="rounded-xl border border-dashed border-slate-200 dark:border-slate-800 p-3 text-slate-400 dark:text-slate-500">
+                        Aucune trace d'audit associée à cet agent.
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-800">
+                        {agentAuditLogs.slice(0, 20).map((log) => (
+                          <div key={log.id} className="p-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="font-bold text-slate-900 dark:text-white">{log.action}</p>
+                              <span className="text-[10px] text-slate-400 tabular-nums shrink-0">
+                                {new Date(log.timestamp).toLocaleString('fr-FR')}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                              {log.details}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </>
               )}
             </div>
@@ -1311,6 +1409,65 @@ export default function AgentManagementModule({
               </button>
             </div>
 
+            {canManageAllAgencies && (
+              <div className="mt-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-slate-900 dark:text-white">
+                      Mobilité territoriale &amp; Agences autorisées
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Restreint à son agence principale ou autorisé sur plusieurs succursales (sous contrôle hiérarchique).
+                    </p>
+                  </div>
+                  <select
+                    value={editingAgent.mobilityScope || 'single_agency'}
+                    onChange={(e) =>
+                      void handleChangeMobilityScope(
+                        editingAgent,
+                        e.target.value as 'single_agency' | 'multi_agency',
+                      )
+                    }
+                    className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 outline-none"
+                  >
+                    <option value="single_agency">Mono-agence (Strict)</option>
+                    <option value="multi_agency">Multi-agences (Délégation)</option>
+                  </select>
+                </div>
+
+                {editingAgent.mobilityScope === 'multi_agency' && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {agencies.map((ag) => {
+                      const selected = (editingAgent.authorizedAgencyIds || []).includes(ag.id);
+                      return (
+                        <button
+                          key={ag.id}
+                          type="button"
+                          onClick={() => {
+                            const current = new Set(editingAgent.authorizedAgencyIds || []);
+                            if (selected) current.delete(ag.id);
+                            else current.add(ag.id);
+                            void handleChangeMobilityScope(
+                              editingAgent,
+                              'multi_agency',
+                              Array.from(current),
+                            );
+                          }}
+                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                            selected
+                              ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-200'
+                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400'
+                          }`}
+                        >
+                          {ag.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {AVAILABLE_SERVICES.map(({ value, label }) => {
                 const isChecked = (editingAgent.serviceAssignments || []).some(
@@ -1356,6 +1513,26 @@ export default function AgentManagementModule({
                     La polyvalence ne donne aucun droit automatique : cochez exactement les actions autorisées pour cet agent.
                   </p>
                 </div>
+
+                {(() => {
+                  const sodWarnings = detectSeparationOfDutiesConflicts(
+                    resolveEffectiveOperationPermissions(editingAgent)
+                  );
+                  if (sodWarnings.length === 0) return null;
+                  return (
+                    <div className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/40 p-3 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+                      <p className="font-bold flex items-center gap-1.5">
+                        <ShieldAlert className="h-4 w-4 text-amber-600 shrink-0" />
+                        Alerte Séparation des Responsabilités ({sodWarnings.length})
+                      </p>
+                      {sodWarnings.map((w) => (
+                        <p key={w.code} className="text-[11px]">
+                          • <strong>{w.label}</strong> : {w.description}
+                        </p>
+                      ))}
+                    </div>
+                  );
+                })()}
 
                 {(['caisse', 'execution', 'bordereau', 'controle'] as const).map((groupKey) => {
                   const groupDefs = OPERATION_PERMISSION_DEFINITIONS.filter(

@@ -15,50 +15,37 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import {
-  doc,
-  getDoc,
-  serverTimestamp,
-  setDoc,
-} from 'firebase/firestore';
-import { db as firestoreDb } from '../../../lib/firebase';
+import { useAuth } from '../../../contexts/AuthContext';
 import { recordAuditLog } from '../../../services/AuditService';
+import {
+  getCachedSecurityPolicy,
+  loadSecurityPolicy,
+  saveSecurityPolicy,
+} from '../../../services/SecurityPolicyService';
 
 interface SystemSecurityModuleProps {
   onClose?: () => void;
 }
 
-const SECURITY_POLICY_KEY = 'ets_amani_security_policy';
-
 export default function SystemSecurityModule({ onClose }: SystemSecurityModuleProps) {
-  const [forceReauth, setForceReauth] = useState(false);
-  const [twoFactorEnforced, setTwoFactorEnforced] = useState(false);
-  const [sessionTimeoutMin, setSessionTimeoutMin] = useState(60);
+  const { user } = useAuth();
+  const initialPolicy = getCachedSecurityPolicy();
+  const [forceReauth, setForceReauth] = useState(initialPolicy.forceReauth);
+  const [twoFactorEnforced, setTwoFactorEnforced] = useState(initialPolicy.twoFactorEnforced);
+  const [sessionTimeoutMin, setSessionTimeoutMin] = useState(initialPolicy.sessionTimeoutMin);
+  const [lastForcedAt, setLastForcedAt] = useState<number | null>(initialPolicy.forceReauthIssuedAt);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
-    try {
-      const raw = localStorage.getItem(SECURITY_POLICY_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (typeof parsed.forceReauth === 'boolean') setForceReauth(parsed.forceReauth);
-        if (typeof parsed.twoFactorEnforced === 'boolean') setTwoFactorEnforced(parsed.twoFactorEnforced);
-        if (typeof parsed.sessionTimeoutMin === 'number') setSessionTimeoutMin(parsed.sessionTimeoutMin);
-      }
-    } catch {
-      // ignore
-    }
-
-    getDoc(doc(firestoreDb, 'systemControls', 'securityPolicy'))
-      .then((snap) => {
-        if (isMounted && snap.exists()) {
-          const data = snap.data();
-          if (typeof data.forceReauth === 'boolean') setForceReauth(data.forceReauth);
-          if (typeof data.twoFactorEnforced === 'boolean') setTwoFactorEnforced(data.twoFactorEnforced);
-          if (typeof data.sessionTimeoutMin === 'number') setSessionTimeoutMin(data.sessionTimeoutMin);
-        }
+    loadSecurityPolicy()
+      .then((policy) => {
+        if (!isMounted) return;
+        setForceReauth(policy.forceReauth);
+        setTwoFactorEnforced(policy.twoFactorEnforced);
+        setSessionTimeoutMin(policy.sessionTimeoutMin);
+        setLastForcedAt(policy.forceReauthIssuedAt);
       })
       .catch(() => {});
 
@@ -72,40 +59,29 @@ export default function SystemSecurityModule({ onClose }: SystemSecurityModulePr
 
   const handleApplySecurityPolicy = async () => {
     setSaving(true);
-    const policy = {
-      forceReauth,
-      twoFactorEnforced,
-      sessionTimeoutMin,
-      updatedAt: Date.now(),
-    };
     try {
-      localStorage.setItem(SECURITY_POLICY_KEY, JSON.stringify(policy));
-    } catch {
-      // ignore
-    }
-    try {
-      await setDoc(
-        doc(firestoreDb, 'systemControls', 'securityPolicy'),
-        {
-          ...policy,
-          updatedAtServer: serverTimestamp(),
-        },
-        { merge: true }
-      );
-    } catch {
-      // ignore offline
-    }
-    try {
+      const saved = await saveSecurityPolicy({
+        forceReauth,
+        twoFactorEnforced,
+        sessionTimeoutMin,
+        actorUid: user?.uid,
+      });
+      setForceReauth(saved.forceReauth);
+      setTwoFactorEnforced(saved.twoFactorEnforced);
+      setSessionTimeoutMin(saved.sessionTimeoutMin);
+      setLastForcedAt(saved.forceReauthIssuedAt);
+
       await recordAuditLog({
         action: 'Mise à jour politique de sécurité globale',
         category: 'security',
         severity: 'critical',
-        details: `Timeout session: ${sessionTimeoutMin}min, 2FA: ${twoFactorEnforced ? 'Oui' : 'Non'}, Forcer reconnexion: ${forceReauth ? 'Oui' : 'Non'}.`,
-        actorName: 'Administrateur Système',
-        actorRole: 'administrateur_systeme',
+        details: `Timeout session: ${saved.sessionTimeoutMin}min, Double vérification: ${saved.twoFactorEnforced ? 'Oui' : 'Non'}, Reconnexion forcée: ${saved.forceReauth ? 'Oui' : 'Non'}.`,
+        actorName: user?.displayName || 'Administrateur Système',
+        actorRole: user?.role || 'administrateur_systeme',
+        actorUid: user?.uid,
       });
-      setFeedback('Politique de sécurité mise à jour et appliquée.');
-      setTimeout(() => setFeedback(null), 3000);
+      setFeedback('Politique de sécurité mise à jour et appliquée activement aux sessions.');
+      setTimeout(() => setFeedback(null), 3500);
     } catch {
       setFeedback('Erreur lors de l enregistrement.');
     } finally {
@@ -161,8 +137,14 @@ export default function SystemSecurityModule({ onClose }: SystemSecurityModulePr
 
           <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-3.5">
             <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase">Intégrité des opérations</p>
-            <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">Empreinte locale vérifiée</p>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Stockage local sécurisé avec contrôle d'intégrité.</p>
+            <p className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
+              {twoFactorEnforced ? 'Double vérification exigée' : 'Empreinte locale vérifiée'}
+            </p>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              {lastForcedAt
+                ? `Dernière révocation globale : ${new Date(lastForcedAt).toLocaleString('fr-FR')}`
+                : 'Stockage local sécurisé avec contrôle d intégrité.'}
+            </p>
           </div>
 
           <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 p-3.5">
@@ -189,7 +171,7 @@ export default function SystemSecurityModule({ onClose }: SystemSecurityModulePr
             <div>
               <p className="text-sm font-semibold text-slate-900 dark:text-white">Double facteur obligatoire (2FA / OTP)</p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Impose la validation par code SMS / Email pour toute connexion en dehors des heures de bureau.
+                Impose une vérification renforcée (empreinte / capteur matériel ou contrôle session strict) pour les opérations critiques.
               </p>
             </div>
             <input
@@ -204,7 +186,8 @@ export default function SystemSecurityModule({ onClose }: SystemSecurityModulePr
             <div>
               <p className="text-sm font-semibold text-slate-900 dark:text-white">Forcer la reconnexion de tous les utilisateurs</p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Invalide les jetons de session actifs de tous les agents lors du prochain rafraîchissement.
+                Invalide les sessions actives antérieures lors du prochain contrôle automatique.
+                {lastForcedAt && ` (Dernier ordre : ${new Date(lastForcedAt).toLocaleString('fr-FR')})`}
               </p>
             </div>
             <input

@@ -15,6 +15,7 @@ import {
   Filter,
   History,
   Loader2,
+  Lock,
   Minus,
   Plus,
   RefreshCw,
@@ -24,11 +25,13 @@ import {
   Settings2,
   Share2,
   ShieldCheck,
+  Unlock,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
 import UserAvatar from '../../../components/common/UserAvatar';
+import type { LocalCashSession } from '../../../lib/db';
 import type {
   BilletageCurrency,
   BilletageLine,
@@ -40,6 +43,14 @@ import {
   getAllBilletages,
   validateBilletage,
 } from '../../../services/BilletageService';
+import {
+  closeCashSession,
+  computeSessionTheoreticalBalance,
+  getAuthorizedCashSessions,
+  openCashSession,
+  validateCashSession,
+  type SessionTheoreticalSummary,
+} from '../../../services/CashSessionService';
 import { getAgencies, type Agency } from '../../../services/AgencyService';
 import { getAllSystemUsers, type ManagedUser } from '../../../services/SystemUserService';
 import { verifyBiometricIdentity } from '../../../services/BiometricAuthService';
@@ -268,8 +279,10 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
   const [showExportOptions, setShowExportOptions] = useState(false);
 
   // Supervision mode state
-  const [activeModuleMode, setActiveModuleMode] = useState<'calculator' | 'supervision'>('calculator');
+  const [activeModuleMode, setActiveModuleMode] = useState<'calculator' | 'supervision' | 'sessions'>('calculator');
   const [recordedBilletages, setRecordedBilletages] = useState<BilletageRecord[]>([]);
+  const [cashSessions, setCashSessions] = useState<LocalCashSession[]>([]);
+  const [sessionTheoreticals, setSessionTheoreticals] = useState<Record<string, SessionTheoreticalSummary>>({});
   const [agenciesList, setAgenciesList] = useState<Agency[]>([]);
   const [systemUsersList, setSystemUsersList] = useState<ManagedUser[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -280,17 +293,41 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
   const [detailBilletage, setDetailBilletage] = useState<BilletageRecord | null>(null);
   const [validatingId, setValidatingId] = useState<string | null>(null);
 
+  // Formulaire ouverture / fermeture session de caisse
+  const [openAgencyId, setOpenAgencyId] = useState<string>(user?.agencyId || 'agence-centrale');
+  const [openCurrency, setOpenCurrency] = useState<'USD' | 'CDF'>('USD');
+  const [openBalanceInput, setOpenBalanceInput] = useState<string>('0');
+  const [openNotes, setOpenNotes] = useState<string>('');
+  const [sessionBusyId, setSessionBusyId] = useState<string | null>(null);
+  const [closingSessionId, setClosingSessionId] = useState<string | null>(null);
+  const [countedClosingInput, setCountedClosingInput] = useState<string>('');
+  const [varianceJustificationInput, setVarianceJustificationInput] = useState<string>('');
+
   const loadBilletageHistory = async () => {
     setLoadingHistory(true);
     try {
-      const [records, ags, usrs] = await Promise.all([
+      const [records, ags, usrs, sessions] = await Promise.all([
         getAllBilletages(),
         getAgencies().catch(() => []),
         getAllSystemUsers().catch(() => []),
+        getAuthorizedCashSessions(user).catch(() => []),
       ]);
       setRecordedBilletages(records);
       setAgenciesList(ags);
       setSystemUsersList(usrs);
+      setCashSessions(sessions);
+
+      const theoEntries = await Promise.all(
+        sessions.slice(0, 30).map(async (s) => {
+          const summary = await computeSessionTheoreticalBalance(s).catch(() => null);
+          return [s.id, summary] as const;
+        })
+      );
+      const nextTheo: Record<string, SessionTheoreticalSummary> = {};
+      for (const [id, summary] of theoEntries) {
+        if (summary) nextTheo[id] = summary;
+      }
+      setSessionTheoreticals(nextTheo);
     } catch (err) {
       console.warn('Erreur chargement historique billetages:', err);
     } finally {
@@ -300,7 +337,81 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
 
   useEffect(() => {
     void loadBilletageHistory();
-  }, []);
+  }, [user?.uid]);
+
+  const handleOpenCashSession = async () => {
+    if (!user) return;
+    const selectedAgency = agenciesList.find((a) => a.id === openAgencyId);
+    setSessionBusyId('open');
+    setError(null);
+    setMessage(null);
+    try {
+      const created = await openCashSession(
+        {
+          agencyId: openAgencyId || user.agencyId || 'agence-centrale',
+          agencyName: selectedAgency?.name || openAgencyId || 'Agence',
+          currency: openCurrency,
+          openingBalance: Number(openBalanceInput.replace(',', '.')) || 0,
+          notes: openNotes,
+        },
+        user
+      );
+      setMessage(`Session de caisse ${created.reference} ouverte en ${created.currency}.`);
+      setOpenNotes('');
+      await loadBilletageHistory();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Impossible d'ouvrir la session de caisse.");
+    } finally {
+      setSessionBusyId(null);
+    }
+  };
+
+  const handleCloseCashSession = async (session: LocalCashSession) => {
+    if (!user) return;
+    setSessionBusyId(session.id);
+    setError(null);
+    setMessage(null);
+    try {
+      const counted = Number(countedClosingInput.replace(',', '.'));
+      const updated = await closeCashSession(
+        {
+          sessionId: session.id,
+          countedClosingBalance: counted,
+          varianceJustification: varianceJustificationInput,
+        },
+        user
+      );
+      setMessage(
+        updated.status === 'ecart_signale'
+          ? `Session ${updated.reference} clôturée avec écart signalé (${updated.varianceAmount} ${updated.currency}).`
+          : `Session ${updated.reference} clôturée sans écart, en attente de validation superviseur.`
+      );
+      setClosingSessionId(null);
+      setCountedClosingInput('');
+      setVarianceJustificationInput('');
+      await loadBilletageHistory();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erreur lors de la clôture de caisse.');
+    } finally {
+      setSessionBusyId(null);
+    }
+  };
+
+  const handleValidateCashSession = async (session: LocalCashSession) => {
+    if (!user) return;
+    setSessionBusyId(session.id);
+    setError(null);
+    setMessage(null);
+    try {
+      const updated = await validateCashSession(session.id, 'Contrôle contradictoire validé', user);
+      setMessage(`Session ${updated.reference} scellée et validée (4 yeux).`);
+      await loadBilletageHistory();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Impossible de valider cette session.');
+    } finally {
+      setSessionBusyId(null);
+    }
+  };
 
   const handleValidateBilletage = async (b: BilletageRecord) => {
     setValidatingId(b.id);
@@ -339,18 +450,32 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
   }, [recordedBilletages, filterCurrency, filterAgency, filterStatus, historySearch, systemUsersList, agenciesList]);
 
   const kpis = useMemo(() => {
-    let totalUsd = 0;
-    let totalCdf = 0;
+    const businessRecords = recordedBilletages.filter(
+      (b) => b.type === 'business' && b.status !== 'cancelled'
+    );
+    const latestPerUnit = new Map<string, BilletageRecord>();
     let validatedCount = 0;
     let pendingCount = 0;
     let discrepancyCount = 0;
-    for (const b of recordedBilletages) {
-      if (b.currency === 'USD') totalUsd += b.calculatedTotal;
-      if (b.currency === 'CDF') totalCdf += b.calculatedTotal;
+
+    const sorted = [...businessRecords].sort((a, b) => b.createdAt - a.createdAt);
+    for (const b of sorted) {
+      const key = `${b.agencyId || 'central'}_${b.userId}_${b.currency}`;
+      if (!latestPerUnit.has(key)) {
+        latestPerUnit.set(key, b);
+      }
       if (b.status === 'validated') validatedCount++;
       else pendingCount++;
       if (b.discrepancy && b.discrepancy !== 0) discrepancyCount++;
     }
+
+    let totalUsd = 0;
+    let totalCdf = 0;
+    for (const latest of latestPerUnit.values()) {
+      if (latest.currency === 'USD') totalUsd += latest.calculatedTotal;
+      if (latest.currency === 'CDF') totalCdf += latest.calculatedTotal;
+    }
+
     return { totalUsd, totalCdf, validatedCount, pendingCount, discrepancyCount };
   }, [recordedBilletages]);
 
@@ -774,6 +899,21 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
           >
             <History className="h-4 w-4" />
             <span className="tabular-nums">Supervision & Historique des Billetages ({recordedBilletages.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveModuleMode('sessions');
+              void loadBilletageHistory();
+            }}
+            className={`flex items-center gap-2 whitespace-nowrap shrink-0 border-b-2 px-4 py-2.5 text-xs font-bold transition ${
+              activeModuleMode === 'sessions'
+                ? 'border-slate-900 dark:border-emerald-500 text-slate-950 dark:text-white'
+                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Lock className="h-4 w-4" />
+            <span className="tabular-nums">Sessions de Caisse ({cashSessions.length})</span>
           </button>
         </div>
 
@@ -1437,6 +1577,368 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* SESSIONS DE CAISSE JOURNALIÈRES (OUVERTURE, THÉORIQUE, CLÔTURE & VALIDATION 4 YEUX) */}
+      {activeModuleMode === 'sessions' && (
+        <div className="p-4 sm:p-5 space-y-5">
+          {(message || error) && (
+            <div>
+              {message && (
+                <div className="flex items-start gap-2 rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2.5 text-xs text-emerald-800 dark:text-emerald-300">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{message}</span>
+                </div>
+              )}
+              {error && (
+                <div className="mt-2 flex items-start gap-2 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 px-3 py-2.5 text-xs text-red-800 dark:text-red-300">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Ouverture d'une session de caisse */}
+          {canCreateBusinessBilletage && (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                    <Unlock className="h-3.5 w-3.5 text-emerald-600" />
+                    Ouvrir une session de caisse journalière
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Un guichetier ne peut tenir qu&apos;une seule session ouverte par agence et par devise.
+                  </p>
+                </div>
+                {totalCounted > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenCurrency(currency);
+                      setOpenBalanceInput(String(totalCounted));
+                    }}
+                    className="rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100"
+                  >
+                    Utiliser comptage calculateur ({formatMoney(totalCounted, currency)} {currency})
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                <div>
+                  <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Agence
+                  </label>
+                  <select
+                    value={openAgencyId}
+                    disabled={
+                      user?.role !== 'directeur_general' &&
+                      user?.role !== 'administrateur_systeme'
+                    }
+                    onChange={(e) => setOpenAgencyId(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 font-semibold text-slate-800 dark:text-slate-100 disabled:opacity-70"
+                  >
+                    {agenciesList.length > 0 ? (
+                      agenciesList.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))
+                    ) : (
+                      <option value={openAgencyId}>{openAgencyId}</option>
+                    )}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Devise
+                  </label>
+                  <select
+                    value={openCurrency}
+                    onChange={(e) => setOpenCurrency(e.target.value as 'USD' | 'CDF')}
+                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 font-semibold text-slate-800 dark:text-slate-100"
+                  >
+                    <option value="USD">USD ($)</option>
+                    <option value="CDF">CDF (FC)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Fond d&apos;ouverture
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={openBalanceInput}
+                    onChange={(e) => setOpenBalanceInput(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 font-mono font-bold text-slate-900 dark:text-white"
+                  />
+                </div>
+
+                <div className="flex items-end">
+                  <button
+                    type="button"
+                    disabled={sessionBusyId === 'open'}
+                    onClick={() => void handleOpenCashSession()}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 dark:bg-emerald-600 px-3 py-2 font-bold text-white hover:bg-slate-800 dark:hover:bg-emerald-500 disabled:opacity-50"
+                  >
+                    {sessionBusyId === 'open' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Plus className="h-3.5 w-3.5" />
+                    )}
+                    Ouvrir la caisse
+                  </button>
+                </div>
+              </div>
+
+              <input
+                type="text"
+                value={openNotes}
+                onChange={(e) => setOpenNotes(e.target.value)}
+                placeholder="Observations d'ouverture (optionnel)..."
+                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-800 dark:text-slate-100"
+              />
+            </div>
+          )}
+
+          {/* Liste des sessions de caisse */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                Suivi des sessions & rapprochement journalier ({cashSessions.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => void loadBilletageHistory()}
+                disabled={loadingHistory}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loadingHistory ? 'animate-spin' : ''}`} />
+                Actualiser
+              </button>
+            </div>
+
+            {cashSessions.length === 0 ? (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                Aucune session de caisse ouverte ou clôturée pour ce périmètre.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {cashSessions.map((s) => {
+                  const theo = sessionTheoreticals[s.id];
+                  const expectedNow = theo ? theo.expectedClosingBalance : s.expectedClosingBalance;
+                  const canSupervisorValidate =
+                    (s.status === 'fermee_en_attente' || s.status === 'ecart_signale') &&
+                    user?.uid !== s.cashierUid &&
+                    (user?.role === 'directeur_general' ||
+                      user?.role === 'administrateur_systeme' ||
+                      user?.role === 'administrateur_agence' ||
+                      hasPermission('op.supervise_validate'));
+
+                  return (
+                    <div
+                      key={s.id}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs font-black text-slate-900 dark:text-white">
+                              {s.reference}
+                            </span>
+                            <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 dark:text-slate-200">
+                              {s.currency}
+                            </span>
+                            <span
+                              className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                s.status === 'validee'
+                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                  : s.status === 'ecart_signale'
+                                    ? 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300'
+                                    : s.status === 'fermee_en_attente'
+                                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                                      : 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
+                              }`}
+                            >
+                              {s.status === 'validee'
+                                ? 'Validée & Scellée'
+                                : s.status === 'ecart_signale'
+                                  ? 'Écart signalé'
+                                  : s.status === 'fermee_en_attente'
+                                    ? 'Attente validation'
+                                    : 'Ouverte'}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                            Caissier : <strong>{s.cashierName}</strong> • Agence : <strong>{s.agencyName}</strong> • Ouverte le {new Date(s.openedAt).toLocaleString('fr-FR')}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {s.status === 'ouverte' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setClosingSessionId(closingSessionId === s.id ? null : s.id);
+                                setCountedClosingInput(
+                                  totalCounted > 0 && currency === s.currency
+                                    ? String(totalCounted)
+                                    : String(expectedNow)
+                                );
+                                setVarianceJustificationInput('');
+                              }}
+                              className="rounded-lg bg-slate-900 dark:bg-amber-600 px-3 py-1.5 text-xs font-bold text-white"
+                            >
+                              Clôturer la session
+                            </button>
+                          )}
+                          {canSupervisorValidate && (
+                            <button
+                              type="button"
+                              disabled={sessionBusyId === s.id}
+                              onClick={() => void handleValidateCashSession(s)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+                            >
+                              {sessionBusyId === s.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <ShieldCheck className="h-3.5 w-3.5" />
+                              )}
+                              Valider &amp; Sceller (4 yeux)
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+                        <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 p-2.5">
+                          <span className="text-[10px] uppercase text-slate-400 font-bold">Ouverture</span>
+                          <p className="font-mono font-bold tabular-nums text-slate-900 dark:text-white">
+                            {formatMoney(s.openingBalance, s.currency as BilletageCurrency)} {s.currency}
+                          </p>
+                        </div>
+                        <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 p-2.5">
+                          <span className="text-[10px] uppercase text-slate-400 font-bold">Entrées / Sorties</span>
+                          <p className="font-mono font-bold tabular-nums text-slate-800 dark:text-slate-200">
+                            +{formatMoney(theo?.cashInflows ?? 0, s.currency as BilletageCurrency)} / -{formatMoney(theo?.cashOutflows ?? 0, s.currency as BilletageCurrency)}
+                          </p>
+                        </div>
+                        <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 p-2.5">
+                          <span className="text-[10px] uppercase text-slate-400 font-bold">Théorique Attendu</span>
+                          <p className="font-mono font-black tabular-nums text-blue-700 dark:text-blue-400">
+                            {formatMoney(expectedNow, s.currency as BilletageCurrency)} {s.currency}
+                          </p>
+                        </div>
+                        <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 p-2.5">
+                          <span className="text-[10px] uppercase text-slate-400 font-bold">Compté Clôture</span>
+                          <p className="font-mono font-bold tabular-nums text-slate-900 dark:text-white">
+                            {s.countedClosingBalance !== null && s.countedClosingBalance !== undefined
+                              ? `${formatMoney(s.countedClosingBalance, s.currency as BilletageCurrency)} ${s.currency}`
+                              : '—'}
+                          </p>
+                        </div>
+                        <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 p-2.5">
+                          <span className="text-[10px] uppercase text-slate-400 font-bold">Écart</span>
+                          <p
+                            className={`font-mono font-black tabular-nums ${
+                              s.varianceAmount === null || s.varianceAmount === undefined
+                                ? 'text-slate-400'
+                                : Math.abs(s.varianceAmount) < 0.01
+                                  ? 'text-emerald-600'
+                                  : 'text-red-600'
+                            }`}
+                          >
+                            {s.varianceAmount !== null && s.varianceAmount !== undefined
+                              ? `${formatMoney(s.varianceAmount, s.currency as BilletageCurrency)} ${s.currency}`
+                              : '—'}
+                          </p>
+                        </div>
+                      </div>
+
+                      {s.varianceJustification && (
+                        <p className="rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200">
+                          <strong>Justification écart :</strong> {s.varianceJustification}
+                        </p>
+                      )}
+
+                      {s.validatedByName && (
+                        <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
+                          Scellée par {s.validatedByName} le {s.validatedAt ? new Date(s.validatedAt).toLocaleString('fr-FR') : '—'}
+                        </p>
+                      )}
+
+                      {closingSessionId === s.id && s.status === 'ouverte' && (
+                        <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-3 space-y-2.5 text-xs">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                                Montant physique compté ({s.currency})
+                              </label>
+                              <div className="flex gap-2">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  value={countedClosingInput}
+                                  onChange={(e) => setCountedClosingInput(e.target.value)}
+                                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 font-mono font-bold"
+                                />
+                                {currency === s.currency && totalCounted > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setCountedClosingInput(String(totalCounted))}
+                                    className="rounded-lg border border-slate-300 dark:border-slate-600 px-2.5 py-1 text-[11px] font-bold whitespace-nowrap"
+                                  >
+                                    Calculateur
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            <div>
+                              <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                                Justification (obligatoire si écart ≠ 0)
+                              </label>
+                              <input
+                                type="text"
+                                value={varianceJustificationInput}
+                                onChange={(e) => setVarianceJustificationInput(e.target.value)}
+                                placeholder="Expliquer tout écart constaté..."
+                                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5"
+                              />
+                            </div>
+                          </div>
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setClosingSessionId(null)}
+                              className="rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-1.5 font-semibold"
+                            >
+                              Annuler
+                            </button>
+                            <button
+                              type="button"
+                              disabled={sessionBusyId === s.id}
+                              onClick={() => void handleCloseCashSession(s)}
+                              className="rounded-lg bg-slate-900 dark:bg-emerald-600 px-3.5 py-1.5 font-bold text-white"
+                            >
+                              Confirmer la clôture
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

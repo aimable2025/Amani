@@ -38,7 +38,11 @@ import TransactionsQuickViewModule from './components/TransactionsQuickViewModul
 import AgentCommandesHubModule from './components/AgentCommandesHubModule';
 import { db } from '../../lib/db';
 import { getAgency } from '../../services/AgencyService';
+import { recordAuditLog } from '../../services/AuditService';
 import { fetchScopedClientOrders } from '../../services/ClientOrderService';
+import { hasOperationPermission } from '../../services/OperationPermissionService';
+import { getOperationAssignments, updateOperationAssignment, updateOperationStatus } from '../../services/OperationService';
+import { confirmFundsHandover, validateOrCloseServiceOperation } from '../../services/ServiceOperationWorkflowService';
 import { triggerSyncNow } from '../../services/SyncWorker';
 import {
   getNotificationPermissionStatus,
@@ -301,27 +305,62 @@ export default function AgentDashboard() {
   };
 
   const handleMarkComplete = async (opId: string) => {
+    if (!user) return;
     setCompletingId(opId);
     try {
-      await db.operations.update(opId, {
-        status: 'termine',
-        updatedAt: Date.now(),
-        syncStatus: 'pending',
-      });
-      await db.syncQueue.add({
-        entity: 'operation',
-        entityId: opId,
-        operation: 'update',
-        attempts: 0,
-        lastError: null,
-        status: 'pending',
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      });
+      const targetOp = await db.operations.get(opId);
+      if (!targetOp) {
+        throw new Error('Opération introuvable localement.');
+      }
+
+      const isFinancialServiceOp =
+        Boolean(targetOp.serviceCategory) && targetOp.serviceCategory !== 'mission_interne';
+
+      if (isFinancialServiceOp) {
+        if (hasOperationPermission(user, 'op.supervise_validate')) {
+          await validateOrCloseServiceOperation(opId, {}, user);
+        } else if (
+          hasOperationPermission(user, 'op.confirm_handover') &&
+          !targetOp.fundsHandedOverConfirmed
+        ) {
+          await confirmFundsHandover(opId, {}, user);
+        } else {
+          throw new Error(
+            'Clôture contrôlée requise : ouvrez le module Opérations pour finaliser les étapes de vérification ou solliciter un superviseur.'
+          );
+        }
+      } else {
+        const assignments = await getOperationAssignments(opId);
+        const myAssignment = assignments.find((a) => a.agentId === user.uid);
+        if (myAssignment && myAssignment.status !== 'terminee') {
+          await updateOperationAssignment(myAssignment.id, 'terminee', 100);
+        } else if (targetOp.createdBy === user.uid || hasOperationPermission(user, 'op.supervise_validate')) {
+          await updateOperationStatus(opId, 'termine');
+        } else {
+          throw new Error("Vous n'êtes pas habilité à clôturer cet ordre de mission.");
+        }
+
+        await recordAuditLog({
+          action: 'Clôture mission / affectation agent',
+          category: 'operations',
+          severity: 'info',
+          details: `Mission ${targetOp.operationNumber} complétée par ${user.displayName}.`,
+          actorName: user.displayName,
+          actorRole: user.role,
+          actorUid: user.uid,
+          agencyId: targetOp.agencyId,
+          agencyName: targetOp.agencyName,
+        });
+      }
+
       await loadOperations();
       void triggerSyncNow();
-    } catch {
-      // ignore
+    } catch (err) {
+      setToastAlert({
+        title: 'Action contrôlée',
+        message: err instanceof Error ? err.message : 'Impossible de valider cette opération.',
+        isUrgent: true,
+      });
     } finally {
       setCompletingId(null);
     }

@@ -37,6 +37,7 @@ import UnifiedExecutiveOverview from '../../components/dashboard/UnifiedExecutiv
 import { db } from '../../lib/db';
 import { getAgency } from '../../services/AgencyService';
 import { getAgencyUsers } from '../../services/AgencyUserService';
+import { computeConsolidatedAgencyLiquidity } from '../../services/CashSessionService';
 import { fetchScopedClientOrders } from '../../services/ClientOrderService';
 import { startFinancialNotificationWatcher } from '../../services/LocalNotificationService';
 
@@ -276,6 +277,10 @@ export default function AdministrateurAgenceDashboard() {
 
   const [totalUsd, setTotalUsd] = useState(0);
   const [totalCdf, setTotalCdf] = useState(0);
+  const [virtualCreditUsd, setVirtualCreditUsd] = useState(0);
+  const [openCashSessionsCount, setOpenCashSessionsCount] = useState(0);
+  const [openAnomaliesCount, setOpenAnomaliesCount] = useState(0);
+  const [smsReconciliationRate, setSmsReconciliationRate] = useState<number | null>(null);
   const [activeAgentsCount, setActiveAgentsCount] = useState(0);
   const [activeOperationsCount, setActiveOperationsCount] = useState(0);
   const [pendingClientOrdersCount, setPendingClientOrdersCount] = useState(0);
@@ -295,25 +300,29 @@ export default function AdministrateurAgenceDashboard() {
           }
         }
 
-        const billetages = await db.billetages.toArray();
-        const agencyBilletages = agencyId
-          ? billetages.filter((b) => b.agencyId === agencyId)
-          : billetages;
+        const [liquidity, ops, allAnomalies, allSms] = await Promise.all([
+          computeConsolidatedAgencyLiquidity(agencyId),
+          db.operations.toArray(),
+          db.financialAnomalies.toArray(),
+          db.smsOperations.toArray(),
+        ]);
 
-        let usdSum = 0;
-        let cdfSum = 0;
-        agencyBilletages.forEach((b) => {
-          const amount = b.calculatedTotal || b.declaredAmount || 0;
-          if (b.currency === 'USD') usdSum += amount;
-          if (b.currency === 'CDF') cdfSum += amount;
-        });
+        const usdSum = liquidity.physicalCashUSD;
+        const cdfSum = liquidity.physicalCashCDF;
 
-        const ops = await db.operations.toArray();
         const agencyOps = ops.filter(
           (o) =>
             (!agencyId || o.agencyId === agencyId) &&
             (o.status === 'en_cours' || o.status === 'cree' || o.status === 'assigne')
         );
+
+        const scopedAnomalies = allAnomalies.filter(
+          (a) => (!agencyId || a.agencyId === agencyId) && a.status !== 'cloturee'
+        );
+        const scopedSms = allSms.filter((s) => !agencyId || s.agencyId === agencyId);
+        const smsMatched = scopedSms.filter(
+          (s) => s.reconciliationStatus === 'matched' || s.reconciliationStatus === 'validated' || s.status === 'matched' || s.status === 'validated'
+        ).length;
 
         let agentsCount = 0;
         if (agencyId) {
@@ -336,6 +345,12 @@ export default function AdministrateurAgenceDashboard() {
         if (isMounted) {
           setTotalUsd(usdSum);
           setTotalCdf(cdfSum);
+          setVirtualCreditUsd(liquidity.virtualCreditUSD);
+          setOpenCashSessionsCount(liquidity.openSessionsCount + liquidity.pendingCloseSessionsCount);
+          setOpenAnomaliesCount(scopedAnomalies.length);
+          setSmsReconciliationRate(
+            scopedSms.length > 0 ? Math.round((smsMatched / scopedSms.length) * 100) : null
+          );
           setActiveOperationsCount(agencyOps.length);
           setActiveAgentsCount(agentsCount);
           setPendingClientOrdersCount(pendingOrdersCount);
@@ -539,13 +554,16 @@ export default function AdministrateurAgenceDashboard() {
               />
             }
             extraKpisSlot={
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
                 <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Caisse Agence USD
                   </span>
                   <p className="mt-1 text-lg font-black tabular-nums text-emerald-700 dark:text-emerald-400">
                     ${totalUsd.toLocaleString('fr-FR')}
+                  </p>
+                  <p className="text-[10px] text-slate-400 tabular-nums">
+                    Virtuel ${virtualCreditUsd.toLocaleString('fr-FR')}
                   </p>
                 </div>
                 <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
@@ -558,18 +576,35 @@ export default function AdministrateurAgenceDashboard() {
                 </div>
                 <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    Agents Actifs
+                    Sessions Caisse
                   </span>
                   <p className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white">
-                    {activeAgentsCount}
+                    {openCashSessionsCount}
+                  </p>
+                  <p className="text-[10px] text-slate-400">Ouvertes / à valider</p>
+                </div>
+                <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Agents / Missions
+                  </span>
+                  <p className="mt-1 text-lg font-black tabular-nums text-amber-600 dark:text-amber-400">
+                    {activeAgentsCount} / {activeOperationsCount}
                   </p>
                 </div>
                 <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    Missions en cours
+                    Anomalies Ouvertes
                   </span>
-                  <p className="mt-1 text-lg font-black tabular-nums text-amber-600 dark:text-amber-400">
-                    {activeOperationsCount}
+                  <p className="mt-1 text-lg font-black tabular-nums text-rose-600 dark:text-rose-400">
+                    {openAnomaliesCount}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Rapprochement SMS
+                  </span>
+                  <p className="mt-1 text-lg font-black tabular-nums text-cyan-600 dark:text-cyan-400">
+                    {smsReconciliationRate !== null ? `${smsReconciliationRate}%` : '—'}
                   </p>
                 </div>
               </div>

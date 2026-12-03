@@ -112,6 +112,7 @@ function isSystemAdmin() {
       ||
       (
         request.auth.token.get('email', '') == 'etsamaniadmin@gmail.com'
+        && request.auth.token.get('email_verified', false) == true
       )
     );
 }
@@ -471,7 +472,10 @@ match /users/{uid} {
     isOwnUser(uid)
     && (
       request.auth.uid == 'ENoolWWLMnSl0dCqYoEPKQFgcjM2'
-      || request.auth.token.get('email', '') == 'etsamaniadmin@gmail.com'
+      || (
+        request.auth.token.get('email', '') == 'etsamaniadmin@gmail.com'
+        && request.auth.token.get('email_verified', false) == true
+      )
       || (
         'role' in request.auth.token
         && request.auth.token.role == 'administrateur_systeme'
@@ -720,8 +724,6 @@ match /users/{uid} {
             'telephone',
             'role',
             'agentCategory',
-            'agenceId',
-            'agenceNom',
             'notes',
             'displayName',
             'phone',
@@ -844,7 +846,7 @@ match /systemControls/{controlId} {
 
   allow read: if isSystemAdmin() || isActiveUser();
 
-  allow create, update: if isSystemAdmin() || (isDG() && controlId == 'salarySettings');
+  allow create, update: if isSystemAdmin() || (isDG() && controlId in ['salarySettings', 'financialThresholds']);
 
   allow delete: if isSystemAdmin();
 }
@@ -1624,9 +1626,18 @@ match /auditLogs/{logId} {
   allow read: if
     isSystemAdmin()
     ||
-    hasPermission('audit.read');
+    isCurrentDirectorGeneral()
+    ||
+    hasPermission('audit.read')
+    ||
+    (
+      isAdministrateurAgence()
+      && resource.data.get('agencyId', null) == currentAgencyId()
+    );
 
-  allow create: if isActiveUser();
+  allow create: if
+    isActiveUser()
+    && (!('actorUid' in request.resource.data) || request.resource.data.actorUid == request.auth.uid);
 
   allow update, delete: if false;
 }
@@ -1682,12 +1693,21 @@ match /operations/{operationId} {
       &&
       request.resource.data.get('agencyId', null) == resource.data.get('agencyId', null)
       &&
+      resource.data.get('workflowState', '') != 'cloturee'
+      &&
+      resource.data.get('workflowState', '') != 'annulee'
+      &&
       (
+        request.resource.data.get('workflowState', '') != 'cloturee'
+        ||
         (
-          resource.data.get('status', '') != 'validated'
-          &&
-          resource.data.get('workflowState', '') != 'cloturee'
+          hasPermission('op.supervise_validate')
+          && resource.data.get('executedByUid', null) != request.auth.uid
         )
+      )
+      &&
+      (
+        resource.data.get('status', '') != 'validated'
         ||
         (
           request.resource.data.get('amount', null) == resource.data.get('amount', null)
@@ -2874,6 +2894,62 @@ match /physicalInventories/{inventoryId} {
           )
         )
         && request.resource.data.get('agentId', null) == resource.data.get('agentId', null)
+      )
+    );
+
+  allow delete: if false;
+}
+
+match /cashSessions/{sessionId} {
+  allow read: if
+    isFinancialSupervisor()
+    || (isAdministrateurAgence() && resource.data.get('agencyId', null) == currentAgencyId())
+    || (
+      isAgent()
+      && (
+        resource.data.get('cashierUid', null) == request.auth.uid
+        || resource.data.get('agencyId', null) == currentAgencyId()
+      )
+    );
+
+  allow create: if
+    isActiveUser()
+    && !isClient()
+    && !isAbonne()
+    && request.resource.data.get('cashierUid', null) == request.auth.uid
+    && request.resource.data.get('status', '') == 'ouverte'
+    && request.resource.data.get('currency', '') in ['USD', 'CDF']
+    && request.resource.data.get('openingBalance', -1) >= 0
+    && (
+      isFinancialSupervisor()
+      || request.resource.data.get('agencyId', null) == currentAgencyId()
+    );
+
+  allow update: if
+    request.resource.data.get('cashierUid', null) == resource.data.get('cashierUid', null)
+    && request.resource.data.get('agencyId', null) == resource.data.get('agencyId', null)
+    && request.resource.data.get('currency', null) == resource.data.get('currency', null)
+    && request.resource.data.get('openingBalance', null) == resource.data.get('openingBalance', null)
+    && (
+      (
+        resource.data.get('status', '') == 'ouverte'
+        && request.resource.data.get('status', '') in ['fermee_en_attente', 'ecart_signale']
+        && (
+          isFinancialSupervisor()
+          || (isAdministrateurAgence() && resource.data.get('agencyId', null) == currentAgencyId())
+          || (isAgent() && resource.data.get('cashierUid', null) == request.auth.uid)
+        )
+      )
+      ||
+      (
+        resource.data.get('status', '') in ['fermee_en_attente', 'ecart_signale']
+        && request.resource.data.get('status', '') == 'validee'
+        && request.auth.uid != resource.data.get('cashierUid', null)
+        && request.resource.data.get('validatedByUid', null) == request.auth.uid
+        && (
+          isFinancialSupervisor()
+          || (isAdministrateurAgence() && resource.data.get('agencyId', null) == currentAgencyId())
+        )
       )
     );
 

@@ -22,6 +22,10 @@ export interface Agency {
   observations?: string;
   managerId?: string | null;
   managerName?: string | null;
+  vaultCapUSD?: number | null;
+  vaultCapCDF?: number | null;
+  operatingHours?: string;
+  securityTier?: 'standard' | 'high_volume' | 'hub';
   status?: AgencyStatus | string;
   syncStatus?: LocalAgencyRecord['syncStatus'];
   lastSyncedAt?: number;
@@ -42,6 +46,10 @@ export interface CreateAgencyInput {
   observations?: string;
   managerId?: string | null;
   managerName?: string | null;
+  vaultCapUSD?: number | null;
+  vaultCapCDF?: number | null;
+  operatingHours?: string;
+  securityTier?: 'standard' | 'high_volume' | 'hub';
   status?: AgencyStatus;
   actor?: AgencyActor;
 }
@@ -61,6 +69,10 @@ function toAgencyInterface(record: LocalAgencyRecord): Agency {
     observations: record.observations,
     managerId: record.managerId ?? null,
     managerName: record.managerName ?? null,
+    vaultCapUSD: record.vaultCapUSD ?? null,
+    vaultCapCDF: record.vaultCapCDF ?? null,
+    operatingHours: record.operatingHours,
+    securityTier: record.securityTier,
     status: record.status,
     syncStatus: record.syncStatus,
     lastSyncedAt: record.lastSyncedAt,

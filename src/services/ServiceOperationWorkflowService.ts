@@ -12,7 +12,9 @@ import type {
 } from '../types/operation';
 import type { OperationPermissionKey } from '../types/operationPermissions';
 import { recordAgentTransaction } from './AgentTransactionService';
+import { assertAgencyIsOperational } from './AgencyDatabaseService';
 import { recordAuditLog } from './AuditService';
+import { getFinancialThresholds } from './FinancialLedgerService';
 import {
   assertOperationPermission,
   hasOperationPermission,
@@ -298,6 +300,7 @@ export async function createServiceOperation(
   if (!input.agencyId || !input.agencyId.trim()) {
     throw new Error('Une agence d’exécution est obligatoire.');
   }
+  await assertAgencyIsOperational(input.agencyId);
   if (!input.requestedByName || !input.requestedByName.trim()) {
     throw new Error('Le nom du demandeur / client est obligatoire.');
   }
@@ -880,6 +883,38 @@ export async function validateOrCloseServiceOperation(
     throw new Error('Une opération annulée ne peut pas être clôturée.');
   }
 
+  // Principe des 4 yeux : l'exécutant opérationnel ne peut pas auto-clôturer son propre dossier
+  const thresholds = getFinancialThresholds();
+  const amount = Number(op.amountSent ?? op.amount ?? 0);
+  const currency = op.sentCurrency ?? op.currency ?? 'USD';
+  const exceedsDualThreshold =
+    currency === 'USD'
+      ? amount >= thresholds.dualValidationThresholdUsd
+      : amount >= thresholds.dualValidationThresholdCdf;
+
+  const isTopHierarchy =
+    actor.role === 'directeur_general' || actor.role === 'administrateur_systeme';
+
+  if (op.executedByUid && op.executedByUid === actor.uid) {
+    if (actor.role === 'agent' || (exceedsDualThreshold && !isTopHierarchy)) {
+      throw new Error(
+        "Principe des 4 yeux : l'opérateur ayant exécuté cette opération ne peut pas la valider et la clôturer lui-même. Un autre superviseur habilité doit effectuer ce contrôle."
+      );
+    }
+  }
+
+  if (
+    exceedsDualThreshold &&
+    !op.proofReference &&
+    !op.externalOperatorRef &&
+    !params.notes?.trim() &&
+    !isTopHierarchy
+  ) {
+    throw new Error(
+      `Montant soumis au contrôle renforcé (${amount.toLocaleString('fr-FR')} ${currency}) : une référence justificative ou une note de contrôle est obligatoire avant clôture.`
+    );
+  }
+
   const now = Date.now();
   const nextHistory = appendStep(
     op,
@@ -1060,6 +1095,15 @@ export async function cancelServiceOperation(
   if (op.workflowState === 'cloturee' && !isTopHierarchy) {
     throw new Error(
       'Règle de contrôle : une opération déjà clôturée ne peut être annulée que par le Directeur Général ou Administrateur Système.',
+    );
+  }
+  if (
+    op.executionSucceeded &&
+    op.executedByUid === actor.uid &&
+    !isTopHierarchy
+  ) {
+    throw new Error(
+      "Principe des 4 yeux : l'exécutant ne peut pas annuler seul une transaction déjà exécutée. Faites appel à un superviseur."
     );
   }
 

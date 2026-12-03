@@ -32,6 +32,14 @@ import {
 } from '../services/AdminAuthVerificationService';
 import { recordAuditLog } from '../services/AuditService';
 import {
+  clearSessionLoginTimestamp,
+  getCachedSecurityPolicy,
+  getSessionLoginTimestamp,
+  isSessionInvalidatedByForceReauth,
+  loadSecurityPolicy,
+  recordSessionLoginTimestamp,
+} from '../services/SecurityPolicyService';
+import {
   classifyAndMapAuthError,
   normalizeLoginEmail,
   validateLoginInput,
@@ -192,7 +200,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAuthStatus('loading_profile');
         setAuthError(null);
 
+        if (!getSessionLoginTimestamp(fbUser.uid)) {
+          const fbSignInMs = fbUser.metadata?.lastSignInTime
+            ? Date.parse(fbUser.metadata.lastSignInTime)
+            : NaN;
+          recordSessionLoginTimestamp(
+            fbUser.uid,
+            Number.isFinite(fbSignInMs) ? fbSignInMs : Date.now()
+          );
+        }
+
         try {
+          const policy = await loadSecurityPolicy().catch(() => getCachedSecurityPolicy());
+          if (!isMounted) return;
+          if (
+            isSessionInvalidatedByForceReauth({
+              uid: fbUser.uid,
+              policy,
+              firebaseLastSignInTime: fbUser.metadata?.lastSignInTime,
+            })
+          ) {
+            clearSessionLoginTimestamp(fbUser.uid);
+            await firebaseSignOut(auth).catch(() => {});
+            if (!isMounted) return;
+            setUser(null);
+            setFirebaseUser(null);
+            setAuthStatus('unauthenticated');
+            setAuthError(
+              'Votre session a été révoquée par une directive de sécurité. Veuillez vous reconnecter.'
+            );
+            setIsLoading(false);
+            return;
+          }
+
           if (isReferenceSystemAdminEmail(fbUser.email)) {
             const adminResult = await verifyAndEnsureSystemAdmin(fbUser);
             if (!isMounted) return;
@@ -365,6 +405,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (isRefAdmin) {
         const adminResult = await verifyAndEnsureSystemAdmin(userCredential.user);
         if (adminResult.isVerifiedAdmin && adminResult.userProfile) {
+          recordSessionLoginTimestamp(userCredential.user.uid);
           const normalized = normalizeUserPermissions(adminResult.userProfile);
           setUser(normalized);
           setAuthStatus(deriveDiagnosticStateFromUser(normalized));
@@ -417,6 +458,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           throw new Error(statusMsg);
         }
 
+        recordSessionLoginTimestamp(userCredential.user.uid);
         setUser(normalized);
         setAuthStatus(deriveDiagnosticStateFromUser(normalized));
         setAuthError(null);
@@ -450,16 +492,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!targetUser || !targetUser.uid) {
         throw new Error('Profil utilisateur invalide pour la connexion biométrique.');
       }
-      const normalized = normalizeUserPermissions(targetUser);
+
+      let authoritativeProfile: AppUser | null = null;
+
+      if (isFirebaseConfigured && auth) {
+        if (!auth.currentUser || auth.currentUser.uid !== targetUser.uid) {
+          throw new Error(
+            'Session Firebase active requise : reconnectez-vous avec votre email et mot de passe pour réactiver le déverrouillage biométrique sur cet appareil.'
+          );
+        }
+        const serverProfile = await getUserProfile(targetUser.uid, {
+          preferServer: true,
+        }).catch(() => null);
+        authoritativeProfile =
+          serverProfile || getSafeOfflineCachedProfile(targetUser.uid);
+      } else {
+        authoritativeProfile = targetUser;
+      }
+
+      if (!authoritativeProfile) {
+        throw new Error(
+          'Impossible de vérifier vos droits actuels depuis Firestore. Connectez-vous avec votre mot de passe.'
+        );
+      }
+
+      const normalized = normalizeUserPermissions(authoritativeProfile);
       if (
         normalized.status === 'suspended' ||
         normalized.status === 'disabled' ||
-        normalized.status === 'rejected'
+        normalized.status === 'rejected' ||
+        !normalized.isApproved
       ) {
         throw new Error(
-          'Votre compte est suspendu ou désactivé par la Direction. Veuillez contacter l’administrateur.'
+          'Votre compte est suspendu, désactivé ou non approuvé par la Direction.'
         );
       }
+
+      recordSessionLoginTimestamp(normalized.uid);
       setUser(normalized);
       setAuthStatus(deriveDiagnosticStateFromUser(normalized));
       setAuthError(null);
@@ -474,6 +543,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    const activeUid = auth?.currentUser?.uid || user?.uid;
+    if (activeUid) {
+      clearSessionLoginTimestamp(activeUid);
+    }
     try {
       if (isFirebaseConfigured && auth) {
         await firebaseSignOut(auth);
@@ -490,7 +563,86 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
-  }, []);
+  }, [user?.uid]);
+
+  // Surveillance active de l'expiration d'inactivité et de la directive de reconnexion forcée
+  useEffect(() => {
+    if (!user?.uid) return;
+
+    let lastActivityAt = Date.now();
+    const markActivity = () => {
+      lastActivityAt = Date.now();
+    };
+
+    const enforcePolicies = async () => {
+      const policy = await loadSecurityPolicy().catch(() => getCachedSecurityPolicy());
+      if (
+        isSessionInvalidatedByForceReauth({
+          uid: user.uid,
+          policy,
+          firebaseLastSignInTime: firebaseUser?.metadata?.lastSignInTime,
+        })
+      ) {
+        await recordAuditLog({
+          action: 'Déconnexion forcée par politique de sécurité',
+          category: 'security',
+          severity: 'warning',
+          details: `Session révoquée pour ${user.displayName} suite à une directive globale de reconnexion.`,
+          actorName: user.displayName,
+          actorRole: user.role,
+          actorUid: user.uid,
+        }).catch(() => {});
+        await signOut();
+        setAuthError('Votre session a été révoquée par une directive de sécurité. Veuillez vous reconnecter.');
+        return;
+      }
+
+      const timeoutMs = policy.sessionTimeoutMin * 60_000;
+      if (Date.now() - lastActivityAt >= timeoutMs) {
+        await recordAuditLog({
+          action: 'Expiration automatique de session (inactivité)',
+          category: 'security',
+          severity: 'info',
+          details: `Session de ${user.displayName} expirée après ${policy.sessionTimeoutMin} minutes d'inactivité.`,
+          actorName: user.displayName,
+          actorRole: user.role,
+          actorUid: user.uid,
+        }).catch(() => {});
+        await signOut();
+        setAuthError(
+          `Session expirée après ${policy.sessionTimeoutMin} minutes d'inactivité. Veuillez vous reconnecter.`
+        );
+      }
+    };
+
+    const activityEvents = ['mousedown', 'keydown', 'touchstart', 'scroll'];
+    if (typeof window !== 'undefined') {
+      activityEvents.forEach((evt) => window.addEventListener(evt, markActivity, { passive: true }));
+    }
+
+    const onVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        void enforcePolicies();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+
+    const intervalId = setInterval(() => {
+      void enforcePolicies();
+    }, 30_000);
+
+    return () => {
+      clearInterval(intervalId);
+      if (typeof window !== 'undefined') {
+        activityEvents.forEach((evt) => window.removeEventListener(evt, markActivity));
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
+    };
+  }, [user?.uid, user?.displayName, user?.role, firebaseUser?.metadata?.lastSignInTime, signOut]);
 
   const resetPassword = useCallback(async (emailInput: string) => {
     const normalizedEmail = normalizeLoginEmail(emailInput || '');

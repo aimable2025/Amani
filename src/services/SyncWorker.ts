@@ -4,7 +4,9 @@ import {
   doc,
   getDocs,
   limit,
+  orderBy,
   query,
+  type QueryConstraint,
   runTransaction,
   serverTimestamp,
   setDoc,
@@ -23,6 +25,7 @@ import type {
   LocalSalaryRecord,
   LocalSalaryClaim,
   LocalSalaryAdvance,
+  LocalCashSession,
 } from '../lib/db';
 import type { Bordereau, Operation, OperationAssignment } from '../types/operation';
 import type { ClientOrder } from '../types/clientOrder';
@@ -96,6 +99,21 @@ function getSessionUserContext(): { uid: string | null; role: string | null; age
   return { uid: fbUid, role: null, agencyId: null };
 }
 
+async function getDocsOrderedFallback(
+  colName: string,
+  constraints: QueryConstraint[],
+  limitCount: number,
+  orderField = 'updatedAt'
+) {
+  try {
+    return await getDocs(
+      query(collection(firestore, colName), ...constraints, orderBy(orderField, 'desc'), limit(limitCount))
+    );
+  } catch {
+    return await getDocs(query(collection(firestore, colName), ...constraints, limit(limitCount)));
+  }
+}
+
 async function pullRemoteDataToLocal(): Promise<void> {
   if (!isFirebaseConfigured || (typeof navigator !== 'undefined' && !navigator.onLine)) {
     return;
@@ -113,32 +131,22 @@ async function pullRemoteDataToLocal(): Promise<void> {
   try {
     const opsSnapshots = isExternal
       ? await Promise.all([
-          getDocs(
-            query(
-              collection(firestore, 'operations'),
-              where('clientUid', '==', sessionCtx.uid),
-              limit(100)
-            )
-          ).catch(() => null),
-          getDocs(
-            query(
-              collection(firestore, 'operations'),
-              where('createdBy', '==', sessionCtx.uid),
-              limit(100)
-            )
-          ).catch(() => null),
+          getDocsOrderedFallback('operations', [where('clientUid', '==', sessionCtx.uid)], 100).catch(
+            () => null
+          ),
+          getDocsOrderedFallback('operations', [where('createdBy', '==', sessionCtx.uid)], 100).catch(
+            () => null
+          ),
         ])
       : !isGlobalSupervisor && sessionCtx.agencyId
         ? [
-            await getDocs(
-              query(
-                collection(firestore, 'operations'),
-                where('agencyId', '==', sessionCtx.agencyId),
-                limit(200)
-              )
+            await getDocsOrderedFallback(
+              'operations',
+              [where('agencyId', '==', sessionCtx.agencyId)],
+              200
             ),
           ]
-        : [await getDocs(query(collection(firestore, 'operations'), limit(200)))];
+        : [await getDocsOrderedFallback('operations', [], 200)];
 
     for (const opsSnap of opsSnapshots) {
       if (!opsSnap) continue;
@@ -201,14 +209,12 @@ async function pullRemoteDataToLocal(): Promise<void> {
     try {
       const bordereauxSnap =
         !isGlobalSupervisor && sessionCtx.agencyId
-          ? await getDocs(
-              query(
-                collection(firestore, 'bordereaux'),
-                where('agencyId', '==', sessionCtx.agencyId),
-                limit(150)
-              )
+          ? await getDocsOrderedFallback(
+              'bordereaux',
+              [where('agencyId', '==', sessionCtx.agencyId)],
+              150
             )
-          : await getDocs(query(collection(firestore, 'bordereaux'), limit(150)));
+          : await getDocsOrderedFallback('bordereaux', [], 150);
 
       for (const docSnap of bordereauxSnap.docs) {
         const remoteData = docSnap.data() as Bordereau;
@@ -239,22 +245,14 @@ async function pullRemoteDataToLocal(): Promise<void> {
   // 3. Hydratation descendante des billetages
   try {
     const billSnap = isExternal
-      ? await getDocs(
-          query(
-            collection(firestore, 'billetages'),
-            where('userId', '==', sessionCtx.uid),
-            limit(100)
-          )
-        )
+      ? await getDocsOrderedFallback('billetages', [where('userId', '==', sessionCtx.uid)], 100)
       : !isGlobalSupervisor && sessionCtx.agencyId
-        ? await getDocs(
-            query(
-              collection(firestore, 'billetages'),
-              where('agencyId', '==', sessionCtx.agencyId),
-              limit(150)
-            )
+        ? await getDocsOrderedFallback(
+            'billetages',
+            [where('agencyId', '==', sessionCtx.agencyId)],
+            150
           )
-        : await getDocs(query(collection(firestore, 'billetages'), limit(150)));
+        : await getDocsOrderedFallback('billetages', [], 150);
     for (const docSnap of billSnap.docs) {
       const raw = docSnap.data();
       const id = (raw.id as string) || docSnap.id;
@@ -602,27 +600,25 @@ async function pullRemoteDataToLocal(): Promise<void> {
     ): Promise<T[]> => {
       const pulled: T[] = [];
       try {
-        let qRef;
+        let snap;
         if (isGlobalSupervisor) {
-          qRef = query(collection(firestore, colName), limit(250));
+          snap = await getDocsOrderedFallback(colName, [], 250);
         } else if (sessionCtx.role === 'administrateur_agence' && sessionCtx.agencyId) {
-          qRef = query(
-            collection(firestore, colName),
-            where('agencyId', '==', sessionCtx.agencyId),
-            limit(200)
+          snap = await getDocsOrderedFallback(
+            colName,
+            [where('agencyId', '==', sessionCtx.agencyId)],
+            200
           );
         } else if (sessionCtx.role === 'agent') {
           if (extraFilterField === 'delegateUid') return pulled;
-          qRef = query(
-            collection(firestore, colName),
-            where('agentId', '==', sessionCtx.uid),
-            limit(200)
+          snap = await getDocsOrderedFallback(
+            colName,
+            [where('agentId', '==', sessionCtx.uid)],
+            200
           );
         } else {
           return pulled;
         }
-
-        const snap = await getDocs(qRef);
         for (const d of snap.docs) {
           const remote = d.data() as T & { syncStatus?: string; syncLifecycle?: string };
           const id = remote.id || d.id;
@@ -680,6 +676,39 @@ async function pullRemoteDataToLocal(): Promise<void> {
       db.financialDelegations,
       'delegateUid'
     );
+
+    // 10b. Hydratation descendante des sessions de caisse journalières
+    try {
+      const csSnap = isGlobalSupervisor
+        ? await getDocsOrderedFallback('cashSessions', [], 200)
+        : sessionCtx.role === 'administrateur_agence' && sessionCtx.agencyId
+          ? await getDocsOrderedFallback(
+              'cashSessions',
+              [where('agencyId', '==', sessionCtx.agencyId)],
+              150
+            )
+          : await getDocsOrderedFallback(
+              'cashSessions',
+              [where('cashierUid', '==', sessionCtx.uid)],
+              100
+            );
+      for (const d of csSnap.docs) {
+        const remote = d.data() as LocalCashSession;
+        const id = remote.id || d.id;
+        const local = await db.cashSessions.get(id);
+        const remoteUpdated = Number(remote.updatedAt || 0);
+        const localUpdated = Number(local?.updatedAt || 0);
+        if (!local || local.syncStatus !== 'pending' || remoteUpdated > localUpdated) {
+          await db.cashSessions.put({
+            ...remote,
+            id,
+            syncStatus: 'synced',
+          });
+        }
+      }
+    } catch {
+      // Silencieux si hors-ligne ou règles restreintes
+    }
 
     // Recalcul déterministe des stocks affectés par de nouvelles écritures distantes
     const affectedPairs = new Map<string, FinancialLedgerEntry>();
@@ -1527,6 +1556,40 @@ async function syncSingleItem(item: SyncQueueItem): Promise<void> {
       lastSyncedAt: Date.now(),
     });
     await mirrorDexieAgenciesToLocalStorage().catch(() => {});
+  } else if (entity === 'cashSession') {
+    if (operation === 'delete') return;
+    const session = await db.cashSessions.get(entityId);
+    if (!session) return;
+    await setDoc(
+      doc(firestore, 'cashSessions', entityId),
+      sanitizeForFirestore({
+        ...session,
+        syncStatus: 'synced',
+        syncedAt: serverTimestamp(),
+      }),
+      { merge: true }
+    );
+    await db.cashSessions.update(entityId, {
+      syncStatus: 'synced',
+      updatedAt: Date.now(),
+    });
+  } else if (entity === 'auditLog') {
+    if (operation === 'delete') return;
+    const log = await db.auditLogs.get(entityId);
+    if (!log) return;
+    await setDoc(
+      doc(firestore, 'auditLogs', entityId),
+      sanitizeForFirestore({
+        ...log,
+        createdAtClient: log.timestamp,
+        timestamp: serverTimestamp(),
+        syncStatus: 'synced',
+      }),
+      { merge: true }
+    );
+    await db.auditLogs.update(entityId, {
+      syncStatus: 'synced',
+    });
   }
 }
 

@@ -9,10 +9,36 @@
  */
 
 import { Capacitor } from '@capacitor/core';
+import { auth, isFirebaseConfigured } from '../lib/firebase';
 import { recordAuditLog } from './AuditService';
+import { getCachedSecurityPolicy } from './SecurityPolicyService';
 import type { AppUser, UserRole } from '../types/auth';
 import { getAllSystemUsers } from './SystemUserService';
 import BiometricAuth from '../plugins/BiometricAuth';
+
+function toBase64Url(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.byteLength; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromBase64Url(value: string): Uint8Array | null {
+  try {
+    if (!value || value.startsWith('bio-cred-')) return null;
+    const padded = value.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((value.length + 3) % 4);
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  } catch {
+    return null;
+  }
+}
 
 export interface EnrolledBiometricAgent {
   uid: string;
@@ -150,6 +176,8 @@ export async function enrollAgentBiometrics(params: {
 }): Promise<EnrolledBiometricAgent> {
   const isNative = Capacitor.isNativePlatform();
 
+  let realCredentialId: string | null = null;
+
   // Vérification matérielle réelle de l'empreinte de l'agent au moment de l'enrôlement
   if (isNative) {
     const authResult = await BiometricAuth.authenticate({
@@ -173,7 +201,7 @@ export async function enrollAgentBiometrics(params: {
       window.crypto.getRandomValues(challenge);
       const userId = new TextEncoder().encode(params.agent.uid);
 
-      await navigator.credentials.create({
+      const createdCred = await navigator.credentials.create({
         publicKey: {
           challenge,
           rp: {
@@ -196,6 +224,9 @@ export async function enrollAgentBiometrics(params: {
           timeout: 60000,
         },
       });
+      if (createdCred && 'rawId' in createdCred && createdCred.rawId instanceof ArrayBuffer) {
+        realCredentialId = toBase64Url(createdCred.rawId);
+      }
     } catch (e: any) {
       throw new Error(
         `Vérification de l'empreinte refusée ou annulée : ${e?.message || 'Empreinte non reconnue'}. L'enrôlement a été interrompu.`
@@ -206,7 +237,7 @@ export async function enrollAgentBiometrics(params: {
   const list = getEnrolledBiometricAgents();
   const existingIdx = list.findIndex((a) => a.uid === params.agent.uid);
 
-  const credId = `bio-cred-${params.agent.uid}-${Date.now().toString(36)}`;
+  const credId = realCredentialId || `bio-cred-${params.agent.uid}-${Date.now().toString(36)}`;
   const enrolledItem: EnrolledBiometricAgent = {
     uid: params.agent.uid,
     displayName: params.agent.displayName,
@@ -348,6 +379,7 @@ export async function authenticateAgentBiometrics(
     try {
       const challenge = new Uint8Array(32);
       window.crypto.getRandomValues(challenge);
+      const rawCredId = fromBase64Url(target.credentialId);
 
       const credential = await navigator.credentials.get({
         publicKey: {
@@ -355,6 +387,17 @@ export async function authenticateAgentBiometrics(
           timeout: 30000,
           userVerification: 'required',
           rpId: window.location.hostname || undefined,
+          ...(rawCredId
+            ? {
+                allowCredentials: [
+                  {
+                    type: 'public-key',
+                    id: rawCredId.buffer as ArrayBuffer,
+                    transports: ['internal'],
+                  },
+                ],
+              }
+            : {}),
         },
       });
 
@@ -390,7 +433,7 @@ export async function authenticateAgentBiometrics(
     // ignore
   }
 
-  // Construction de l'objet AppUser pour la session sécurisée
+  // Profil minimal : les droits, le statut et les permissions effectives doivent être résolus depuis Firestore
   const appUser: AppUser = {
     uid: target.uid,
     displayName: target.displayName,
@@ -400,19 +443,11 @@ export async function authenticateAgentBiometrics(
     function: (target.function as any) || 'guichetier',
     agencyId: target.agencyId || null,
     photoURL: target.photoURL || undefined,
-    status: 'active',
-    isApproved: true,
+    status: 'pending',
+    isApproved: false,
     createdAt: target.enrolledAt || Date.now(),
     updatedAt: target.lastUsedAt || Date.now(),
-    permissions: [
-      'users.read',
-      'transactions.manage',
-      'billetage.access',
-      'operations_create',
-      'operations_read',
-      'billetage_create',
-      'billetage_read',
-    ],
+    permissions: [],
   };
 
   // Traçabilité Audit Sécurité obligatoire
@@ -521,10 +556,27 @@ export async function verifyBiometricIdentity(options: {
   actionDescription: string;
 }): Promise<{
   verified: boolean;
-  methodUsed: 'android_native_prompt' | 'webauthn_hardware';
+  methodUsed: 'android_native_prompt' | 'webauthn_hardware' | 'session_verified_no_hardware';
   message: string;
 }> {
   const { user, actionTitle, actionDescription } = options;
+
+  // Vérification stricte de cohérence entre l'utilisateur applicatif et la session Firebase Auth active
+  if (isFirebaseConfigured && auth?.currentUser && auth.currentUser.uid !== user.uid) {
+    await recordAuditLog({
+      action: 'Alerte Usurpation — Désynchronisation session Firebase',
+      category: 'security',
+      severity: 'security',
+      details: `Session active (${auth.currentUser.uid}) différente du profil demandé (${user.uid}) lors de '${actionTitle}'.`,
+      actorName: user.displayName,
+      actorRole: user.role,
+      actorUid: auth.currentUser.uid,
+    });
+    throw new Error(
+      "Incohérence critique de session détectée : l'identifiant Firebase actif ne correspond pas au profil opérateur."
+    );
+  }
+
   const isNative = Capacitor.isNativePlatform();
   const enrolledAgents = getEnrolledBiometricAgents();
 
@@ -605,6 +657,7 @@ export async function verifyBiometricIdentity(options: {
     try {
       const challenge = new Uint8Array(32);
       window.crypto.getRandomValues(challenge);
+      const rawCredId = enrolledMatch ? fromBase64Url(enrolledMatch.credentialId) : null;
 
       const credential = await navigator.credentials.get({
         publicKey: {
@@ -612,6 +665,17 @@ export async function verifyBiometricIdentity(options: {
           timeout: 30000,
           userVerification: 'required',
           rpId: window.location.hostname || undefined,
+          ...(rawCredId
+            ? {
+                allowCredentials: [
+                  {
+                    type: 'public-key',
+                    id: rawCredId.buffer as ArrayBuffer,
+                    transports: ['internal'],
+                  },
+                ],
+              }
+            : {}),
         },
       });
 
@@ -652,16 +716,26 @@ export async function verifyBiometricIdentity(options: {
   }
 
   // Si aucun capteur matériel n'existe sur le terminal :
-  // Si le profil est explicitement enrôlé, on bloque; sinon on enregistre la validation en mode dégradé tracé
   if (enrolledMatch) {
     throw new Error(
       `Ce compte exige une validation biométrique sur son terminal officiel. Capteur biométrique introuvable.`
     );
   }
 
+  const securityPolicy = getCachedSecurityPolicy();
+  await recordAuditLog({
+    action: 'Validation action sensible sans capteur biométrique matériel',
+    category: 'security',
+    severity: securityPolicy.twoFactorEnforced ? 'warning' : 'info',
+    details: `Action sensible '${actionTitle}' exécutée sous session authentifiée de ${user.displayName} sur un poste dépourvu de capteur biométrique.`,
+    actorName: user.displayName,
+    actorRole: user.role,
+    actorUid: user.uid,
+  });
+
   return {
     verified: true,
-    methodUsed: 'webauthn_hardware',
-    message: 'Validation tracée (mode sans capteur matériel).',
+    methodUsed: 'session_verified_no_hardware',
+    message: 'Validation sous session authentifiée (poste sans capteur matériel).',
   };
 }

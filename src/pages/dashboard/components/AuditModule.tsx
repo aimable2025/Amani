@@ -14,7 +14,6 @@ import {
   Download,
   FileClock,
   FileSpreadsheet,
-  Filter,
   History,
   Info,
   Layers,
@@ -29,23 +28,22 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
-import {
-  collection,
-  getDocs,
-  limit,
-  orderBy,
-  query,
-} from 'firebase/firestore';
-import { db as firestoreDb } from '../../../lib/firebase';
+import { db } from '../../../lib/db';
 import UserAvatar from '../../../components/common/UserAvatar';
 import {
-  getLocalAuditLogs,
+  getCombinedAuditLogs,
   recordAuditLog,
+  verifyAuditHashChain,
   type AuditCategory,
+  type AuditHashChainVerification,
   type AuditLogEntry,
   type AuditSeverity,
 } from '../../../services/AuditService';
-import { useAuth } from '../../../contexts/AuthContext';
+import { loadFinancialThresholds } from '../../../services/FinancialLedgerService';
+import {
+  detectSeparationOfDutiesConflicts,
+  resolveEffectiveOperationPermissions,
+} from '../../../services/OperationPermissionService';
 
 export { recordAuditLog };
 
@@ -56,6 +54,18 @@ export interface AuditModuleProps {
 }
 
 type PeriodFilter = 'all' | 'today' | '7days' | '30days';
+
+interface InstitutionalRiskItem {
+  id: string;
+  domain: 'anomalie' | 'seuil_stock' | 'plafond_coffre' | 'session_caisse' | 'sms' | 'sod';
+  severity: 'critique' | 'elevee' | 'moyenne';
+  title: string;
+  description: string;
+  agencyId?: string | null;
+  agencyName?: string | null;
+  subjectName?: string;
+  timestamp: number;
+}
 
 /**
  * Formate un horodatage précis avec date et heure à la seconde près.
@@ -110,6 +120,8 @@ function getCategoryInfo(category: string) {
       return { label: 'Gestion Rôles', icon: User, bg: 'bg-teal-50 dark:bg-teal-950/60', text: 'text-teal-700 dark:text-teal-300', border: 'border-teal-200 dark:border-teal-900/60' };
     case 'sync':
       return { label: 'Synchronisation', icon: Wifi, bg: 'bg-sky-50 dark:bg-sky-950/60', text: 'text-sky-700 dark:text-sky-300', border: 'border-sky-200 dark:border-sky-900/60' };
+    case 'finance':
+      return { label: 'Finance & Trésorerie', icon: WalletCards, bg: 'bg-cyan-50 dark:bg-cyan-950/60', text: 'text-cyan-700 dark:text-cyan-300', border: 'border-cyan-200 dark:border-cyan-900/60' };
     case 'config':
       return { label: 'Configuration', icon: Layers, bg: 'bg-slate-100 dark:bg-slate-800', text: 'text-slate-700 dark:text-slate-300', border: 'border-slate-200 dark:border-slate-700' };
     default:
@@ -118,8 +130,9 @@ function getCategoryInfo(category: string) {
 }
 
 export default function AuditModule({ onClose, agencyIdFilter, agencyName }: AuditModuleProps) {
-  const { user } = useAuth();
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
+  const [risks, setRisks] = useState<InstitutionalRiskItem[]>([]);
+  const [chainVerification, setChainVerification] = useState<AuditHashChainVerification | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<AuditCategory>('all');
@@ -127,63 +140,191 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodFilter>('all');
   const [selectedAgency, setSelectedAgency] = useState<string>(agencyIdFilter || 'all');
   const [selectedLog, setSelectedLog] = useState<AuditLogEntry | null>(null);
-  const [activeTab, setActiveTab] = useState<'all' | 'security' | 'operations' | 'auth'>('all');
+  const [activeTab, setActiveTab] = useState<'all' | 'security' | 'operations' | 'auth' | 'risks'>('all');
 
   const fetchLogs = async () => {
     setIsLoading(true);
     try {
-      let combined: AuditLogEntry[] = [];
-      try {
-        const auditRef = collection(firestoreDb, 'auditLogs');
-        const q = query(auditRef, orderBy('timestamp', 'desc'), limit(150));
-        const snapshot = await getDocs(q);
-        if (!snapshot.empty) {
-          combined = snapshot.docs.map((docSnap) => {
-            const data = docSnap.data();
-            let timestamp = Date.now();
-            if (data.timestamp?.seconds) {
-              timestamp = data.timestamp.seconds * 1000;
-            } else if (typeof data.timestamp === 'number') {
-              timestamp = data.timestamp;
-            } else if (typeof data.createdAtClient === 'number') {
-              timestamp = data.createdAtClient;
-            }
-            return {
-              id: docSnap.id,
-              action: data.action || 'Action administrative',
-              category: (data.category as AuditLogEntry['category']) || 'security',
-              severity: (data.severity as AuditSeverity) || 'info',
-              details: data.details || '',
-              actorName: data.actorName || 'Système',
-              actorRole: data.actorRole || 'administrateur_systeme',
-              actorUid: data.actorUid,
-              agencyId: data.agencyId,
-              agencyName: data.agencyName,
-              timestamp,
-              metadata: data.metadata,
-            };
-          });
-        }
-      } catch (err) {
-        console.warn('Lecture auditLogs Firestore non disponible (mode hors-ligne), fallback local:', err);
+      const [combined, thresholds, anomalies, stocks, agencies, smsOps, cashSessions, localUsers] =
+        await Promise.all([
+          getCombinedAuditLogs(),
+          loadFinancialThresholds(),
+          db.financialAnomalies.toArray(),
+          db.agentFundStocks.toArray(),
+          db.agencies.toArray(),
+          db.smsOperations.toArray(),
+          db.cashSessions.toArray(),
+          db.users.toArray(),
+        ]);
+
+      const verification = await verifyAuditHashChain(combined);
+      setLogs(combined);
+      setChainVerification(verification);
+
+      const agencyNameById = new Map(agencies.map((a) => [a.id, a.name]));
+      const collectedRisks: InstitutionalRiskItem[] = [];
+
+      // 1. Anomalies financières non clôturées
+      for (const ano of anomalies) {
+        if (ano.status === 'cloturee') continue;
+        collectedRisks.push({
+          id: `risk-ano-${ano.id}`,
+          domain: 'anomalie',
+          severity: ano.severity === 'critique' ? 'critique' : ano.severity === 'elevee' ? 'elevee' : 'moyenne',
+          title: `${ano.reference} — ${ano.title}`,
+          description: ano.description,
+          agencyId: ano.agencyId,
+          agencyName: ano.agencyName || (ano.agencyId ? agencyNameById.get(ano.agencyId) : undefined),
+          subjectName: ano.agentName || undefined,
+          timestamp: ano.updatedAt || ano.createdAt,
+        });
       }
 
-      const local = getLocalAuditLogs();
-      const ids = new Set(combined.map((l) => l.id));
-      for (const loc of local) {
-        if (!ids.has(loc.id)) {
-          combined.push(loc);
+      // 2. Seuils & conflits sur stocks agents
+      for (const st of stocks) {
+        const cashHigh =
+          st.currency === 'USD' ? thresholds.cashHighThresholdUsd : thresholds.cashHighThresholdCdf;
+        const creditLow =
+          st.currency === 'USD' ? thresholds.creditLowThresholdUsd : thresholds.creditLowThresholdCdf;
+
+        if (st.syncStatus === 'conflict' || Math.abs(st.invariantResidual) >= 0.05) {
+          collectedRisks.push({
+            id: `risk-inv-${st.id}`,
+            domain: 'seuil_stock',
+            severity: 'critique',
+            title: `Incohérence ou conflit stock (${st.currency}) — ${st.agentName}`,
+            description: `Résidu comptable ${st.invariantResidual} ${st.currency}, statut sync ${st.syncStatus}.`,
+            agencyId: st.agencyId,
+            agencyName: st.agencyName,
+            subjectName: st.agentName,
+            timestamp: st.updatedAt,
+          });
+        } else if (st.physicalCashAvailable >= cashHigh) {
+          collectedRisks.push({
+            id: `risk-cash-${st.id}`,
+            domain: 'seuil_stock',
+            severity: 'elevee',
+            title: `Plafond cash guichet atteint (${st.currency}) — ${st.agentName}`,
+            description: `Cash en main ${st.physicalCashAvailable.toLocaleString('fr-FR')} ${st.currency} >= seuil ${cashHigh.toLocaleString('fr-FR')} ${st.currency}.`,
+            agencyId: st.agencyId,
+            agencyName: st.agencyName,
+            subjectName: st.agentName,
+            timestamp: st.updatedAt,
+          });
+        }
+
+        if (st.virtualCreditAvailable <= creditLow) {
+          collectedRisks.push({
+            id: `risk-cred-${st.id}`,
+            domain: 'seuil_stock',
+            severity: 'moyenne',
+            title: `Crédit virtuel faible (${st.currency}) — ${st.agentName}`,
+            description: `Disponible ${st.virtualCreditAvailable.toLocaleString('fr-FR')} ${st.currency} <= seuil ${creditLow.toLocaleString('fr-FR')} ${st.currency}.`,
+            agencyId: st.agencyId,
+            agencyName: st.agencyName,
+            subjectName: st.agentName,
+            timestamp: st.updatedAt,
+          });
         }
       }
-      combined.sort((a, b) => b.timestamp - a.timestamp);
-      setLogs(combined);
+
+      // 3. Plafonds de coffre agence (vaultCapUSD / vaultCapCDF)
+      for (const ag of agencies) {
+        if (ag.status !== 'active') continue;
+        const agStocks = stocks.filter((s) => s.agencyId === ag.id);
+        const totalUsd = agStocks
+          .filter((s) => s.currency === 'USD')
+          .reduce((acc, s) => acc + (s.physicalCashAvailable || 0), 0);
+        const totalCdf = agStocks
+          .filter((s) => s.currency === 'CDF')
+          .reduce((acc, s) => acc + (s.physicalCashAvailable || 0), 0);
+
+        if (typeof ag.vaultCapUSD === 'number' && ag.vaultCapUSD > 0 && totalUsd > ag.vaultCapUSD) {
+          collectedRisks.push({
+            id: `risk-vault-usd-${ag.id}`,
+            domain: 'plafond_coffre',
+            severity: 'critique',
+            title: `Dépassement plafond coffre USD — ${ag.name}`,
+            description: `Encaisse consolidée $${totalUsd.toLocaleString('fr-FR')} supérieure au plafond $${ag.vaultCapUSD.toLocaleString('fr-FR')}.`,
+            agencyId: ag.id,
+            agencyName: ag.name,
+            timestamp: ag.updatedAt,
+          });
+        }
+        if (typeof ag.vaultCapCDF === 'number' && ag.vaultCapCDF > 0 && totalCdf > ag.vaultCapCDF) {
+          collectedRisks.push({
+            id: `risk-vault-cdf-${ag.id}`,
+            domain: 'plafond_coffre',
+            severity: 'critique',
+            title: `Dépassement plafond coffre CDF — ${ag.name}`,
+            description: `Encaisse consolidée ${totalCdf.toLocaleString('fr-FR')} CDF supérieure au plafond ${ag.vaultCapCDF.toLocaleString('fr-FR')} CDF.`,
+            agencyId: ag.id,
+            agencyName: ag.name,
+            timestamp: ag.updatedAt,
+          });
+        }
+      }
+
+      // 4. Sessions de caisse avec écart signalé
+      for (const cs of cashSessions) {
+        if (cs.status !== 'ecart_signale') continue;
+        collectedRisks.push({
+          id: `risk-cs-${cs.id}`,
+          domain: 'session_caisse',
+          severity: 'elevee',
+          title: `Écart de caisse signalé (${cs.reference}) — ${cs.cashierName}`,
+          description: `Écart de ${cs.varianceAmount ?? 0} ${cs.currency}. Motif : ${cs.varianceJustification || 'Non précisé'}.`,
+          agencyId: cs.agencyId,
+          agencyName: cs.agencyName,
+          subjectName: cs.cashierName,
+          timestamp: cs.updatedAt,
+        });
+      }
+
+      // 5. SMS opérateurs en anomalie / discordance
+      for (const sms of smsOps) {
+        if (sms.status !== 'flagged' && sms.reconciliationStatus !== 'discrepancy') continue;
+        collectedRisks.push({
+          id: `risk-sms-${sms.id}`,
+          domain: 'sms',
+          severity: 'elevee',
+          title: `SMS en discordance (${sms.operator.toUpperCase()})`,
+          description: sms.discrepancyReason || sms.rawMessage.slice(0, 120),
+          agencyId: sms.agencyId,
+          agencyName: sms.agencyId ? agencyNameById.get(sms.agencyId) : undefined,
+          timestamp: sms.updatedAt || sms.receivedAt,
+        });
+      }
+
+      // 6. Conflits de séparation des responsabilités (SoD / four-eyes) sur agents
+      for (const u of localUsers) {
+        if (u.role !== 'agent' || u.status !== 'active' || !u.isApproved) continue;
+        const effective = resolveEffectiveOperationPermissions(u);
+        const conflicts = detectSeparationOfDutiesConflicts(effective);
+        if (conflicts.length > 0) {
+          collectedRisks.push({
+            id: `risk-sod-${u.uid}`,
+            domain: 'sod',
+            severity: 'moyenne',
+            title: `Cumul sensible SoD — ${u.displayName}`,
+            description: conflicts.map((c) => `${c.label}: ${c.description}`).join(' | '),
+            agencyId: u.agencyId ?? null,
+            agencyName: u.agencyId ? agencyNameById.get(u.agencyId) : undefined,
+            subjectName: u.displayName,
+            timestamp: u.updatedAt,
+          });
+        }
+      }
+
+      collectedRisks.sort((a, b) => b.timestamp - a.timestamp);
+      setRisks(collectedRisks);
     } finally {
       setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchLogs();
+    void fetchLogs();
   }, []);
 
   // Extraire les agences uniques pour le sélecteur d'agence
@@ -271,6 +412,24 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
     return { total, critical, warning, today };
   }, [logs]);
 
+  const filteredRisks = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return risks.filter((r) => {
+      if (agencyIdFilter && r.agencyId && r.agencyId !== agencyIdFilter) return false;
+      if (selectedAgency !== 'all') {
+        const matchesAg = r.agencyId === selectedAgency || r.agencyName === selectedAgency;
+        if (!matchesAg) return false;
+      }
+      if (!q) return true;
+      return (
+        r.title.toLowerCase().includes(q) ||
+        r.description.toLowerCase().includes(q) ||
+        (r.subjectName && r.subjectName.toLowerCase().includes(q)) ||
+        (r.agencyName && r.agencyName.toLowerCase().includes(q))
+      );
+    });
+  }, [risks, agencyIdFilter, selectedAgency, search]);
+
   // Export CSV avec BOM UTF-8
   const handleExportCSV = () => {
     const headers = [
@@ -284,6 +443,8 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
       'Action',
       'Détails',
       'Agence',
+      'Empreinte SHA-256',
+      'Hash Précédent',
     ];
     const rows = filteredLogs.map((l) => [
       `"${l.id}"`,
@@ -296,6 +457,8 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
       `"${l.action.replace(/"/g, '""')}"`,
       `"${l.details.replace(/"/g, '""')}"`,
       `"${l.agencyName || l.agencyId || 'Siège/Global'}"`,
+      `"${l.integrityHash || ''}"`,
+      `"${l.previousHash || ''}"`,
     ]);
 
     const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
@@ -366,6 +529,27 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
                   <ShieldCheck className="h-3 w-3" />
                   Horodatage certifié
                 </span>
+                {chainVerification && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold border ${
+                      chainVerification.valid
+                        ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900/60'
+                        : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-900/60'
+                    }`}
+                  >
+                    {chainVerification.valid ? (
+                      <>
+                        <ShieldCheck className="h-3 w-3" />
+                        Chaîne SHA-256 intègre ({chainVerification.chainedCount})
+                      </>
+                    ) : (
+                      <>
+                        <ShieldAlert className="h-3 w-3" />
+                        Alerte intégrité chaîne ({chainVerification.brokenIds.length})
+                      </>
+                    )}
+                  </span>
+                )}
                 {agencyName && (
                   <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-slate-700 dark:text-slate-300">
                     <Building2 className="h-3 w-3" />
@@ -492,6 +676,18 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
           >
             Connexions & Sessions
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('risks')}
+            className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition inline-flex items-center gap-1.5 ${
+              activeTab === 'risks'
+                ? 'bg-[#0B192C] dark:bg-slate-100 text-white dark:text-slate-900'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+            }`}
+          >
+            <ShieldAlert className="h-3.5 w-3.5" />
+            Risques & Conformité ({filteredRisks.length})
+          </button>
         </div>
 
         <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-12 items-center">
@@ -525,6 +721,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
               <option value="auth">Authentification</option>
               <option value="security">Sécurité système</option>
               <option value="operations">Opérations</option>
+              <option value="finance">Finance & Trésorerie</option>
               <option value="billetage">Billetage de Caisse</option>
               <option value="reports">Rapports d'activité</option>
               <option value="rbac">Droits d'accès & Habilitations</option>
@@ -573,6 +770,65 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
         </div>
       </div>
 
+      {activeTab === 'risks' ? (
+        <div className="overflow-hidden rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 px-4 py-2.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="h-3.5 w-3.5 text-amber-500" />
+              <span className="tabular-nums">Indicateurs de Risques & Conformité ({filteredRisks.length})</span>
+            </div>
+            <span className="text-[11px] font-medium text-slate-400">
+              Anomalies · Plafonds · Caisses · SMS · Séparation 4-yeux
+            </span>
+          </div>
+
+          {filteredRisks.length === 0 ? (
+            <div className="p-10 text-center">
+              <ShieldCheck className="mx-auto h-10 w-10 text-emerald-500" />
+              <p className="mt-2.5 text-sm font-bold text-slate-700 dark:text-slate-200">
+                Aucun risque actif détecté sur le périmètre sélectionné
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Les seuils de caisse, plafonds coffres, sessions, SMS et séparations de fonctions sont conformes.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {filteredRisks.map((risk) => (
+                <div key={risk.id} className="p-3.5 sm:px-4 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold uppercase ${
+                          risk.severity === 'critique'
+                            ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300'
+                            : risk.severity === 'elevee'
+                              ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                              : 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300'
+                        }`}
+                      >
+                        {risk.severity}
+                      </span>
+                      <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-600 dark:text-slate-300">
+                        {risk.domain.replace('_', ' ')}
+                      </span>
+                      <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                        {risk.title}
+                      </h3>
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-300">{risk.description}</p>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                      {risk.agencyName && <span>Agence : {risk.agencyName}</span>}
+                      {risk.subjectName && <span>• Agent : {risk.subjectName}</span>}
+                      <span>• {formatExactTimestamp(risk.timestamp)}</span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
       <div className="overflow-hidden rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 px-4 py-2.5 text-xs font-bold text-slate-600 dark:text-slate-300">
           <div className="flex items-center gap-2">
@@ -687,6 +943,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
           </div>
         )}
       </div>
+      )}
 
       {selectedLog && (
         <div
@@ -743,6 +1000,18 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
                   <span className="text-slate-500 dark:text-slate-400">Epoch UNIX :</span>
                   <p className="font-mono text-[11px] tabular-nums text-slate-700 dark:text-slate-300">{selectedLog.timestamp} ms</p>
                 </div>
+                {selectedLog.integrityHash && (
+                  <div className="sm:col-span-2">
+                    <span className="text-slate-500 dark:text-slate-400">Empreinte d'intégrité (SHA-256) :</span>
+                    <p className="font-mono text-[10px] break-all text-emerald-700 dark:text-emerald-300">{selectedLog.integrityHash}</p>
+                  </div>
+                )}
+                {selectedLog.previousHash && (
+                  <div className="sm:col-span-2">
+                    <span className="text-slate-500 dark:text-slate-400">Empreinte précédente (Chaînage) :</span>
+                    <p className="font-mono text-[10px] break-all text-slate-600 dark:text-slate-400">{selectedLog.previousHash}</p>
+                  </div>
+                )}
               </div>
             </div>
 

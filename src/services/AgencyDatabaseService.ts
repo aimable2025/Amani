@@ -66,6 +66,10 @@ export interface CreateAgencyRecordInput {
   observations?: string;
   managerId?: string | null;
   managerName?: string | null;
+  vaultCapUSD?: number | null;
+  vaultCapCDF?: number | null;
+  operatingHours?: string;
+  securityTier?: 'standard' | 'high_volume' | 'hub';
   status?: AgencyStatus;
   actor?: AgencyActor;
 }
@@ -133,6 +137,17 @@ export function toLocalAgencyRecord(
       ? raw.syncStatus
       : 'synced');
 
+  const parsePositiveCap = (val: unknown): number | null => {
+    if (val === null || val === undefined || val === '') return null;
+    const num = Number(val);
+    return Number.isFinite(num) && num >= 0 ? num : null;
+  };
+  const rawTier = typeof raw.securityTier === 'string' ? raw.securityTier : '';
+  const securityTier: LocalAgencyRecord['securityTier'] =
+    rawTier === 'high_volume' || rawTier === 'hub' || rawTier === 'standard'
+      ? rawTier
+      : 'standard';
+
   return {
     id: clampString(raw.id, 128) || id,
     name,
@@ -148,6 +163,10 @@ export function toLocalAgencyRecord(
     observations: clampString(raw.observations, 1000),
     managerId: clampString(raw.managerId, 128) ?? null,
     managerName: clampString(raw.managerName, 140) ?? null,
+    vaultCapUSD: parsePositiveCap(raw.vaultCapUSD),
+    vaultCapCDF: parsePositiveCap(raw.vaultCapCDF),
+    operatingHours: clampString(raw.operatingHours, 100) || '07h30 - 17h30',
+    securityTier,
     status,
     syncStatus,
     lastSyncedAt:
@@ -259,6 +278,23 @@ export async function getAllLocalAgencies(): Promise<LocalAgencyRecord[]> {
   await migrateLegacyAgenciesCacheToDexie();
   const rows = await db.agencies.toArray();
   return rows.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Vérifie qu'une agence connue dans le référentiel local est bien active
+ * avant d'autoriser le démarrage d'une nouvelle opération ou session de caisse.
+ */
+export async function assertAgencyIsOperational(agencyId?: string | null): Promise<void> {
+  if (!agencyId || !agencyId.trim() || agencyId === 'siege' || agencyId === 'general') {
+    return;
+  }
+  const agency = await db.agencies.get(agencyId.trim());
+  if (!agency) return;
+  if (agency.status === 'suspended' || agency.status === 'inactive') {
+    throw new Error(
+      `Opération bloquée : l'agence « ${agency.name} » est actuellement ${agency.status === 'suspended' ? 'suspendue' : 'inactive'}.`
+    );
+  }
 }
 
 export function computeAgencyDatabaseStats(
@@ -596,6 +632,23 @@ export function sanitizeAgencyWritePayload(
   if (updates.managerName !== undefined) {
     payload.managerName = clampString(updates.managerName, 140) ?? null;
   }
+  if (updates.vaultCapUSD !== undefined) {
+    const val = updates.vaultCapUSD === null ? null : Number(updates.vaultCapUSD);
+    payload.vaultCapUSD = val !== null && Number.isFinite(val) && val >= 0 ? val : null;
+  }
+  if (updates.vaultCapCDF !== undefined) {
+    const val = updates.vaultCapCDF === null ? null : Number(updates.vaultCapCDF);
+    payload.vaultCapCDF = val !== null && Number.isFinite(val) && val >= 0 ? val : null;
+  }
+  if (updates.operatingHours !== undefined) {
+    payload.operatingHours = clampString(updates.operatingHours, 100) || '07h30 - 17h30';
+  }
+  if (updates.securityTier !== undefined) {
+    payload.securityTier =
+      updates.securityTier === 'high_volume' || updates.securityTier === 'hub'
+        ? updates.securityTier
+        : 'standard';
+  }
   if (updates.status !== undefined) {
     const rawStatus =
       typeof updates.status === 'string'
@@ -638,6 +691,19 @@ export async function createAgencyRecord(
     observations: clampString(input.observations, 1000) || '',
     managerId: clampString(input.managerId, 128) ?? null,
     managerName: clampString(input.managerName, 140) ?? null,
+    vaultCapUSD:
+      typeof input.vaultCapUSD === 'number' && Number.isFinite(input.vaultCapUSD) && input.vaultCapUSD >= 0
+        ? input.vaultCapUSD
+        : null,
+    vaultCapCDF:
+      typeof input.vaultCapCDF === 'number' && Number.isFinite(input.vaultCapCDF) && input.vaultCapCDF >= 0
+        ? input.vaultCapCDF
+        : null,
+    operatingHours: clampString(input.operatingHours, 100) || '07h30 - 17h30',
+    securityTier:
+      input.securityTier === 'high_volume' || input.securityTier === 'hub'
+        ? input.securityTier
+        : 'standard',
     status: VALID_STATUSES.includes(input.status as AgencyStatus)
       ? input.status
       : 'active',

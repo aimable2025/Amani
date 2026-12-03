@@ -465,6 +465,8 @@ export interface ReconciliationToleranceConfig {
   creditLowThresholdCdf: number;
   cashHighThresholdUsd: number;
   cashHighThresholdCdf: number;
+  dualValidationThresholdUsd: number;
+  dualValidationThresholdCdf: number;
 }
 
 export const DEFAULT_FINANCIAL_THRESHOLDS: ReconciliationToleranceConfig = {
@@ -475,6 +477,8 @@ export const DEFAULT_FINANCIAL_THRESHOLDS: ReconciliationToleranceConfig = {
   creditLowThresholdCdf: 500000,
   cashHighThresholdUsd: 5000,
   cashHighThresholdCdf: 12000000,
+  dualValidationThresholdUsd: 2000,
+  dualValidationThresholdCdf: 5000000,
 };
 
 export const ANOMALY_WARNING_DISCLAIMER =

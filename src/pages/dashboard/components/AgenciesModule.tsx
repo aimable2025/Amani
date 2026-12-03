@@ -66,6 +66,10 @@ function toAgencyViewModel(record: LocalAgencyRecord): Agency {
     observations: record.observations,
     managerId: record.managerId ?? null,
     managerName: record.managerName ?? null,
+    vaultCapUSD: record.vaultCapUSD ?? null,
+    vaultCapCDF: record.vaultCapCDF ?? null,
+    operatingHours: record.operatingHours,
+    securityTier: record.securityTier,
     status: record.status,
     syncStatus: record.syncStatus,
     lastSyncedAt: record.lastSyncedAt,
@@ -114,6 +118,10 @@ export default function AgenciesModule({ onClose }: AgenciesModuleProps) {
   const [email, setEmail] = useState('');
   const [observations, setObservations] = useState('');
   const [managerId, setManagerId] = useState('');
+  const [vaultCapUSD, setVaultCapUSD] = useState('');
+  const [vaultCapCDF, setVaultCapCDF] = useState('');
+  const [operatingHours, setOperatingHours] = useState('07h30 - 17h30');
+  const [securityTier, setSecurityTier] = useState<'standard' | 'high_volume' | 'hub'>('standard');
   const [status, setStatus] = useState<AgencyStatus>('active');
 
   // Delete confirmation state
@@ -225,6 +233,10 @@ export default function AgenciesModule({ onClose }: AgenciesModuleProps) {
     setEmail('');
     setObservations('');
     setManagerId('');
+    setVaultCapUSD('');
+    setVaultCapCDF('');
+    setOperatingHours('07h30 - 17h30');
+    setSecurityTier('standard');
     setStatus('active');
     setShowForm(false);
   };
@@ -245,6 +257,14 @@ export default function AgenciesModule({ onClose }: AgenciesModuleProps) {
     setEmail(agency.email || '');
     setObservations(agency.observations || '');
     setManagerId(agency.managerId || '');
+    setVaultCapUSD(agency.vaultCapUSD != null ? String(agency.vaultCapUSD) : '');
+    setVaultCapCDF(agency.vaultCapCDF != null ? String(agency.vaultCapCDF) : '');
+    setOperatingHours(agency.operatingHours || '07h30 - 17h30');
+    setSecurityTier(
+      agency.securityTier === 'high_volume' || agency.securityTier === 'hub'
+        ? agency.securityTier
+        : 'standard'
+    );
     setStatus(
       agency.status === 'inactive' || agency.status === 'suspended'
         ? agency.status
@@ -269,6 +289,9 @@ export default function AgenciesModule({ onClose }: AgenciesModuleProps) {
       ? { uid: user.uid, name: user.displayName, role: user.role }
       : undefined;
 
+    const parsedCapUSD = vaultCapUSD.trim() ? Number(vaultCapUSD) : null;
+    const parsedCapCDF = vaultCapCDF.trim() ? Number(vaultCapCDF) : null;
+
     try {
       if (editingAgencyId) {
         await updateAgency(
@@ -284,6 +307,10 @@ export default function AgenciesModule({ onClose }: AgenciesModuleProps) {
             observations: observations.trim(),
             managerId: selectedManager?.uid || null,
             managerName: selectedManager?.displayName || null,
+            vaultCapUSD: parsedCapUSD !== null && Number.isFinite(parsedCapUSD) ? parsedCapUSD : null,
+            vaultCapCDF: parsedCapCDF !== null && Number.isFinite(parsedCapCDF) ? parsedCapCDF : null,
+            operatingHours: operatingHours.trim() || '07h30 - 17h30',
+            securityTier,
             status,
           },
           actor
@@ -301,6 +328,10 @@ export default function AgenciesModule({ onClose }: AgenciesModuleProps) {
           observations: observations.trim(),
           managerId: selectedManager?.uid || null,
           managerName: selectedManager?.displayName || null,
+          vaultCapUSD: parsedCapUSD !== null && Number.isFinite(parsedCapUSD) ? parsedCapUSD : null,
+          vaultCapCDF: parsedCapCDF !== null && Number.isFinite(parsedCapCDF) ? parsedCapCDF : null,
+          operatingHours: operatingHours.trim() || '07h30 - 17h30',
+          securityTier,
           status,
           actor,
         });
@@ -735,6 +766,68 @@ export default function AgenciesModule({ onClose }: AgenciesModuleProps) {
                 />
               </div>
 
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Plafond encaisse USD
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="100"
+                    value={vaultCapUSD}
+                    onChange={(e) => setVaultCapUSD(e.target.value)}
+                    placeholder="Ex: 25000"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 tabular-nums text-slate-900 outline-none focus:border-[#B45309] focus:ring-1 focus:ring-[#B45309] dark:border-slate-800 dark:bg-slate-800 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Plafond encaisse CDF
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="10000"
+                    value={vaultCapCDF}
+                    onChange={(e) => setVaultCapCDF(e.target.value)}
+                    placeholder="Ex: 50000000"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 tabular-nums text-slate-900 outline-none focus:border-[#B45309] focus:ring-1 focus:ring-[#B45309] dark:border-slate-800 dark:bg-slate-800 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Horaires d'ouverture
+                  </label>
+                  <input
+                    type="text"
+                    value={operatingHours}
+                    onChange={(e) => setOperatingHours(e.target.value)}
+                    placeholder="07h30 - 17h30"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-slate-900 outline-none focus:border-[#B45309] focus:ring-1 focus:ring-[#B45309] dark:border-slate-800 dark:bg-slate-800 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Classification site
+                  </label>
+                  <select
+                    value={securityTier}
+                    onChange={(e) =>
+                      setSecurityTier(e.target.value as 'standard' | 'high_volume' | 'hub')
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-900 outline-none focus:border-[#B45309] focus:ring-1 focus:ring-[#B45309] dark:border-slate-800 dark:bg-slate-800 dark:text-white"
+                  >
+                    <option value="standard">Guichet Standard</option>
+                    <option value="high_volume">Fort Volume</option>
+                    <option value="hub">Agence Hub / Trésorerie</option>
+                  </select>
+                </div>
+              </div>
+
               <div>
                 <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Observations
@@ -1051,6 +1144,25 @@ export default function AgenciesModule({ onClose }: AgenciesModuleProps) {
                       <div className="col-span-2 flex items-center gap-1.5 min-w-0 text-[11px] text-slate-500 dark:text-slate-400">
                         <Mail className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                         <span className="truncate">{agency.email}</span>
+                      </div>
+                    )}
+                    {(agency.vaultCapUSD != null || agency.vaultCapCDF != null || agency.operatingHours) && (
+                      <div className="col-span-2 flex flex-wrap items-center gap-2 pt-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                        {agency.operatingHours && (
+                          <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5">
+                            {agency.operatingHours}
+                          </span>
+                        )}
+                        {agency.vaultCapUSD != null && (
+                          <span className="rounded bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 px-1.5 py-0.5">
+                            Plafond: ${agency.vaultCapUSD.toLocaleString('fr-FR')}
+                          </span>
+                        )}
+                        {agency.vaultCapCDF != null && (
+                          <span className="rounded bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 px-1.5 py-0.5">
+                            {agency.vaultCapCDF.toLocaleString('fr-FR')} CDF
+                          </span>
+                        )}
                       </div>
                     )}
                   </div>
