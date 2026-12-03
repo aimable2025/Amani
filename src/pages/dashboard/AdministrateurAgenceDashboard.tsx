@@ -442,44 +442,9 @@ export default function AdministrateurAgenceDashboard() {
             <WorkspaceNavigationHeader
               workspaceTitle={`Administration — ${agencyName}`}
               activeModuleTitle={AGENCY_MODULES_META[activeModule]?.title || activeModule}
-              activeModuleDescription={AGENCY_MODULES_META[activeModule]?.description}
               category={AGENCY_MODULES_META[activeModule]?.category}
               backLabel="Accueil Agence"
               onBack={() => setActiveModule(null)}
-              tabs={[
-                { id: 'funds', label: 'Crédits & Fonds', icon: Wallet },
-                { id: 'billetage', label: 'Billetage', icon: WalletCards },
-                { id: 'salaries', label: 'Salaires', icon: Coins },
-                {
-                  id: 'operations',
-                  label: 'Missions',
-                  icon: Activity,
-                  badge: activeOperationsCount > 0 ? activeOperationsCount : undefined,
-                },
-                {
-                  id: 'commandes',
-                  label: 'Commandes',
-                  icon: ClipboardList,
-                  badge: pendingClientOrdersCount > 0 ? pendingClientOrdersCount : undefined,
-                },
-                { id: 'transfers', label: 'Transferts', icon: ArrowLeftRight },
-                { id: 'debts', label: 'Dettes', icon: Scale },
-                { id: 'chat', label: 'Chat', icon: MessageSquare },
-                {
-                  id: 'agents',
-                  label: 'Agents',
-                  icon: Users,
-                  badge: activeAgentsCount > 0 ? activeAgentsCount : undefined,
-                },
-                { id: 'reports', label: 'Rapports', icon: FileText },
-                { id: 'audit', label: 'Audit', icon: History },
-                { id: 'connectivity', label: 'Synchro', icon: Wifi },
-              ]}
-              activeTabId={activeModule}
-              onTabChange={(id) => {
-                setActiveModule(id as ModuleId);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
             />
 
             <div className="relative">
@@ -541,11 +506,28 @@ export default function AdministrateurAgenceDashboard() {
           <UnifiedExecutiveOverview
             kicker="ADMINISTRATION D'AGENCE"
             title={`Bonjour, ${user?.displayName?.split(' ')[0] || 'Responsable'}`}
-            subtitle={`Agence ${agencyName} • Vue opérationnelle et caisse locale`}
+            subtitle={`Agence ${agencyName} · Vue opérationnelle et caisse locale`}
             agencyIdFilter={user?.agencyId}
             isSearching={search.trim() !== ''}
+            headerBadgeSlot={
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveModule('billetage');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200/80 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/40 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/50 transition tabular-nums whitespace-nowrap"
+                title="Ouvrir les sessions de caisse et billetage"
+              >
+                <Wallet className="h-3 w-3 shrink-0" />
+                <span>
+                  Caisse ${totalUsd.toLocaleString('fr-FR')} · {totalCdf.toLocaleString('fr-FR')} CDF ({openCashSessionsCount})
+                </span>
+              </button>
+            }
             topToolbar={
               <DashboardToolbar
+                embedded
                 viewMode={viewMode}
                 onViewModeChange={setViewMode}
                 searchValue={search}

@@ -16,9 +16,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import AppLayout from '../../components/layout/AppLayout';
 import UserAvatar from '../../components/common/UserAvatar';
-import WorkspaceNavigationHeader, {
-  type WorkspaceTab,
-} from '../../components/dashboard/WorkspaceNavigationHeader';
+import WorkspaceNavigationHeader from '../../components/dashboard/WorkspaceNavigationHeader';
 import BilletageModule from './components/BilletageModule';
 import CommandeModule, { type CommandeSectionId } from './components/CommandeModule';
 import { db } from '../../lib/db';
@@ -37,12 +35,6 @@ import {
 import type { Operation } from '../../types/operation';
 
 type AbonneView = 'dashboard' | 'commandes' | 'billetage';
-
-const ABONNE_TABS: WorkspaceTab[] = [
-  { id: 'dashboard', label: 'Espace Abonné', icon: LayoutDashboard },
-  { id: 'commandes', label: 'Commande', icon: ClipboardList },
-  { id: 'billetage', label: 'Calculateur Billetage', icon: Coins },
-];
 
 export default function AbonneDashboard() {
   const navigate = useNavigate();
@@ -147,56 +139,77 @@ export default function AbonneDashboard() {
       activeItem={activeView}
       onNavigate={handleSidebarNavigate}
     >
-      <div className="space-y-4">
-        {/* Identité Abonné compacte */}
-        <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <UserAvatar user={user} size="md" showStatus isOnline className="shrink-0" />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
+      <div className="space-y-3.5">
+        {activeView !== 'dashboard' ? (
+          <WorkspaceNavigationHeader
+            workspaceTitle="Espace Partenaire VIP"
+            activeModuleTitle={
+              activeView === 'billetage'
+                ? 'Calculateur Billetage & Devises'
+                : 'Module Commande & Réclamations'
+            }
+            backLabel="Mon Compte Abonné"
+            onBack={() => {
+              setActiveView('dashboard');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        ) : (
+          /* Bandeau compact unique Abonné */
+          <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-3 sm:px-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <UserAvatar user={user} size="md" showStatus isOnline className="shrink-0" />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="text-[10px] font-extrabold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
+                    Partenaire VIP
+                  </span>
+                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+                  <span className="truncate">{agencyName || user?.agencyId || 'Agence Centrale'}</span>
+                </div>
                 <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white truncate">
                   {user?.displayName || 'Abonné'}
                 </h2>
-                <span className="rounded bg-amber-50 dark:bg-amber-950/70 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300 uppercase">
-                  Partenaire VIP
-                </span>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                Agence de rattachement :{' '}
-                <strong className="text-slate-700 dark:text-slate-200">
-                  {agencyName || user?.agencyId || 'Centrale'}
-                </strong>
-              </p>
             </div>
-          </div>
 
-          <div className="flex items-center gap-4 text-xs shrink-0 border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-100 dark:border-slate-800">
-            <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                Commandes
-              </span>
-              <span className="font-black text-base tabular-nums text-amber-700 dark:text-amber-400">
-                {orders.length}
-              </span>
-            </div>
-            <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                En suivi
-              </span>
-              <span className="font-black text-base tabular-nums text-blue-600 dark:text-blue-400">
-                {activeOrdersCount}
-              </span>
-            </div>
-            <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                Opérations
-              </span>
-              <span className="font-black text-base tabular-nums text-slate-900 dark:text-white">
-                {operations.length}
-              </span>
+            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 text-xs shrink-0 border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-4">
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                    Commandes
+                  </span>
+                  <span className="font-black text-base tabular-nums text-amber-700 dark:text-amber-400">
+                    {orders.length}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                    En suivi
+                  </span>
+                  <span className="font-black text-base tabular-nums text-blue-600 dark:text-blue-400">
+                    {activeOrdersCount}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                    Opérations
+                  </span>
+                  <span className="font-black text-base tabular-nums text-slate-900 dark:text-white">
+                    {operations.length}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => openCommande('nouvelle_commande')}
+                className="h-9 sm:h-8 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-95 transition whitespace-nowrap shrink-0"
+              >
+                Nouvelle commande
+              </button>
             </div>
           </div>
-        </div>
+        )}
 
         {toastAlert && (
           <div
@@ -226,38 +239,6 @@ export default function AbonneDashboard() {
             </button>
           </div>
         )}
-
-        <WorkspaceNavigationHeader
-          workspaceTitle="Espace Partenaire VIP"
-          activeModuleTitle={
-            activeView === 'billetage'
-              ? 'Calculateur Billetage & Devises'
-              : activeView === 'commandes'
-                ? 'Module Commande & Réclamations'
-                : 'Avantages, Commandes & Historique'
-          }
-          backLabel="Mon Compte Abonné"
-          onBack={() => {
-            setActiveView('dashboard');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          tabs={ABONNE_TABS.map((tab) => ({
-            ...tab,
-            badge:
-              tab.id === 'commandes' && activeOrdersCount > 0
-                ? activeOrdersCount
-                : undefined,
-          }))}
-          activeTabId={activeView}
-          onTabChange={(id) => {
-            if (id === 'commandes') {
-              openCommande('mes_demandes');
-            } else {
-              setActiveView(id as AbonneView);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }
-          }}
-        />
 
         {activeView === 'billetage' ? (
           <BilletageModule onClose={() => setActiveView('dashboard')} />

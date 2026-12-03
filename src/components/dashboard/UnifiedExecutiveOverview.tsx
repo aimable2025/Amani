@@ -17,6 +17,7 @@ interface UnifiedExecutiveOverviewProps {
   kicker?: string;
   title?: string;
   subtitle?: string;
+  headerBadgeSlot?: ReactNode;
   topToolbar?: ReactNode;
   topModulesSlot?: ReactNode;
   extraKpisSlot?: ReactNode;
@@ -34,6 +35,7 @@ export default function UnifiedExecutiveOverview({
   kicker = 'SUPERVISION INSTITUTIONNELLE',
   title = 'Tableau de bord',
   subtitle = "Vue consolidée de l'ensemble des agences du réseau.",
+  headerBadgeSlot,
   topToolbar,
   topModulesSlot,
   extraKpisSlot,
@@ -195,47 +197,59 @@ export default function UnifiedExecutiveOverview({
   }, [agencies, transfers]);
 
   return (
-    <div className="space-y-4">
-      {/* En-tête & Actions Rapides */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-        <div>
-          <span className="text-[10px] font-extrabold tracking-widest text-[#C58B39] uppercase">
-            {kicker}
-          </span>
-          <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
-            {title}
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>
+    <div className="space-y-3.5">
+      {/* Bandeau supérieur unique : Titre, Indicateur Caisse, Actions rapides & Recherche */}
+      <section className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 sm:px-4 sm:py-3 space-y-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="font-extrabold tracking-wider text-[#C58B39] uppercase text-[10px]">
+                {kicker}
+              </span>
+              {subtitle && (
+                <>
+                  <span aria-hidden="true" className="hidden sm:inline text-slate-300 dark:text-slate-600">·</span>
+                  <span className="hidden sm:inline truncate">{subtitle}</span>
+                </>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-0.5">
+              <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
+                {title}
+              </h2>
+              {headerBadgeSlot}
+            </div>
+          </div>
+
+          {(onNewTransfer || onNewOperation) && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onNewTransfer && (
+                <button
+                  type="button"
+                  onClick={onNewTransfer}
+                  className="h-9 sm:h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 sm:px-3 text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
+                >
+                  Nouveau transfert
+                </button>
+              )}
+              {onNewOperation && (
+                <button
+                  type="button"
+                  onClick={onNewOperation}
+                  className="h-9 sm:h-8 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-2.5 sm:px-3 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-95 transition whitespace-nowrap shrink-0"
+                >
+                  Nouvelle opération
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
-        {(onNewTransfer || onNewOperation) && (
-          <div className="flex items-center gap-2 shrink-0">
-            {onNewTransfer && (
-              <button
-                type="button"
-                onClick={onNewTransfer}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
-              >
-                Nouveau transfert
-              </button>
-            )}
-            {onNewOperation && (
-              <button
-                type="button"
-                onClick={onNewOperation}
-                className="rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-1.5 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-95 transition whitespace-nowrap"
-              >
-                Nouvelle opération
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+        {/* Barre de recherche & affichage intégrée dans le même bandeau */}
+        {topToolbar}
+      </section>
 
-      {/* Barre de recherche & contrôles en haut */}
-      {topToolbar}
-
-      {/* Si recherche active, résultats des modules immédiatement sous la barre */}
+      {/* Si recherche active, résultats des modules immédiatement sous le bandeau */}
       {isSearching && topModulesSlot}
 
       {extraKpisSlot}

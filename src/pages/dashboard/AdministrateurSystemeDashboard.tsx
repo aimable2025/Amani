@@ -580,6 +580,7 @@ export default function AdministrateurSystemeDashboard() {
               isSearching={moduleSearch.trim() !== ''}
               topToolbar={
                 <DashboardToolbar
+                  embedded
                   viewMode={viewMode}
                   onViewModeChange={setViewMode}
                   searchValue={moduleSearch}
@@ -695,33 +696,9 @@ export default function AdministrateurSystemeDashboard() {
             <WorkspaceNavigationHeader
               workspaceTitle="Console Système"
               activeModuleTitle={SYSTEM_VIEWS_META[activeView]?.title || activeView}
-              activeModuleDescription={SYSTEM_VIEWS_META[activeView]?.description}
               category={SYSTEM_VIEWS_META[activeView]?.category}
               backLabel="Vue d'ensemble"
               onBack={() => setActiveView('overview')}
-              tabs={[
-                { id: 'financial_supervision', label: 'Crédits & Fonds', icon: Wallet },
-                { id: 'users', label: 'Utilisateurs', icon: Users, badge: systemUsers.length },
-                { id: 'registrations', label: 'Inscriptions', icon: UserCheck },
-                { id: 'dg_governance', label: 'Gouvernance DG', icon: Shield },
-                { id: 'agencies', label: 'Agences', icon: Building2, badge: agencies.length },
-                { id: 'operations', label: 'Opérations', icon: Share2 },
-                { id: 'commandes', label: 'Commandes', icon: ClipboardList },
-                { id: 'transfers', label: 'Transferts', icon: ArrowLeftRight },
-                { id: 'reports', label: 'Rapports', icon: FileText },
-                { id: 'chat', label: 'Chat & Notes', icon: MessageSquare },
-                { id: 'internal_numbers', label: 'Flotte & SMS', icon: Smartphone },
-                { id: 'audit', label: 'Audit', icon: ShieldCheck },
-                { id: 'connectivity', label: 'Stockage', icon: Wifi },
-                { id: 'firebase', label: 'Serveur', icon: Flame },
-                { id: 'config', label: 'Config', icon: Sliders },
-                { id: 'security', label: 'Sécurité', icon: Shield },
-              ]}
-              activeTabId={activeView}
-              onTabChange={(tabId) => {
-                setActiveView(tabId as ActiveView);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
             />
 
             {/* VUE USERS — BASE DE DONNÉES UTILISATEURS */}

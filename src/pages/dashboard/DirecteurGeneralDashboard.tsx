@@ -300,11 +300,6 @@ export default function DirecteurGeneralDashboard() {
     [activeModuleId]
   );
 
-  const siblingModules = useMemo(() => {
-    if (!activeModuleMeta) return [];
-    return availableModules.filter((m) => m.category === activeModuleMeta.category);
-  }, [availableModules, activeModuleMeta]);
-
   const handleOpenModule = (id: string) => {
     if (id === 'dg-config' || id === 'settings') {
       return;
@@ -460,7 +455,6 @@ export default function DirecteurGeneralDashboard() {
             <WorkspaceNavigationHeader
               workspaceTitle="Direction Générale"
               activeModuleTitle={activeModuleMeta?.title || activeModuleId}
-              activeModuleDescription={activeModuleMeta?.description}
               category={
                 activeModuleMeta?.category
                   ? MODULE_CATEGORY_LABELS[activeModuleMeta.category]
@@ -468,21 +462,6 @@ export default function DirecteurGeneralDashboard() {
               }
               onBack={() => setActiveModuleId(null)}
               backLabel="Centre de pilotage"
-              tabs={
-                siblingModules.length > 1
-                  ? siblingModules.map((mod) => ({
-                      id: mod.id,
-                      label: mod.shortTitle,
-                      icon: mod.icon,
-                    }))
-                  : availableModules.map((mod) => ({
-                      id: mod.id,
-                      label: mod.shortTitle,
-                      icon: mod.icon,
-                    }))
-              }
-              activeTabId={activeModuleId}
-              onTabChange={(id) => handleOpenModule(id)}
             />
 
             <div className="relative">
@@ -562,69 +541,87 @@ export default function DirecteurGeneralDashboard() {
             </div>
           </section>
         ) : (
-          <div className="space-y-4">
-            {/* En-tête de Direction & Actions Directes */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-              <div>
-                <span className="text-[10px] font-extrabold tracking-widest text-[#C58B39] uppercase">
-                  DIRECTION GÉNÉRALE • CENTRE DE PILOTAGE
-                </span>
-                <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
-                  Bonjour, {user?.displayName?.split(' ')[0] || 'Directeur Général'}
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Supervision consolidée des agences, caisse, missions et contrôle interne
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => handleOpenModule('financial-supervision')}
-                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
-                >
-                  Crédits &amp; Fonds
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleOpenModule('inter-agency-transfers')}
-                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
-                >
-                  Transferts
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleOpenModule('operations-management')}
-                  className="rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-1.5 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-95 transition whitespace-nowrap"
-                >
-                  Nouvelle mission
-                </button>
-              </div>
-            </div>
-
-            {isSuspended && (
-              <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 p-3.5 text-amber-900 dark:text-amber-200">
-                <div className="flex items-start gap-3">
-                  <ShieldCheck className="h-5 w-5 shrink-0 text-amber-700 dark:text-amber-400 mt-0.5" />
-                  <div className="space-y-0.5 text-xs">
-                    <p className="font-bold">
-                      Mandat de Direction Générale momentanément suspendu
-                    </p>
-                    <p className="text-[11px] opacity-90">
-                      Motif : « {dgConfig?.suspensionReason || 'Procédure administrative en cours'} » — consultation uniquement.
-                    </p>
+          <div className="space-y-3.5">
+            {/* Bandeau supérieur unique : Titre, Indicateur Caisse, Actions & Recherche */}
+            <section className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 sm:px-4 sm:py-3 space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="text-[10px] font-extrabold tracking-wider text-[#C58B39] uppercase">
+                      DIRECTION GÉNÉRALE
+                    </span>
+                    <span aria-hidden="true" className="hidden sm:inline text-slate-300 dark:text-slate-600">·</span>
+                    <span className="hidden sm:inline truncate">
+                      {metrics.activeAgenciesCount} agences · Supervision réseau & contrôle interne
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-0.5">
+                    <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
+                      Bonjour, {user?.displayName?.split(' ')[0] || 'Directeur Général'}
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenModule('billetage')}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200/80 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/40 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/50 transition tabular-nums whitespace-nowrap"
+                      title="Ouvrir les sessions de caisse et billetage"
+                    >
+                      <Wallet className="h-3 w-3 shrink-0" />
+                      <span>
+                        Caisse ${totalBilletageUSD.toLocaleString('fr-FR')} · {totalBilletageCDF.toLocaleString('fr-FR')} CDF ({openCashSessionsCount})
+                      </span>
+                    </button>
                   </div>
                 </div>
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenModule('financial-supervision')}
+                    className="h-9 sm:h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
+                  >
+                    Crédits &amp; Fonds
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenModule('inter-agency-transfers')}
+                    className="h-9 sm:h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 text-xs font-bold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
+                  >
+                    Transferts
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenModule('operations-management')}
+                    className="h-9 sm:h-8 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-2.5 sm:px-3 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-95 transition whitespace-nowrap shrink-0"
+                  >
+                    Nouvelle mission
+                  </button>
+                </div>
               </div>
-            )}
 
-            {/* Barre de recherche & affichage en haut */}
-            <DashboardToolbar
-              viewMode={viewMode}
-              onViewModeChange={setViewMode}
-              searchValue={search}
-              onSearchChange={setSearch}
-              searchPlaceholder="Rechercher un module..."
-            />
+              {isSuspended && (
+                <div className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 p-2.5 text-amber-900 dark:text-amber-200">
+                  <div className="flex items-start gap-2.5">
+                    <ShieldCheck className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400 mt-0.5" />
+                    <div className="space-y-0.5 text-xs">
+                      <p className="font-bold">
+                        Mandat de Direction Générale momentanément suspendu
+                      </p>
+                      <p className="text-[11px] opacity-90">
+                        Motif : « {dgConfig?.suspensionReason || 'Procédure administrative en cours'} » — consultation uniquement.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <DashboardToolbar
+                embedded
+                viewMode={viewMode}
+                onViewModeChange={setViewMode}
+                searchValue={search}
+                onSearchChange={setSearch}
+                searchPlaceholder="Rechercher un module..."
+              />
+            </section>
 
             {/* Résultats immédiats sous la barre de recherche */}
             {search.trim() !== '' && (

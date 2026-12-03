@@ -13,6 +13,7 @@ export interface WorkspaceNavigationHeaderProps {
   workspaceTitle: string;
   activeModuleTitle: string;
   activeModuleDescription?: string;
+  showDescription?: boolean;
   onBack: () => void;
   backLabel?: string;
   tabs?: WorkspaceTab[];
@@ -27,6 +28,7 @@ export default function WorkspaceNavigationHeader({
   workspaceTitle,
   activeModuleTitle,
   activeModuleDescription,
+  showDescription = false,
   onBack,
   backLabel = "Vue d'ensemble",
   tabs = [],
@@ -39,17 +41,17 @@ export default function WorkspaceNavigationHeader({
   return (
     <div
       className={[
-        'rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 sm:px-4 sm:py-3 space-y-2',
+        'rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 sm:px-4 sm:py-2.5 space-y-2',
         className,
       ].join(' ')}
     >
-      {/* Ligne 1 : Retour & Fil d'Ariane + Actions */}
+      {/* Ligne unique : Retour & Fil d'Ariane + Actions */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 transition hover:bg-slate-100 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
+            className="inline-flex h-9 sm:h-8 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 transition hover:bg-slate-100 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
             title={`Retourner à ${backLabel}`}
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -82,13 +84,13 @@ export default function WorkspaceNavigationHeader({
         )}
       </div>
 
-      {activeModuleDescription && (
+      {showDescription && activeModuleDescription && (
         <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
           {activeModuleDescription}
         </p>
       )}
 
-      {/* Onglets horizontaux compacts sur une seule ligne */}
+      {/* Sous-onglets strictement internes au module ouvert (si fournis) */}
       {tabs.length > 0 && onTabChange && (
         <div className="border-t border-slate-100 dark:border-slate-800 pt-2">
           <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">

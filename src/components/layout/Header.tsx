@@ -69,7 +69,7 @@ export default function Header({
 
   return (
     <header className="no-print sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 transition-colors duration-200">
-      <div className="flex h-14 items-center justify-between gap-2 sm:gap-4 px-3 sm:px-5 lg:px-6">
+      <div className="flex h-12 sm:h-14 items-center justify-between gap-2 sm:gap-4 px-3 sm:px-5 lg:px-6">
         {/* Partie Gauche : Menu mobile/tablette + Contexte page */}
         <div className="flex items-center gap-2.5 min-w-0">
           {onMenuClick && (

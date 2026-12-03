@@ -9,6 +9,7 @@ export interface DashboardToolbarProps {
   searchValue?: string;
   onSearchChange?: (value: string) => void;
   searchPlaceholder?: string;
+  embedded?: boolean;
   children?: ReactNode;
   className?: string;
 }
@@ -19,6 +20,7 @@ export default function DashboardToolbar({
   searchValue = '',
   onSearchChange,
   searchPlaceholder = 'Rechercher un module...',
+  embedded = false,
   children,
   className = '',
 }: DashboardToolbarProps) {
@@ -26,7 +28,9 @@ export default function DashboardToolbar({
     <div
       className={[
         'flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between',
-        'rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-2',
+        embedded
+          ? 'border-t border-slate-100 dark:border-slate-800 pt-2.5'
+          : 'rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-2',
         className,
       ].join(' ')}
     >

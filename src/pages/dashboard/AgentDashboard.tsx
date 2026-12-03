@@ -23,9 +23,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import AppLayout from '../../components/layout/AppLayout';
-import WorkspaceNavigationHeader, {
-  type WorkspaceTab,
-} from '../../components/dashboard/WorkspaceNavigationHeader';
+import WorkspaceNavigationHeader from '../../components/dashboard/WorkspaceNavigationHeader';
 import BilletageModule from './components/BilletageModule';
 import AgentFundsModule from './components/AgentFundsModule';
 import ChatModule from './components/ChatModule';
@@ -76,14 +74,17 @@ type AgentView =
   | 'reports'
   | 'connectivity';
 
-const AGENT_TABS: WorkspaceTab[] = [
-  { id: 'overview', label: 'Missions', icon: LayoutDashboard },
+const AGENT_MODULE_SHORTCUTS: Array<{
+  id: Exclude<AgentView, 'overview'>;
+  label: string;
+  icon: typeof Briefcase;
+}> = [
   { id: 'operations', label: 'Opérations', icon: Briefcase },
   { id: 'transactions', label: 'Transactions', icon: ArrowLeftRight },
   { id: 'commandes', label: 'Commandes', icon: ClipboardList },
   { id: 'funds', label: 'Crédits & Fonds', icon: Wallet },
-  { id: 'reports', label: 'Rapports', icon: FileText },
   { id: 'billetage', label: 'Billetage', icon: Coins },
+  { id: 'reports', label: 'Rapports', icon: FileText },
   { id: 'salary', label: 'Mon Salaire', icon: WalletCards },
   { id: 'transfers', label: 'Transferts', icon: ArrowLeftRight },
   { id: 'debts', label: 'Dettes', icon: Scale },
@@ -138,6 +139,11 @@ export default function AgentDashboard() {
   const [offlineSearchQuery, setOfflineSearchQuery] = useState('');
   const [selectedOperationDetail, setSelectedOperationDetail] = useState<Operation | null>(null);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [cashIndicator, setCashIndicator] = useState<{
+    openSessionsCount: number;
+    physicalCashUSD: number;
+    physicalCashCDF: number;
+  }>({ openSessionsCount: 0, physicalCashUSD: 0, physicalCashCDF: 0 });
 
   const loadOperations = async () => {
     if (!user) return;
@@ -167,13 +173,31 @@ export default function AgentDashboard() {
       setCacheSummary(summary);
       setCacheMetadata(getCacheMetadata());
 
-      const allRep = await db.reports.toArray();
+      const [allRep, mySessions, myStocks, scopedOrders] = await Promise.all([
+        db.reports.toArray(),
+        db.cashSessions.where('cashierUid').equals(user.uid).toArray(),
+        db.agentFundStocks.where('agentId').equals(user.uid).toArray(),
+        fetchScopedClientOrders(user, false),
+      ]);
+
       const myAlerts = allRep.filter(
         (r) => r.createdBy === user.uid && (r.status === 'retourne' || r.status === 'brouillon')
       );
       setPendingReportsBadge(myAlerts.length);
 
-      const scopedOrders = await fetchScopedClientOrders(user, false);
+      const openSessions = mySessions.filter((s) => s.status === 'ouverte');
+      const usdStock = myStocks
+        .filter((s) => s.currency === 'USD')
+        .reduce((sum, s) => sum + (s.physicalCashAvailable || 0), 0);
+      const cdfStock = myStocks
+        .filter((s) => s.currency === 'CDF')
+        .reduce((sum, s) => sum + (s.physicalCashAvailable || 0), 0);
+      setCashIndicator({
+        openSessionsCount: openSessions.length,
+        physicalCashUSD: usdStock,
+        physicalCashCDF: cdfStock,
+      });
+
       const actionableOrders = scopedOrders.filter(
         (o) =>
           o.status === 'soumise' ||
@@ -432,53 +456,13 @@ export default function AgentDashboard() {
       onNavigate={handleSidebarNavigate}
       onNavigateToChat={() => handleSelectView('chat')}
     >
-      <div className="space-y-4">
-        {/* En-tête Agent compact */}
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-[10px] font-extrabold tracking-widest text-[#C58B39] uppercase">
-              POSTE OPÉRATIONNEL · {agencyLabel || user?.agencyId || 'AGENCE'}
-            </p>
-            <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
-              Bonjour, {user?.displayName?.split(' ')[0] || 'Agent'}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Guichet, missions affectées, billetage et déclarations d&apos;activité
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => handleSelectView('funds')}
-              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
-            >
-              Fonds &amp; Guichet
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelectView('transfers')}
-              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
-            >
-              Nouveau transfert
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelectView('billetage')}
-              className="rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-1.5 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-95 transition whitespace-nowrap"
-            >
-              Billetage caisse
-            </button>
-          </div>
-        </div>
-
-        {/* Navigation par onglets */}
-        <WorkspaceNavigationHeader
-          workspaceTitle="Espace Agent"
-          category={agencyLabel || 'Guichet Local'}
-          activeModuleTitle={
-            activeView === 'overview'
-              ? 'Accueil & Missions'
-              : activeView === 'operations'
+      <div className="space-y-3.5">
+        {activeView !== 'overview' && (
+          <WorkspaceNavigationHeader
+            workspaceTitle="Espace Agent"
+            category={agencyLabel || 'Guichet Local'}
+            activeModuleTitle={
+              activeView === 'operations'
                 ? 'Module Opérations (Workflows & Bordereaux)'
                 : activeView === 'transactions'
                   ? 'Transactions & Statistiques Opérationnelles'
@@ -489,7 +473,7 @@ export default function AgentDashboard() {
                       : activeView === 'reports'
                         ? "Mes Rapports d'Activité"
                         : activeView === 'billetage'
-                          ? 'Billetage & Tenue de Caisse'
+                          ? 'Billetage & Sessions de Caisse'
                           : activeView === 'salary'
                             ? 'Mon Salaire'
                             : activeView === 'transfers'
@@ -499,23 +483,11 @@ export default function AgentDashboard() {
                                 : activeView === 'connectivity'
                                   ? 'Disponibilité & Synchro'
                                   : 'Messagerie & Annonces'
-          }
-          backLabel="Missions"
-          onBack={() => handleSelectView('overview')}
-          tabs={AGENT_TABS.map((tab) => ({
-            ...tab,
-            badge:
-              tab.id === 'overview' && pendingOpsCount > 0
-                ? pendingOpsCount
-                : tab.id === 'commandes' && pendingClientOrdersCount > 0
-                  ? pendingClientOrdersCount
-                  : tab.id === 'reports' && pendingReportsBadge > 0
-                    ? pendingReportsBadge
-                    : undefined,
-          }))}
-          activeTabId={activeView}
-          onTabChange={(id) => handleSelectView(id as AgentView)}
-        />
+            }
+            backLabel="Missions"
+            onBack={() => handleSelectView('overview')}
+          />
+        )}
 
         {activeView === 'operations' && (
           <OperationModule
@@ -576,7 +548,71 @@ export default function AgentDashboard() {
         )}
 
         {activeView === 'overview' && (
-          <div className="space-y-4">
+          <div className="space-y-3.5">
+            {/* Bandeau supérieur unique : Poste, Indicateur Caisse & Actions rapides */}
+            <section className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 sm:px-4 sm:py-3">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="text-[10px] font-extrabold tracking-wider text-[#C58B39] uppercase">
+                      POSTE OPÉRATIONNEL
+                    </span>
+                    <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+                    <span className="truncate">{agencyLabel || user?.agencyId || 'Agence locale'}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-0.5">
+                    <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
+                      Bonjour, {user?.displayName?.split(' ')[0] || 'Agent'}
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectView('billetage')}
+                      className={[
+                        'inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition tabular-nums whitespace-nowrap',
+                        cashIndicator.openSessionsCount > 0
+                          ? 'border-emerald-200/80 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300'
+                          : 'border-amber-200/80 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300',
+                      ].join(' ')}
+                      title="Ouvrir le billetage et les sessions de caisse"
+                    >
+                      <Coins className="h-3 w-3 shrink-0" />
+                      <span>
+                        {cashIndicator.openSessionsCount > 0
+                          ? `Caisse ouverte (${cashIndicator.openSessionsCount}) · $${cashIndicator.physicalCashUSD.toLocaleString('fr-FR')}`
+                          : cashIndicator.physicalCashUSD > 0 || cashIndicator.physicalCashCDF > 0
+                            ? `Cash $${cashIndicator.physicalCashUSD.toLocaleString('fr-FR')} · ${cashIndicator.physicalCashCDF.toLocaleString('fr-FR')} CDF`
+                            : 'Caisse fermée · Ouvrir'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectView('operations')}
+                    className="h-9 sm:h-8 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-2.5 sm:px-3 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-95 transition whitespace-nowrap shrink-0"
+                  >
+                    Opérations
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectView('funds')}
+                    className="h-9 sm:h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
+                  >
+                    Fonds
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectView('billetage')}
+                    className="h-9 sm:h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
+                  >
+                    Billetage
+                  </button>
+                </div>
+              </div>
+            </section>
+
             {toastAlert && (
               <div
                 role="alert"
@@ -892,6 +928,46 @@ export default function AgentDashboard() {
                 </div>
               )}
             </div>
+
+            {/* Accès rapide aux modules du poste (sans surcharger le haut d'écran) */}
+            <section aria-label="Modules de votre poste" className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <LayoutDashboard className="h-3.5 w-3.5 text-[#C58B39]" />
+                  <span>Modules de votre poste</span>
+                </h3>
+                <span className="text-[11px] text-slate-400">Accès direct</span>
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2">
+                {AGENT_MODULE_SHORTCUTS.map((mod) => {
+                  const Icon = mod.icon;
+                  const badge =
+                    mod.id === 'commandes' && pendingClientOrdersCount > 0
+                      ? pendingClientOrdersCount
+                      : mod.id === 'reports' && pendingReportsBadge > 0
+                        ? pendingReportsBadge
+                        : undefined;
+                  return (
+                    <button
+                      key={mod.id}
+                      type="button"
+                      onClick={() => handleSelectView(mod.id)}
+                      className="relative flex flex-col items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-2.5 text-center hover:border-[#C58B39]/60 hover:bg-white dark:hover:bg-slate-800/60 transition min-h-[68px]"
+                    >
+                      {badge !== undefined && (
+                        <span className="absolute top-1.5 right-1.5 rounded px-1.5 py-0.5 text-[9px] font-bold tabular-nums bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 leading-none">
+                          {badge}
+                        </span>
+                      )}
+                      <Icon className="h-4 w-4 text-slate-600 dark:text-slate-300 shrink-0" />
+                      <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 leading-tight line-clamp-1">
+                        {mod.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
 
             {/* Modal d'inspection détaillée */}
             {selectedOperationDetail && (

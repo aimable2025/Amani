@@ -16,9 +16,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import AppLayout from '../../components/layout/AppLayout';
 import UserAvatar from '../../components/common/UserAvatar';
-import WorkspaceNavigationHeader, {
-  type WorkspaceTab,
-} from '../../components/dashboard/WorkspaceNavigationHeader';
+import WorkspaceNavigationHeader from '../../components/dashboard/WorkspaceNavigationHeader';
 import BilletageModule from './components/BilletageModule';
 import CommandeModule, { type CommandeSectionId } from './components/CommandeModule';
 import { db } from '../../lib/db';
@@ -36,12 +34,6 @@ import {
 import type { Operation } from '../../types/operation';
 
 type ClientView = 'dashboard' | 'commandes' | 'billetage';
-
-const CLIENT_TABS: WorkspaceTab[] = [
-  { id: 'dashboard', label: 'Accueil & Opérations', icon: LayoutDashboard },
-  { id: 'commandes', label: 'Commande', icon: ClipboardList },
-  { id: 'billetage', label: 'Calculateur Billetage', icon: Coins },
-];
 
 export default function ClientDashboard() {
   const navigate = useNavigate();
@@ -140,53 +132,77 @@ export default function ClientDashboard() {
       activeItem={activeView}
       onNavigate={handleSidebarNavigate}
     >
-      <div className="space-y-4">
-        {/* Identité Client compacte */}
-        <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <UserAvatar user={user} size="md" showStatus isOnline className="shrink-0" />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
+      <div className="space-y-3.5">
+        {activeView !== 'dashboard' ? (
+          <WorkspaceNavigationHeader
+            workspaceTitle="Espace Client"
+            activeModuleTitle={
+              activeView === 'billetage'
+                ? 'Calculateur Billetage & Devises'
+                : 'Module Commande & Réclamations'
+            }
+            backLabel="Accueil"
+            onBack={() => {
+              setActiveView('dashboard');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        ) : (
+          /* Bandeau compact unique Client */
+          <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-3 sm:px-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <UserAvatar user={user} size="md" showStatus isOnline className="shrink-0" />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="text-[10px] font-extrabold text-blue-700 dark:text-blue-400 uppercase tracking-wider">
+                    Client Certifié
+                  </span>
+                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+                  <span className="truncate">Guichet &amp; commandes</span>
+                </div>
                 <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white truncate">
                   Bienvenue, {user?.displayName || 'Client'}
                 </h2>
-                <span className="rounded bg-blue-50 dark:bg-blue-950/70 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:text-blue-300 uppercase">
-                  Client Certifié
-                </span>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                Compte Client Ets AMANI · Guichet, commandes et service client
-              </p>
             </div>
-          </div>
 
-          <div className="flex items-center gap-4 text-xs shrink-0 border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-100 dark:border-slate-800">
-            <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                Commandes
-              </span>
-              <span className="font-black text-base tabular-nums text-blue-700 dark:text-blue-400">
-                {orders.length}
-              </span>
-            </div>
-            <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                En suivi
-              </span>
-              <span className="font-black text-base tabular-nums text-amber-600 dark:text-amber-400">
-                {activeOrdersCount}
-              </span>
-            </div>
-            <div>
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                Opérations
-              </span>
-              <span className="font-black text-base tabular-nums text-slate-900 dark:text-white">
-                {operations.length}
-              </span>
+            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 text-xs shrink-0 border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-4">
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                    Commandes
+                  </span>
+                  <span className="font-black text-base tabular-nums text-blue-700 dark:text-blue-400">
+                    {orders.length}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                    En suivi
+                  </span>
+                  <span className="font-black text-base tabular-nums text-amber-600 dark:text-amber-400">
+                    {activeOrdersCount}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                    Opérations
+                  </span>
+                  <span className="font-black text-base tabular-nums text-slate-900 dark:text-white">
+                    {operations.length}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => openCommande('nouvelle_commande')}
+                className="h-9 sm:h-8 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-95 transition whitespace-nowrap shrink-0"
+              >
+                Nouvelle commande
+              </button>
             </div>
           </div>
-        </div>
+        )}
 
         {toastAlert && (
           <div
@@ -216,38 +232,6 @@ export default function ClientDashboard() {
             </button>
           </div>
         )}
-
-        <WorkspaceNavigationHeader
-          workspaceTitle="Espace Client"
-          activeModuleTitle={
-            activeView === 'billetage'
-              ? 'Calculateur Billetage & Devises'
-              : activeView === 'commandes'
-                ? 'Module Commande & Réclamations'
-                : 'Accueil & Dernières Opérations'
-          }
-          backLabel="Accueil"
-          onBack={() => {
-            setActiveView('dashboard');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          tabs={CLIENT_TABS.map((tab) => ({
-            ...tab,
-            badge:
-              tab.id === 'commandes' && activeOrdersCount > 0
-                ? activeOrdersCount
-                : undefined,
-          }))}
-          activeTabId={activeView}
-          onTabChange={(id) => {
-            if (id === 'commandes') {
-              openCommande('mes_demandes');
-            } else {
-              setActiveView(id as ClientView);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }
-          }}
-        />
 
         {activeView === 'billetage' ? (
           <BilletageModule onClose={() => setActiveView('dashboard')} />
