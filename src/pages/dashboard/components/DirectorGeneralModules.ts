@@ -7,7 +7,6 @@ import {
   FileText,
   MessageSquare,
   Scale,
-  Settings,
   ShieldCheck,
   Smartphone,
   UserCheck,
@@ -24,8 +23,7 @@ export type DgModuleCategory =
   | 'operations'
   | 'finance'
   | 'network'
-  | 'oversight'
-  | 'settings';
+  | 'oversight';
 
 export interface DgModuleItem {
   id: string;
@@ -205,13 +203,5 @@ export const DG_MODULES: DgModuleItem[] = [
     category: 'oversight',
     variant: 'danger',
     isAvailable: (f) => f?.auditRead ?? true,
-  },
-  {
-    id: 'dg-config',
-    title: 'Configuration DG',
-    shortTitle: 'Config DG',
-    description: 'Paramètres des modules opérationnels, délais de rétention et identité.',
-    icon: Settings,
-    category: 'settings',
   },
 ];

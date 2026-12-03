@@ -8,6 +8,7 @@ import {
   Loader2,
   RefreshCw,
   Search,
+  ShieldAlert,
   UserCheck,
   Users,
   X,
@@ -110,7 +111,14 @@ function getFullName(registration: FirestoreUserProfile): string {
 export default function RegistrationRequestsModule({
   onClose,
 }: RegistrationRequestsModuleProps) {
-  const { user, firebaseUser, isDirecteurGeneral, isAdministrateurAgence } = useAuth();
+  const {
+    user,
+    firebaseUser,
+    role,
+    isAdministrateurSysteme,
+    isDirecteurGeneral,
+    isAdministrateurAgence,
+  } = useAuth();
   const [registrations, setRegistrations] = useState<FirestoreUserProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -123,9 +131,22 @@ export default function RegistrationRequestsModule({
   const [rejectionReason, setRejectionReason] = useState('');
 
   const reviewerUid = user?.uid || firebaseUser?.uid || '';
+  const canValidateRegistrations =
+    (isAdministrateurSysteme || isDirecteurGeneral) &&
+    !isAdministrateurAgence &&
+    role !== 'administrateur_agence';
 
   const loadRegistrations = useCallback(
     async (showRefreshIndicator = false) => {
+      if (!canValidateRegistrations) {
+        setRegistrations([]);
+        setLoading(false);
+        setRefreshing(false);
+        setError(
+          "Accès refusé : la validation des inscriptions est réservée au Directeur Général et à l'Administrateur Système."
+        );
+        return;
+      }
       if (showRefreshIndicator) {
         setRefreshing(true);
       } else {
@@ -134,19 +155,9 @@ export default function RegistrationRequestsModule({
       setError(null);
       try {
         const data = await getPendingRegistrationRequests();
-        let visible = data.filter(
-          (r) => r.requestedRole === 'client' || r.requestedRole === 'abonne'
-        );
-        if (isAdministrateurAgence && user?.agencyId) {
-          visible = visible.filter((r) => {
-            if (r.requestedRole === 'client') return true;
-            if (r.requestedRole === 'abonne') return r.agencyId === user.agencyId;
-            return false;
-          });
-        }
-        visible.sort(
-          (a, b) => getTimestampValue(b.createdAt) - getTimestampValue(a.createdAt)
-        );
+        const visible = data
+          .filter((r) => r.requestedRole === 'client' || r.requestedRole === 'abonne')
+          .sort((a, b) => getTimestampValue(b.createdAt) - getTimestampValue(a.createdAt));
         setRegistrations(visible);
       } catch {
         setError('Impossible de charger les demandes d inscription.');
@@ -155,7 +166,7 @@ export default function RegistrationRequestsModule({
         setRefreshing(false);
       }
     },
-    [isAdministrateurAgence, user?.agencyId]
+    [canValidateRegistrations]
   );
 
   useEffect(() => {
@@ -183,9 +194,13 @@ export default function RegistrationRequestsModule({
   }, [filter, searchValue, registrations]);
 
   const handleUnderReview = async (registration: FirestoreUserProfile) => {
+    if (!canValidateRegistrations) {
+      setError("Accès refusé : votre rôle ne permet pas d'évaluer les inscriptions.");
+      return;
+    }
     setProcessingUid(registration.uid);
     try {
-      await markRegistrationUnderReview(registration.uid, reviewerUid);
+      await markRegistrationUnderReview(registration.uid, reviewerUid, user?.role);
       await loadRegistrations(true);
     } catch {
       setError('Impossible de mettre en évaluation.');
@@ -195,9 +210,13 @@ export default function RegistrationRequestsModule({
   };
 
   const handleApprove = async (registration: FirestoreUserProfile) => {
+    if (!canValidateRegistrations) {
+      setError("Accès refusé : votre rôle ne permet pas de valider les inscriptions.");
+      return;
+    }
     setProcessingUid(registration.uid);
     try {
-      await approveRegistration(registration.uid, reviewerUid);
+      await approveRegistration(registration.uid, reviewerUid, user?.role);
       setSelectedRegistration(null);
       await loadRegistrations(true);
     } catch {
@@ -209,9 +228,13 @@ export default function RegistrationRequestsModule({
 
   const handleReject = async () => {
     if (!rejectionTarget) return;
+    if (!canValidateRegistrations) {
+      setError("Accès refusé : votre rôle ne permet pas de rejeter les inscriptions.");
+      return;
+    }
     setProcessingUid(rejectionTarget.uid);
     try {
-      await rejectRegistration(rejectionTarget.uid, reviewerUid, rejectionReason);
+      await rejectRegistration(rejectionTarget.uid, reviewerUid, rejectionReason, user?.role);
       setRejectionTarget(null);
       setRejectionReason('');
       setSelectedRegistration(null);
@@ -222,6 +245,38 @@ export default function RegistrationRequestsModule({
       setProcessingUid(null);
     }
   };
+
+  if (!canValidateRegistrations) {
+    return (
+      <section className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-slate-900 p-6 shadow-sm">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400">
+              <ShieldAlert className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                Validation des inscriptions non autorisée
+              </h2>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                L&apos;Administrateur d&apos;Agence n&apos;est plus autorisé à consulter, évaluer ou valider les inscriptions en cours ou en attente. Cette prérogative est réservée au Directeur Général et à l&apos;Administrateur Système.
+              </p>
+            </div>
+          </div>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+              aria-label="Fermer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">

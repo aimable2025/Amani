@@ -112,7 +112,6 @@ export default function Sidebar({
     ];
     organisationItems = [
       { id: 'members', label: 'Agents & Équipe', icon: Users },
-      { id: 'registrations', label: 'Inscriptions', icon: UserCheck },
       { id: 'chat', label: 'Chat & Annonces', icon: MessageSquare },
       { id: 'reports', label: 'Rapports', icon: FileText },
     ];
@@ -144,7 +143,6 @@ export default function Sidebar({
     controleItems = [
       { id: 'audit', label: "Journal d'audit", icon: ShieldCheck },
       { id: 'connectivity', label: 'Disponibilité & Synchro', icon: Wifi },
-      { id: 'settings', label: 'Configuration DG', icon: Settings },
       { id: 'notifications', label: 'Notifications', icon: Bell },
       { id: 'profile', label: 'Mon profil', icon: User },
     ];

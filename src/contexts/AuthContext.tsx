@@ -115,9 +115,16 @@ const normalizeUserPermissions = (rawUser: AppUser): AppUser => {
     ? 'active'
     : 'pending';
 
+  const sanitizedPermissions = Array.isArray(rawUser.permissions)
+    ? normalizedRole === 'administrateur_agence'
+      ? rawUser.permissions.filter((p) => p !== 'registrations.validate')
+      : rawUser.permissions
+    : rawUser.permissions;
+
   return {
     ...rawUser,
     role: normalizedRole,
+    permissions: sanitizedPermissions,
     status: effectiveStatus,
     isApproved: !isSuspendedOrDisabled && rawUser.isApproved === true,
   };
@@ -860,6 +867,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const hasPermission = (permission: string) => {
       if (!user || isSuspendedOrDisabled || !user.isApproved) return false;
+      if (normalizedRole === 'administrateur_agence' && permission === 'registrations.validate') {
+        return false;
+      }
       if (isPrivileged) return true;
       if (user.permissions?.includes('*') || user.permissions?.includes(permission)) return true;
       return false;

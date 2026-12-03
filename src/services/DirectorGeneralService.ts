@@ -655,13 +655,46 @@ export async function getPendingRegistrations(): Promise<FirestoreUserProfile[]>
   }));
 }
 
+function assertDirectorOrAdminForRegistration(reviewerUid: string, actorRole?: string): void {
+  let effectiveRole = actorRole ? actorRole.trim().toLowerCase() : '';
+  if (!effectiveRole && typeof localStorage !== 'undefined') {
+    try {
+      const rawSession = localStorage.getItem('ets_amani_session_user');
+      if (rawSession) {
+        const parsed = JSON.parse(rawSession) as { uid?: string; role?: string };
+        if (parsed?.uid === reviewerUid && typeof parsed?.role === 'string') {
+          effectiveRole = parsed.role.trim().toLowerCase();
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+  if (effectiveRole === 'administrateur_agence') {
+    throw new Error(
+      "Accès refusé : l'Administrateur d'Agence n'est plus autorisé à statuer sur les inscriptions."
+    );
+  }
+  if (
+    effectiveRole &&
+    effectiveRole !== 'administrateur_systeme' &&
+    effectiveRole !== 'directeur_general'
+  ) {
+    throw new Error(
+      "Accès refusé : rôle non autorisé à valider ou rejeter une inscription."
+    );
+  }
+}
+
 /**
  * Met une demande en cours d'analyse.
  */
 export async function markRegistrationUnderReview(
   uid: string,
   reviewerUid: string,
+  actorRole?: string,
 ): Promise<void> {
+  assertDirectorOrAdminForRegistration(reviewerUid, actorRole);
   await updateDoc(doc(db, USERS_COLLECTION, uid), {
     registrationStatus: 'under_review' as RegistrationStatus,
     reviewedBy: reviewerUid,
@@ -676,7 +709,9 @@ export async function markRegistrationUnderReview(
 export async function approveRegistration(
   uid: string,
   approverUid: string,
+  actorRole?: string,
 ): Promise<void> {
+  assertDirectorOrAdminForRegistration(approverUid, actorRole);
   await updateDoc(doc(db, USERS_COLLECTION, uid), {
     status: 'active',
     isApproved: true,
@@ -694,7 +729,9 @@ export async function rejectRegistration(
   uid: string,
   reviewerUid: string,
   reason?: string,
+  actorRole?: string,
 ): Promise<void> {
+  assertDirectorOrAdminForRegistration(reviewerUid, actorRole);
   await updateDoc(doc(db, USERS_COLLECTION, uid), {
     status: 'rejected',
     isApproved: false,

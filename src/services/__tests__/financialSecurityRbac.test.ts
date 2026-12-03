@@ -25,6 +25,18 @@ import {
   approveReplenishmentRequest,
   submitReplenishmentRequest,
 } from '../ReplenishmentService';
+import { AGENCY_ADMIN_CANONICAL_PERMISSIONS } from '../SystemUserService';
+import {
+  approveRegistration,
+  markRegistrationUnderReview,
+  rejectRegistration,
+} from '../UserProfileService';
+import {
+  approveRegistration as dgApproveRegistration,
+  markRegistrationUnderReview as dgMarkRegistrationUnderReview,
+  rejectRegistration as dgRejectRegistration,
+} from '../DirectorGeneralService';
+import { DG_MODULES } from '../../pages/dashboard/components/DirectorGeneralModules';
 import {
   ABONNE_USER,
   AGENCY_ADMIN_BUKAVU,
@@ -393,5 +405,37 @@ describe('18.2 Sécurité, RBAC & Règles Firestore', () => {
     expect(rules).toContain("resource.data.get('immutableLocked', false) == false");
     // Cohérence croisée existsAfter sur mise à jour stock agent
     expect(rules).toContain('existsAfter(/databases/$(database)/documents/financialLedger/');
+    // Administrateur d'Agence exclu de la validation/rejet des inscriptions
+    expect(rules).toMatch(/function canValidateRegistrations\(\)[\s\S]*?!isAdministrateurAgence\(\)/);
+    expect(rules).not.toMatch(/VALIDATION PAR ADMINISTRATEUR D'AGENCE/);
+    const regReqReadBlock = rules.match(/match \/registrationRequests\/\{requestId\}[\s\S]*?allow read:([\s\S]*?)allow update:/);
+    expect(regReqReadBlock).not.toBeNull();
+    expect(regReqReadBlock![1]).toMatch(/!isAdministrateurAgence\(\)/);
+    expect(regReqReadBlock![1]).not.toMatch(/(?<!!)isAdministrateurAgence\(\)/);
+  });
+
+  it('retire la validation des inscriptions à l’Administrateur d’Agence et retire Configuration DG au Directeur Général', async () => {
+    expect(AGENCY_ADMIN_CANONICAL_PERMISSIONS).not.toContain('registrations.validate');
+    expect(DG_MODULES.some((m) => m.id === 'dg-config')).toBe(false);
+
+    await expect(
+      markRegistrationUnderReview('candidate-1', AGENCY_ADMIN_GOMA.uid, 'administrateur_agence')
+    ).rejects.toThrow(/Accès refusé/i);
+    await expect(
+      approveRegistration('candidate-1', AGENCY_ADMIN_GOMA.uid, 'administrateur_agence')
+    ).rejects.toThrow(/Accès refusé/i);
+    await expect(
+      rejectRegistration('candidate-1', AGENCY_ADMIN_GOMA.uid, 'Test', 'administrateur_agence')
+    ).rejects.toThrow(/Accès refusé/i);
+
+    await expect(
+      dgMarkRegistrationUnderReview('candidate-1', AGENCY_ADMIN_GOMA.uid, 'administrateur_agence')
+    ).rejects.toThrow(/Accès refusé/i);
+    await expect(
+      dgApproveRegistration('candidate-1', AGENCY_ADMIN_GOMA.uid, 'administrateur_agence')
+    ).rejects.toThrow(/Accès refusé/i);
+    await expect(
+      dgRejectRegistration('candidate-1', AGENCY_ADMIN_GOMA.uid, 'Test', 'administrateur_agence')
+    ).rejects.toThrow(/Accès refusé/i);
   });
 });

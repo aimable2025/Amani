@@ -1,13 +1,10 @@
 import {
   AlertTriangle,
   CheckCircle2,
-  FileCode2,
-  Info,
   Layers,
   RotateCcw,
   Save,
-  Settings,
-  ShieldCheck,
+  ShieldAlert,
   Sliders,
   Sparkles,
   ToggleLeft,
@@ -17,6 +14,7 @@ import {
 import { useEffect, useState } from 'react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db as firestoreDb } from '../../../lib/firebase';
+import { useAuth } from '../../../contexts/AuthContext';
 import {
   DG_FEATURE_DEFINITIONS,
   DEFAULT_DG_FEATURES,
@@ -37,6 +35,9 @@ interface SystemConfigModuleProps {
 const GLOBAL_CONFIG_STORAGE_KEY = 'ets_amani_global_system_config';
 
 export default function SystemConfigModule({ onClose }: SystemConfigModuleProps) {
+  const { user, isAdministrateurSysteme } = useAuth();
+  const isAuthorized = isAdministrateurSysteme && user?.role === 'administrateur_systeme';
+
   const [features, setFeatures] = useState<DgFeatures>(DEFAULT_DG_FEATURES);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -51,6 +52,11 @@ export default function SystemConfigModule({ onClose }: SystemConfigModuleProps)
   const [supportPhone, setSupportPhone] = useState('');
 
   useEffect(() => {
+    if (!isAuthorized) {
+      setLoading(false);
+      return;
+    }
+
     let isMounted = true;
     try {
       const cached = localStorage.getItem(GLOBAL_CONFIG_STORAGE_KEY);
@@ -93,9 +99,13 @@ export default function SystemConfigModule({ onClose }: SystemConfigModuleProps)
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [isAuthorized]);
 
   const persistGlobalConfig = async (label: string) => {
+    if (!isAuthorized) {
+      setErrorMessage("Accès refusé : module réservé à l'Administrateur Système.");
+      return;
+    }
     const payload = {
       maxOfflineDays,
       autoSyncIntervalSec,
@@ -118,14 +128,19 @@ export default function SystemConfigModule({ onClose }: SystemConfigModuleProps)
       category: 'config',
       severity: 'info',
       details: `Rétention: ${maxOfflineDays}j, Sync: ${autoSyncIntervalSec}s, Marque: ${payload.appBrandName}.`,
-      actorName: 'Administrateur Système',
-      actorRole: 'administrateur_systeme',
+      actorName: user?.displayName || 'Administrateur Système',
+      actorRole: user?.role || 'administrateur_systeme',
+      actorUid: user?.uid,
     });
     setSavedFeedback(`${label} sauvegardés avec succès.`);
     setTimeout(() => setSavedFeedback(null), 3000);
   };
 
   const handleToggle = async (key: DgFeatureKey) => {
+    if (!isAuthorized) {
+      setErrorMessage("Accès refusé : module réservé à l'Administrateur Système.");
+      return;
+    }
     try {
       const next = await toggleDgFeature(key);
       setFeatures(next);
@@ -136,8 +151,9 @@ export default function SystemConfigModule({ onClose }: SystemConfigModuleProps)
         category: 'config',
         severity: 'info',
         details: `L option ${key} est désormais fixée à ${next[key]}.`,
-        actorName: 'Administrateur Système',
-        actorRole: 'administrateur_systeme',
+        actorName: user?.displayName || 'Administrateur Système',
+        actorRole: user?.role || 'administrateur_systeme',
+        actorUid: user?.uid,
       });
     } catch (err) {
       setErrorMessage('Erreur lors de la mise à jour de la configuration.');
@@ -145,6 +161,10 @@ export default function SystemConfigModule({ onClose }: SystemConfigModuleProps)
   };
 
   const handleReset = async () => {
+    if (!isAuthorized) {
+      setErrorMessage("Accès refusé : module réservé à l'Administrateur Système.");
+      return;
+    }
     setSaving(true);
     setConfirmReset(false);
     try {
@@ -157,8 +177,9 @@ export default function SystemConfigModule({ onClose }: SystemConfigModuleProps)
         category: 'config',
         severity: 'warning',
         details: 'Toutes les fonctionnalités optionnelles du Directeur Général ont été remises à l état par défaut.',
-        actorName: 'Administrateur Système',
-        actorRole: 'administrateur_systeme',
+        actorName: user?.displayName || 'Administrateur Système',
+        actorRole: user?.role || 'administrateur_systeme',
+        actorUid: user?.uid,
       });
     } catch {
       setErrorMessage('Impossible de réinitialiser les options.');
@@ -166,6 +187,38 @@ export default function SystemConfigModule({ onClose }: SystemConfigModuleProps)
       setSaving(false);
     }
   };
+
+  if (!isAuthorized) {
+    return (
+      <section className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-white dark:bg-slate-900 p-6 shadow-sm">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400">
+              <ShieldAlert className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                Accès restreint à la Configuration du DG
+              </h2>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                Ce module de configuration est strictement réservé à l&apos;Administrateur Système. Le Directeur Général et les autres profils ne sont pas autorisés à y accéder.
+              </p>
+            </div>
+          </div>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"
+              aria-label="Fermer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  }
 
   const enabledCount = Object.values(features).filter(Boolean).length;
   const totalCount = Object.keys(DG_FEATURE_DEFINITIONS).length;

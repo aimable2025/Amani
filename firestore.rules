@@ -296,6 +296,7 @@ function hasDelegatedPermission(permission) {
 
 function canValidateRegistrations() {
   return isActiveUser()
+    && !isAdministrateurAgence()
     &&
     (
       isSystemAdmin()
@@ -746,16 +747,12 @@ match /users/{uid} {
 
 
   /* -------------------------------------------------------
-     VALIDATION PAR ADMINISTRATEUR D'AGENCE
+     GESTION DES AGENTS PAR ADMINISTRATEUR D'AGENCE
 
-     L'Administrateur d'agence peut valider/rejeter
-     uniquement les demandes appartenant à son agence.
-
-     Pour un Abonné :
-     agencyId doit obligatoirement correspondre.
-
-     Pour un Client :
-     agencyId peut être null.
+     L'Administrateur d'agence n'est plus autorisé à valider,
+     évaluer ou rejeter des inscriptions en cours ou en attente.
+     Il peut uniquement configurer les fonctions, services et
+     permissions opérationnelles des agents de son agence.
      ------------------------------------------------------- */
 
   allow update: if
@@ -771,157 +768,35 @@ match /users/{uid} {
     &&
     request.resource.data.role != 'directeur_general'
     &&
+    resource.data.get('role', null) == 'agent'
+    &&
+    request.resource.data.get('role', null) == 'agent'
+    &&
+    resource.data.get('agencyId', null) == currentAgencyId()
+    &&
+    request.resource.data.get('agencyId', null) == currentAgencyId()
+    &&
+    request.resource.data.diff(resource.data)
+      .affectedKeys()
+      .hasOnly([
+        'function',
+        'functions',
+        'serviceAssignments',
+        'multiServiceEnabled',
+        'permissions',
+        'updatedAt'
+      ])
+    &&
     (
-      (
-        resource.data.get('role', null) == 'abonne'
-        &&
-        resource.data.get('agencyId', null)
-          == currentAgencyId()
-        &&
-        request.resource.data.get('agencyId', null)
-          == currentAgencyId()
-        &&
-        (
-          (
-            isRegistrationApproval(
-              request.resource.data,
-              resource.data
-            )
-            &&
-            request.resource.data.diff(resource.data)
-              .affectedKeys()
-              .hasOnly([
-                'status',
-                'isApproved',
-                'registrationStatus',
-                'approvedBy',
-                'approvedAt',
-                'reviewedBy',
-                'reviewedAt',
-                'updatedAt'
-              ])
-          )
-          ||
-          (
-            isRegistrationRejection(
-              request.resource.data,
-              resource.data
-            )
-            &&
-            request.resource.data.diff(resource.data)
-              .affectedKeys()
-              .hasOnly([
-                'status',
-                'isApproved',
-                'registrationStatus',
-                'rejectionReason',
-                'rejectedBy',
-                'rejectedAt',
-                'reviewedBy',
-                'reviewedAt',
-                'updatedAt'
-              ])
-          )
-        )
-      )
-
+      !('permissions' in request.resource.data)
       ||
-
-      (
-        resource.data.get('role', null) == 'client'
-        &&
-        (
-          resource.data.get('agencyId', null) == null
-          ||
-          resource.data.get('agencyId', null)
-            == currentAgencyId()
-        )
-        &&
-        (
-          request.resource.data.get('agencyId', null) == null
-          ||
-          request.resource.data.get('agencyId', null)
-            == currentAgencyId()
-        )
-        &&
-        (
-          (
-            isRegistrationApproval(
-              request.resource.data,
-              resource.data
-            )
-            &&
-            request.resource.data.diff(resource.data)
-              .affectedKeys()
-              .hasOnly([
-                'status',
-                'isApproved',
-                'registrationStatus',
-                'approvedBy',
-                'approvedAt',
-                'reviewedBy',
-                'reviewedAt',
-                'updatedAt'
-              ])
-          )
-          ||
-          (
-            isRegistrationRejection(
-              request.resource.data,
-              resource.data
-            )
-            &&
-            request.resource.data.diff(resource.data)
-              .affectedKeys()
-              .hasOnly([
-                'status',
-                'isApproved',
-                'registrationStatus',
-                'rejectionReason',
-                'rejectedBy',
-                'rejectedAt',
-                'reviewedBy',
-                'reviewedAt',
-                'updatedAt'
-              ])
-          )
-        )
-      )
-
-      ||
-
-      (
-        resource.data.get('role', null) == 'agent'
-        &&
-        request.resource.data.get('role', null) == 'agent'
-        &&
-        resource.data.get('agencyId', null) == currentAgencyId()
-        &&
-        request.resource.data.get('agencyId', null) == currentAgencyId()
-        &&
-        request.resource.data.diff(resource.data)
-          .affectedKeys()
-          .hasOnly([
-            'function',
-            'functions',
-            'serviceAssignments',
-            'multiServiceEnabled',
-            'permissions',
-            'updatedAt'
-          ])
-        &&
-        (
-          !('permissions' in request.resource.data)
-          ||
-          !request.resource.data.permissions.hasAny([
-            '*',
-            'op.*',
-            'users.manage',
-            'registrations.validate',
-            'system.admin'
-          ])
-        )
-      )
+      !request.resource.data.permissions.hasAny([
+        '*',
+        'op.*',
+        'users.manage',
+        'registrations.validate',
+        'system.admin'
+      ])
     );
 
 
@@ -1035,17 +910,10 @@ match /registrationRequests/{requestId} {
     isCurrentDirectorGeneral()
     ||
     (
-      isAdministrateurAgence()
+      !isAdministrateurAgence()
       &&
-      (
-        resource.data.get('agencyId', null) == null
-        ||
-        resource.data.get('agencyId', null)
-          == currentAgencyId()
-      )
-    )
-    ||
-    hasDelegatedPermission('registrations.validate');
+      hasDelegatedPermission('registrations.validate')
+    );
 
   allow update: if
     isSystemAdmin()

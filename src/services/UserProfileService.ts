@@ -486,10 +486,43 @@ export async function getPendingRegistrationRequests(): Promise<FirestoreUserPro
   }
 }
 
+function assertCanProcessRegistration(reviewerUid: string, actorRole?: UserRole | string): void {
+  let effectiveRole = actorRole ? actorRole.trim().toLowerCase() : '';
+  if (!effectiveRole && typeof localStorage !== 'undefined') {
+    try {
+      const rawSession = localStorage.getItem('ets_amani_session_user');
+      if (rawSession) {
+        const parsed = JSON.parse(rawSession) as { uid?: string; role?: string };
+        if (parsed?.uid === reviewerUid && typeof parsed?.role === 'string') {
+          effectiveRole = parsed.role.trim().toLowerCase();
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+  if (effectiveRole === 'administrateur_agence') {
+    throw new Error(
+      "Accès refusé : l'Administrateur d'Agence n'est plus autorisé à évaluer, valider ou rejeter les inscriptions."
+    );
+  }
+  if (
+    effectiveRole &&
+    effectiveRole !== 'administrateur_systeme' &&
+    effectiveRole !== 'directeur_general'
+  ) {
+    throw new Error(
+      "Accès refusé : seul le Directeur Général ou l'Administrateur Système peut statuer sur une inscription."
+    );
+  }
+}
+
 export async function markRegistrationUnderReview(
   uid: string,
-  reviewerUid: string
+  reviewerUid: string,
+  actorRole?: UserRole | string
 ): Promise<void> {
+  assertCanProcessRegistration(reviewerUid, actorRole);
   const reference = doc(db, USERS_COLLECTION, uid);
   await updateDoc(reference, {
     registrationStatus: 'under_review',
@@ -501,8 +534,10 @@ export async function markRegistrationUnderReview(
 
 export async function approveRegistration(
   uid: string,
-  approverUid: string
+  approverUid: string,
+  actorRole?: UserRole | string
 ): Promise<void> {
+  assertCanProcessRegistration(approverUid, actorRole);
   const reference = doc(db, USERS_COLLECTION, uid);
   await updateDoc(reference, {
     status: 'active',
@@ -517,8 +552,10 @@ export async function approveRegistration(
 export async function rejectRegistration(
   uid: string,
   reviewerUid: string,
-  rejectionReason?: string
+  rejectionReason?: string,
+  actorRole?: UserRole | string
 ): Promise<void> {
+  assertCanProcessRegistration(reviewerUid, actorRole);
   const reference = doc(db, USERS_COLLECTION, uid);
   await updateDoc(reference, {
     status: 'rejected',

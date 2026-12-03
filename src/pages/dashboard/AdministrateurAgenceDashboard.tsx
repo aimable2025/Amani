@@ -7,7 +7,6 @@ import {
   History,
   MessageSquare,
   Scale,
-  UserCheck,
   Users,
   Wallet,
   WalletCards,
@@ -26,7 +25,6 @@ import DashboardToolbar, {
 import BilletageModule from './components/BilletageModule';
 import OperationModule from './components/OperationModule';
 import AgentManagementModule from './components/AgentManagementModule';
-import RegistrationRequestsModule from './components/RegistrationRequestsModule';
 import ConnectivityModule from './components/ConnectivityModule';
 import ReportsModule from './components/ReportsModule';
 import ChatModule from './components/ChatModule';
@@ -48,7 +46,6 @@ type ModuleId =
   | 'operations'
   | 'commandes'
   | 'agents'
-  | 'registrations'
   | 'connectivity'
   | 'reports'
   | 'chat'
@@ -130,13 +127,6 @@ const AGENCY_MODULES_META: Record<
     description: 'Polyvalence de guichet et affectation des services autorisés.',
     category: 'Personnel & Communication',
     icon: Users,
-  },
-  registrations: {
-    title: 'Inscriptions Abonnés & Clients',
-    shortTitle: 'Inscriptions',
-    description: 'Examen et approbation des demandes de comptes locaux.',
-    category: 'Personnel & Communication',
-    icon: UserCheck,
   },
   connectivity: {
     title: 'Disponibilité & Synchronisation',
@@ -246,15 +236,6 @@ const AGENCY_MODULE_CARDS: Array<{
     description: 'Polyvalence de guichet et services autorisés.',
     icon: Users,
     variant: 'warning',
-  },
-  {
-    id: 'registrations',
-    pole: '03. Personnel & Communication',
-    title: 'Inscriptions Abonnés & Clients',
-    shortTitle: 'Inscriptions',
-    description: 'Approbation des clients et abonnés locaux.',
-    icon: UserCheck,
-    variant: 'primary',
   },
   {
     id: 'reports',
@@ -393,8 +374,6 @@ export default function AdministrateurAgenceDashboard() {
       treasury: 'billetage',
       billetage: 'billetage',
       members: 'agents',
-      registrations: 'registrations',
-      regulations: 'registrations',
       reports: 'reports',
       transfers: 'transfers',
       debts: 'debts',
@@ -420,7 +399,6 @@ export default function AdministrateurAgenceDashboard() {
       operations: 'transactions',
       commandes: 'commandes',
       agents: 'members',
-      registrations: 'registrations',
       connectivity: 'connectivity',
       reports: 'reports',
       chat: 'chat',
@@ -478,7 +456,6 @@ export default function AdministrateurAgenceDashboard() {
                   icon: Users,
                   badge: activeAgentsCount > 0 ? activeAgentsCount : undefined,
                 },
-                { id: 'registrations', label: 'Inscriptions', icon: UserCheck },
                 { id: 'reports', label: 'Rapports', icon: FileText },
                 { id: 'audit', label: 'Audit', icon: History },
                 { id: 'connectivity', label: 'Synchro', icon: Wifi },
@@ -511,9 +488,6 @@ export default function AdministrateurAgenceDashboard() {
                   currentAgencyId={user?.agencyId}
                   onClose={() => setActiveModule(null)}
                 />
-              )}
-              {activeModule === 'registrations' && (
-                <RegistrationRequestsModule onClose={() => setActiveModule(null)} />
               )}
               {activeModule === 'connectivity' && (
                 <ConnectivityModule onClose={() => setActiveModule(null)} />

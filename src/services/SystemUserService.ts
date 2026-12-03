@@ -52,7 +52,6 @@ export const DG_CANONICAL_PERMISSIONS = [
 export const AGENCY_ADMIN_CANONICAL_PERMISSIONS = [
   'users.read',
   'users.manage',
-  'registrations.validate',
   'transactions.manage',
   'billetage.access',
   'reports.manage',
@@ -160,7 +159,10 @@ function toManagedUser(raw: ReturnType<typeof toLocalUserRecord>): ManagedUser {
     isApproved: raw.isApproved,
     registrationStatus: raw.registrationStatus,
     requestedRole: raw.requestedRole,
-    permissions: raw.permissions,
+    permissions:
+      raw.role === 'administrateur_agence'
+        ? raw.permissions.filter((p) => p !== 'registrations.validate')
+        : raw.permissions,
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
     notes: raw.notes,
@@ -185,14 +187,16 @@ export async function getAllSystemUsers(): Promise<ManagedUser[]> {
           if (role === 'directeur_general') {
             mergedPerms = Array.from(new Set([...rawPerms, ...DG_CANONICAL_PERMISSIONS]));
           } else if (role === 'administrateur_agence') {
-            mergedPerms = Array.from(new Set([...rawPerms, ...AGENCY_ADMIN_CANONICAL_PERMISSIONS]));
+            const sanitizedRaw = rawPerms.filter((p) => p !== 'registrations.validate');
+            mergedPerms = Array.from(new Set([...sanitizedRaw, ...AGENCY_ADMIN_CANONICAL_PERMISSIONS]));
           } else if (role === 'agent') {
             mergedPerms = Array.from(new Set([...rawPerms, ...AGENT_CANONICAL_PERMISSIONS]));
           }
 
           if (
-            (role === 'directeur_general' || role === 'administrateur_agence' || role === 'agent') &&
-            !rawPerms.includes('users.read')
+            ((role === 'directeur_general' || role === 'administrateur_agence' || role === 'agent') &&
+              !rawPerms.includes('users.read')) ||
+            (role === 'administrateur_agence' && rawPerms.includes('registrations.validate'))
           ) {
             void updateDoc(doc(db, USERS_COLLECTION, docSnap.id), {
               permissions: mergedPerms,

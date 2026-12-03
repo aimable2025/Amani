@@ -36,7 +36,6 @@ import ConnectivityModule from './components/ConnectivityModule';
 import AgentManagementModule from './components/AgentManagementModule';
 import RegistrationRequestsModule from './components/RegistrationRequestsModule';
 import AuditModule from './components/AuditModule';
-import SystemConfigModule from './components/SystemConfigModule';
 import AgenciesModule from './components/AgenciesModule';
 import ReportsModule from './components/ReportsModule';
 import ChatModule from './components/ChatModule';
@@ -62,7 +61,6 @@ const MODULE_CATEGORY_LABELS: Record<DgModuleCategory, string> = {
   operations: 'Opérations & Caisse',
   network: 'Réseau & Équipes',
   oversight: 'Audit & Conformité',
-  settings: 'Configuration',
 };
 
 export default function DirecteurGeneralDashboard() {
@@ -292,6 +290,9 @@ export default function DirecteurGeneralDashboard() {
   }, [availableModules, activeModuleMeta]);
 
   const handleOpenModule = (id: string) => {
+    if (id === 'dg-config' || id === 'settings') {
+      return;
+    }
     if (id === 'profile') {
       navigate('/profil');
       return;
@@ -337,7 +338,6 @@ export default function DirecteurGeneralDashboard() {
       audit: 'audit-logs',
       alerts: 'audit-logs',
       incidents: 'audit-logs',
-      settings: 'dg-config',
     };
     if (item in map) {
       setActiveModuleId(map[item]);
@@ -413,7 +413,6 @@ export default function DirecteurGeneralDashboard() {
       'connectivity-sync': 'connectivity',
       'audit-logs': 'audit',
       'registration-requests': 'registrations',
-      'dg-config': 'settings',
     };
     return reverseMap[activeModuleId] || activeModuleId;
   }, [activeModuleId]);
@@ -509,9 +508,6 @@ export default function DirecteurGeneralDashboard() {
               )}
               {activeModuleId === 'audit-logs' && (
                 <AuditModule onClose={() => setActiveModuleId(null)} />
-              )}
-              {activeModuleId === 'dg-config' && (
-                <SystemConfigModule onClose={() => setActiveModuleId(null)} />
               )}
               {activeModuleId === 'reports-center' && (
                 <ReportsModule onClose={() => setActiveModuleId(null)} />
