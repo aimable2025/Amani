@@ -18,6 +18,7 @@ interface UnifiedExecutiveOverviewProps {
   title?: string;
   subtitle?: string;
   headerBadgeSlot?: ReactNode;
+  titleLeadingSlot?: ReactNode;
   topToolbar?: ReactNode;
   topModulesSlot?: ReactNode;
   extraKpisSlot?: ReactNode;
@@ -36,6 +37,7 @@ export default function UnifiedExecutiveOverview({
   title = 'Tableau de bord',
   subtitle = "Vue consolidée de l'ensemble des agences du réseau.",
   headerBadgeSlot,
+  titleLeadingSlot,
   topToolbar,
   topModulesSlot,
   extraKpisSlot,
@@ -214,9 +216,12 @@ export default function UnifiedExecutiveOverview({
               )}
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-0.5">
-              <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
-                {title}
-              </h2>
+              <div className="flex flex-nowrap items-center gap-2 min-w-0 max-w-full">
+                {titleLeadingSlot}
+                <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight truncate whitespace-nowrap">
+                  {title}
+                </h2>
+              </div>
               {headerBadgeSlot}
             </div>
           </div>

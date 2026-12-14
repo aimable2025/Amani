@@ -1,23 +1,29 @@
 import { useEffect, useState } from 'react';
 import { User as UserIcon } from 'lucide-react';
 import type { AppUser } from '../../types/auth';
+import { useUserAvatarLookup } from '../../services/UserDirectoryCache';
+import { formatCompactUserName } from '../../utils/userNameFormat';
 
 export interface UserAvatarProps {
   user?: Pick<
     AppUser,
     'displayName' | 'photoURL' | 'email'
   > | {
+    uid?: string | null;
     displayName?: string | null;
     photoURL?: string | null;
     email?: string | null;
   } | null;
+  uid?: string | null;
   name?: string | null;
   displayName?: string | null;
   email?: string | null;
   photoURL?: string | null;
-  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'xxs' | 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
   showName?: boolean;
+  compactName?: boolean;
+  maxNameLength?: number;
   subtitle?: string | null;
   nameClassName?: string;
   subtitleClassName?: string;
@@ -27,6 +33,14 @@ export interface UserAvatarProps {
 }
 
 const sizeStyles = {
+  xxs: {
+    container: 'h-5 w-5',
+    text: 'text-[8px]',
+    icon: 10,
+    name: 'text-[11px]',
+    subtitle: 'text-[9px]',
+    dot: 'h-1.5 w-1.5 border',
+  },
   xs: {
     container: 'h-7 w-7',
     text: 'text-[10px]',
@@ -118,6 +132,7 @@ const dotColorMap: Record<NonNullable<UserAvatarProps['statusDot']>, string> = {
 
 export default function UserAvatar({
   user,
+  uid,
   name,
   displayName,
   email,
@@ -125,6 +140,8 @@ export default function UserAvatar({
   size = 'md',
   className = '',
   showName = false,
+  compactName = true,
+  maxNameLength = 22,
   subtitle,
   nameClassName = '',
   subtitleClassName = '',
@@ -141,11 +158,18 @@ export default function UserAvatar({
     '';
 
   const resolvedName = rawName || 'Utilisateur Ets AMANI';
+  const displayedLabel = compactName
+    ? formatCompactUserName(resolvedName, maxNameLength)
+    : resolvedName;
 
-  const resolvedPhoto =
+  const directPhoto =
     (user?.photoURL && user.photoURL.trim()) ||
     (photoURL && photoURL.trim()) ||
     null;
+
+  const resolvedUid = uid ?? (user && 'uid' in user ? user.uid : undefined);
+  const lookedUpPhoto = useUserAvatarLookup(resolvedUid, rawName, directPhoto);
+  const resolvedPhoto = directPhoto || lookedUpPhoto;
 
   const resolvedStatusDot: UserAvatarProps['statusDot'] =
     statusDot ?? (showStatus ? (isOnline ? 'online' : 'offline') : null);
@@ -212,24 +236,25 @@ export default function UserAvatar({
   }
 
   return (
-    <div className="flex min-w-0 items-center gap-3">
+    <div className="inline-flex min-w-0 max-w-full flex-nowrap items-center gap-2.5">
       {avatar}
       <div className="min-w-0 flex-1">
         <div
+          title={resolvedName}
           className={[
-            'truncate font-semibold text-slate-900 dark:text-slate-100',
+            'truncate whitespace-nowrap font-semibold text-slate-900 dark:text-slate-100',
             styles.name,
             nameClassName,
           ]
             .filter(Boolean)
             .join(' ')}
         >
-          {resolvedName}
+          {displayedLabel}
         </div>
         {subtitle && (
           <div
             className={[
-              'truncate text-slate-500 dark:text-slate-400',
+              'truncate whitespace-nowrap text-slate-500 dark:text-slate-400',
               styles.subtitle,
               subtitleClassName,
             ]

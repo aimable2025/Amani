@@ -18,6 +18,7 @@ import Header from './Header';
 import MobileNavigation, { type MobileNavigationItem } from './MobileNavigation';
 import Sidebar from './Sidebar';
 import UserAvatar from '../common/UserAvatar';
+import { formatCompactUserName } from '../../utils/userNameFormat';
 import KeyboardShortcutsModal from '../common/KeyboardShortcutsModal';
 import { useViewportMode } from '../common/FramePhone';
 import { useAuth } from '../../contexts/AuthContext';
@@ -658,34 +659,38 @@ export default function AppLayout({
               </button>
             </div>
 
-            <div className="flex flex-col items-center gap-3 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-4 text-center">
-              <div className="relative">
-                <UserAvatar
-                  user={user}
-                  size="xl"
-                  statusDot={isOnline ? 'online' : 'offline'}
-                  className="ring-4 ring-white dark:ring-slate-800 shadow-sm"
-                />
-                <button
-                  type="button"
-                  disabled={isUpdatingPhoto}
-                  onClick={() => fileInputRef.current?.click()}
-                  title="Modifier ma photo de profil"
-                  className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-white shadow-md ring-2 ring-white dark:ring-slate-900 transition hover:bg-blue-700 disabled:opacity-50"
-                >
-                  {isUpdatingPhoto ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Camera className="h-4 w-4" />
-                  )}
-                </button>
-              </div>
+            <div className="flex flex-col gap-3 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="relative shrink-0">
+                  <UserAvatar
+                    user={user}
+                    size="lg"
+                    statusDot={isOnline ? 'online' : 'offline'}
+                    className="ring-4 ring-white dark:ring-slate-800 shadow-sm"
+                  />
+                  <button
+                    type="button"
+                    disabled={isUpdatingPhoto}
+                    onClick={() => fileInputRef.current?.click()}
+                    title="Modifier ma photo de profil"
+                    className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-white shadow-md ring-2 ring-white dark:ring-slate-900 transition hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    {isUpdatingPhoto ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Camera className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </div>
 
-              <div>
-                <p className="text-sm font-bold">{user.displayName}</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {user.email || user.phone || 'Session active'}
-                </p>
+                <div className="min-w-0 flex-1 text-left">
+                  <p title={user.displayName} className="truncate whitespace-nowrap text-sm font-bold">
+                    {formatCompactUserName(user.displayName, 24)}
+                  </p>
+                  <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                    {user.email || user.phone || 'Session active'}
+                  </p>
+                </div>
               </div>
 
               <input

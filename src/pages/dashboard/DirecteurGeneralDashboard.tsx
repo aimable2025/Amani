@@ -18,6 +18,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import AppLayout from '../../components/layout/AppLayout';
+import UserAvatar from '../../components/common/UserAvatar';
+import { formatCompactUserName } from '../../utils/userNameFormat';
 import DashboardModuleCard, {
   type DashboardBadgeTone,
 } from '../../components/dashboard/DashboardModuleCard';
@@ -582,9 +584,15 @@ export default function DirecteurGeneralDashboard() {
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-0.5">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
-                      Bonjour, {user?.displayName?.split(' ')[0] || 'Directeur Général'}
-                    </h2>
+                    <div className="flex flex-nowrap items-center gap-2 min-w-0 max-w-full">
+                      <UserAvatar user={user} size="xs" showStatus isOnline />
+                      <h2
+                        title={user?.displayName || 'Directeur Général'}
+                        className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight truncate whitespace-nowrap"
+                      >
+                        Bonjour, {formatCompactUserName(user?.displayName, 16, 'Directeur Général')}
+                      </h2>
+                    </div>
                     <button
                       type="button"
                       onClick={() => handleOpenModule('billetage')}

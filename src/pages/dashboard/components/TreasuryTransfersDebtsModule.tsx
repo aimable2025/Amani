@@ -11,6 +11,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import ActorBadge from '../../../components/common/ActorBadge';
 import { useAuth } from '../../../contexts/AuthContext';
 import type { LocalDebt, LocalInterAgencyTransfer } from '../../../lib/db';
 import { getAgencies, type Agency } from '../../../services/AgencyService';
@@ -540,10 +541,35 @@ export default function TreasuryTransfersDebtsModule({
                       </span>
                     </p>
                     <p className="text-slate-600 dark:text-slate-300">{trf.reason}</p>
-                    <p className="text-[11px] tabular-nums text-slate-400">
-                      Initié par {trf.initiatedByName} le{' '}
-                      {new Date(trf.createdAt).toLocaleString('fr-FR')}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] tabular-nums text-slate-400">
+                      <ActorBadge
+                        uid={trf.initiatedBy}
+                        name={trf.initiatedByName}
+                        prefixLabel="Initié par"
+                        size="xxs"
+                        maxNameLength={18}
+                        className="text-slate-600 dark:text-slate-300"
+                      />
+                      <span>le {new Date(trf.createdAt).toLocaleString('fr-FR')}</span>
+                      {trf.validatedByName && (
+                        <ActorBadge
+                          uid={trf.validatedBy}
+                          name={trf.validatedByName}
+                          prefixLabel="· Validé par"
+                          size="xxs"
+                          maxNameLength={18}
+                        />
+                      )}
+                      {trf.receivedByName && (
+                        <ActorBadge
+                          uid={trf.receivedBy}
+                          name={trf.receivedByName}
+                          prefixLabel="· Reçu par"
+                          size="xxs"
+                          maxNameLength={18}
+                        />
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -834,10 +860,19 @@ export default function TreasuryTransfersDebtsModule({
                       </span>
                     </p>
                     <p className="text-slate-600 dark:text-slate-300">{d.reason}</p>
-                    <p className="text-[11px] tabular-nums text-slate-400">
-                      Échéance : {new Date(d.dueDate).toLocaleDateString('fr-FR')} •{' '}
-                      {d.repayments?.length || 0} remboursement(s) enregistré(s)
-                    </p>
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] tabular-nums text-slate-400">
+                      <span>
+                        Échéance : {new Date(d.dueDate).toLocaleDateString('fr-FR')} •{' '}
+                        {d.repayments?.length || 0} remboursement(s) enregistré(s)
+                      </span>
+                      <ActorBadge
+                        uid={d.createdBy}
+                        name={d.createdByName}
+                        prefixLabel="· Enregistré par"
+                        size="xxs"
+                        maxNameLength={16}
+                      />
+                    </div>
                   </div>
 
                   {d.status !== 'rembourse' && (

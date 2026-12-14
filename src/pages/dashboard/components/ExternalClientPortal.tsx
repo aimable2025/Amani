@@ -22,6 +22,8 @@ import {
 } from '../../../types/clientOrder';
 import type { Operation } from '../../../types/operation';
 import UserAvatar from '../../../components/common/UserAvatar';
+import ActorBadge from '../../../components/common/ActorBadge';
+import { formatCompactUserName } from '../../../utils/userNameFormat';
 import type { CommandeSectionId } from './CommandeModule';
 
 interface ExternalClientPortalProps {
@@ -253,27 +255,30 @@ export default function ExternalClientPortal({
       {/* 1. EN-TÊTE ÉPURÉ + BOUTON PRINCIPAL D'ACTION */}
       <section className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <UserAvatar user={user} size="md" showStatus isOnline className="shrink-0" />
-            <div className="min-w-0 space-y-0.5">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-                <span className="font-semibold text-[#0B192C] dark:text-[#C58B39]">
-                  {roleHeadline}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="truncate">{agencyLabel}</span>
-                {isAbonne && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
-                      <ShieldCheck className="h-3.5 w-3.5" />
-                      Traitement prioritaire
-                    </span>
-                  </>
-                )}
-              </div>
-              <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white truncate">
-                Bienvenue, {user?.displayName || (isAbonne ? 'Abonné' : 'Client')}
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <span className="font-semibold text-[#0B192C] dark:text-[#C58B39]">
+                {roleHeadline}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="truncate">{agencyLabel}</span>
+              {isAbonne && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    Traitement prioritaire
+                  </span>
+                </>
+              )}
+            </div>
+            <div className="flex flex-nowrap items-center gap-2.5 min-w-0 max-w-full">
+              <UserAvatar user={user} size="sm" showStatus isOnline className="shrink-0" />
+              <h2
+                title={user?.displayName || (isAbonne ? 'Abonné' : 'Client')}
+                className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white truncate whitespace-nowrap"
+              >
+                Bienvenue, {formatCompactUserName(user?.displayName, 18, isAbonne ? 'Abonné' : 'Client')}
               </h2>
             </div>
           </div>
@@ -381,10 +386,21 @@ export default function ExternalClientPortal({
                         <span aria-hidden="true">·</span>
                         <span>{CLIENT_ORDER_TRANSACTION_LABELS[order.transactionType]}</span>
                       </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {order.agencyName}
-                        {order.assignedAgentName ? ` · Agent : ${order.assignedAgentName}` : ''}
-                        {' · '}
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                        <span>{order.agencyName}</span>
+                        {order.assignedAgentName && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <ActorBadge
+                              uid={order.assignedAgentId}
+                              name={order.assignedAgentName}
+                              prefixLabel="Agent :"
+                              size="xxs"
+                              maxNameLength={16}
+                            />
+                          </>
+                        )}
+                        <span aria-hidden="true">·</span>
                         <span className="font-mono tabular-nums">
                           {new Date(order.updatedAt).toLocaleString('fr-FR', {
                             day: '2-digit',
@@ -393,7 +409,7 @@ export default function ExternalClientPortal({
                             minute: '2-digit',
                           })}
                         </span>
-                      </p>
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-3 shrink-0">

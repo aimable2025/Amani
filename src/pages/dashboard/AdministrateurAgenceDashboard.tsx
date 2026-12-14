@@ -17,6 +17,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import AppLayout from '../../components/layout/AppLayout';
+import UserAvatar from '../../components/common/UserAvatar';
+import { formatCompactUserName } from '../../utils/userNameFormat';
 import DashboardModuleCard, {
   type DashboardBadgeTone,
 } from '../../components/dashboard/DashboardModuleCard';
@@ -530,7 +532,8 @@ export default function AdministrateurAgenceDashboard() {
         ) : (
           <UnifiedExecutiveOverview
             kicker="ADMINISTRATION D'AGENCE"
-            title={`Bonjour, ${user?.displayName?.split(' ')[0] || 'Responsable'}`}
+            titleLeadingSlot={<UserAvatar user={user} size="xs" showStatus isOnline />}
+            title={`Bonjour, ${formatCompactUserName(user?.displayName, 16, 'Responsable')}`}
             subtitle={`Agence ${agencyName} · Vue opérationnelle et caisse locale`}
             agencyIdFilter={user?.agencyId}
             isSearching={search.trim() !== ''}

@@ -82,7 +82,9 @@ export interface StepMilestone {
   label: string;
   shortLabel: string;
   status: 'done' | 'current' | 'pending' | 'alert';
+  actorUid?: string | null;
   actorName?: string | null;
+  metaNote?: string | null;
 }
 
 export interface OperationControlEvaluation {
@@ -171,6 +173,7 @@ export function evaluateOperationControlState(
       label: 'Demande',
       shortLabel: 'Demande',
       status: 'done',
+      actorUid: op.requestedByUid || op.createdBy || null,
       actorName: op.requestedByName || op.createdByName || null,
     },
     {
@@ -178,6 +181,7 @@ export function evaluateOperationControlState(
       label: 'Encaissement / Comptage',
       shortLabel: 'Comptage',
       status: stepStatus(1, hasReception),
+      actorUid: op.countedByUid || op.receivedByUid || null,
       actorName: op.countedByName || op.receivedByName || null,
     },
     {
@@ -185,6 +189,7 @@ export function evaluateOperationControlState(
       label: 'Exécution',
       shortLabel: 'Exécution',
       status: stepStatus(2, hasExecution),
+      actorUid: op.executedByUid || null,
       actorName: op.executedByName || null,
     },
     {
@@ -192,10 +197,9 @@ export function evaluateOperationControlState(
       label: 'Remise / Bordereau',
       shortLabel: 'Remise',
       status: stepStatus(3, hasHandoverOrBordereau),
-      actorName:
-        op.bordereauNumber
-          ? `${op.handedOverByName || 'Remis'} · ${op.bordereauNumber}`
-          : op.handedOverByName || null,
+      actorUid: op.handedOverByUid || null,
+      actorName: op.handedOverByName || (op.bordereauNumber ? 'Bordereau émis' : null),
+      metaNote: op.bordereauNumber || null,
     },
     {
       id: 'validation',
@@ -208,6 +212,7 @@ export function evaluateOperationControlState(
           : currentIdx === 4
             ? 'current'
             : 'pending',
+      actorUid: op.validatedByUid || null,
       actorName: op.validatedByName || null,
     },
   ];
@@ -342,6 +347,7 @@ export function evaluateCashSessionControlState(
       label: 'Ouverture caisse',
       shortLabel: 'Ouverture',
       status: 'done',
+      actorUid: session.cashierUid,
       actorName: session.cashierName,
     },
     {
@@ -349,6 +355,7 @@ export function evaluateCashSessionControlState(
       label: 'Mouvements & Théorique',
       shortLabel: 'Mouvements',
       status: session.status === 'ouverte' ? 'current' : 'done',
+      actorUid: session.cashierUid,
       actorName: session.cashierName,
     },
     {
@@ -361,6 +368,7 @@ export function evaluateCashSessionControlState(
           : session.status === 'ecart_signale'
             ? 'alert'
             : 'done',
+      actorUid: session.status !== 'ouverte' ? session.cashierUid : null,
       actorName: session.status !== 'ouverte' ? session.cashierName : null,
     },
     {
@@ -374,6 +382,7 @@ export function evaluateCashSessionControlState(
           : session.status === 'fermee_en_attente'
             ? 'current'
             : 'pending',
+      actorUid: session.validatedByUid || null,
       actorName: session.validatedByName || null,
     },
   ];
@@ -430,6 +439,7 @@ export function evaluateBordereauControlState(brd: Bordereau): BordereauControlE
       label: 'Préparation',
       shortLabel: 'Préparé',
       status: 'done',
+      actorUid: brd.preparedByUid,
       actorName: brd.preparedByName,
     },
     {
@@ -437,6 +447,7 @@ export function evaluateBordereauControlState(brd: Bordereau): BordereauControlE
       label: 'Transmission',
       shortLabel: 'Transmis',
       status: isConfirmed || isTransmitted ? 'done' : isCancelled ? 'pending' : 'current',
+      actorUid: brd.transmittedByUid || brd.recipientUid || null,
       actorName: brd.transmittedByName || brd.recipientName || null,
     },
     {
@@ -444,6 +455,7 @@ export function evaluateBordereauControlState(brd: Bordereau): BordereauControlE
       label: 'Réception confirmée',
       shortLabel: 'Confirmé',
       status: isConfirmed ? 'done' : isTransmitted ? 'current' : 'pending',
+      actorUid: brd.receivedByUid || null,
       actorName: brd.receivedByName || null,
     },
   ];

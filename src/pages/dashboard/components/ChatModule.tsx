@@ -38,6 +38,8 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import ActorBadge from '../../../components/common/ActorBadge';
+import UserAvatar from '../../../components/common/UserAvatar';
 import { useAuth } from '../../../contexts/AuthContext';
 import type { LocalBroadcast, LocalChatMessage } from '../../../lib/db';
 import { getAgencies, type Agency } from '../../../services/AgencyService';
@@ -1511,18 +1513,25 @@ export default function ChatModule({
                       >
                         {/* En-tête de message (Expéditeur et canal) */}
                         <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className={`font-black text-[11px] ${
-                                isMe ? 'text-emerald-900 dark:text-emerald-200' : 'text-[#008069] dark:text-[#00a884]'
-                              }`}
-                            >
-                              {isMe ? 'Moi' : msg.senderName}
-                            </span>
-                            {!isMe && (
-                              <span className="text-[9px] uppercase font-semibold text-slate-400">
-                                ({msg.senderRole})
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {isMe ? (
+                              <span className="inline-flex flex-nowrap items-center gap-1.5 font-black text-[11px] text-emerald-900 dark:text-emerald-200">
+                                <UserAvatar user={user} size="xxs" className="shrink-0" />
+                                <span>Moi</span>
                               </span>
+                            ) : (
+                              <>
+                                <ActorBadge
+                                  uid={msg.senderId}
+                                  name={msg.senderName}
+                                  size="xxs"
+                                  maxNameLength={18}
+                                  className="text-[#008069] dark:text-[#00a884]"
+                                />
+                                <span className="text-[9px] uppercase font-semibold text-slate-400 shrink-0">
+                                  ({msg.senderRole})
+                                </span>
+                              </>
                             )}
                             {msg.recipientName && (
                               <span className="rounded-md bg-blue-100/70 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 px-1.5 py-0.5 text-[9px] font-semibold">
@@ -1869,9 +1878,14 @@ export default function ChatModule({
                                 key={cmt.id}
                                 className="rounded-lg bg-white dark:bg-[#111b21] p-2 text-[10px] border border-slate-200/80 dark:border-slate-700 shadow-2xs"
                               >
-                                <div className="flex justify-between font-bold text-slate-800 dark:text-slate-200">
-                                  <span>{cmt.authorName}</span>
-                                  <span className="text-[9px] font-normal text-slate-400 tabular-nums">
+                                <div className="flex justify-between items-center gap-2 font-bold text-slate-800 dark:text-slate-200">
+                                  <ActorBadge
+                                    uid={cmt.authorId}
+                                    name={cmt.authorName}
+                                    size="xxs"
+                                    maxNameLength={18}
+                                  />
+                                  <span className="text-[9px] font-normal text-slate-400 tabular-nums shrink-0">
                                     {new Date(cmt.createdAt).toLocaleTimeString('fr-FR', {
                                       hour: '2-digit',
                                       minute: '2-digit',
@@ -2509,10 +2523,20 @@ export default function ChatModule({
                         <p className="text-slate-700 dark:text-slate-300 whitespace-pre-line leading-relaxed">
                           {bc.message}
                         </p>
-                        <p className="text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
-                          Par {bc.authorName} • {new Date(bc.createdAt).toLocaleString('fr-FR')} •{' '}
-                          {bc.acknowledgedBy?.length || 0} confirmation(s) de lecture
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
+                          <ActorBadge
+                            uid={bc.authorId}
+                            name={bc.authorName}
+                            prefixLabel="Par"
+                            size="xxs"
+                            maxNameLength={18}
+                            className="text-slate-600 dark:text-slate-300"
+                          />
+                          <span>
+                            • {new Date(bc.createdAt).toLocaleString('fr-FR')} •{' '}
+                            {bc.acknowledgedBy?.length || 0} confirmation(s) de lecture
+                          </span>
+                        </div>
                       </div>
 
                       {bc.requiresAck && (

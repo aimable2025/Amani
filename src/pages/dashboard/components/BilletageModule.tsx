@@ -31,8 +31,10 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { CashSessionStepper } from '../../../components/common/InternalControlStepper';
+import ActorBadge from '../../../components/common/ActorBadge';
 import UserAvatar from '../../../components/common/UserAvatar';
 import type { LocalCashSession } from '../../../lib/db';
+import { formatCompactUserName } from '../../../utils/userNameFormat';
 import {
   CONTROL_SEVERITY_STYLES,
   evaluateCashSessionControlState,
@@ -865,10 +867,15 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
           </div>
           <div className="flex items-center gap-2.5 shrink-0">
             {user && (
-              <div className="hidden sm:flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs">
-                <UserAvatar user={user} size="xs" />
+              <div className="hidden sm:flex flex-nowrap items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs max-w-[220px]">
+                <UserAvatar user={user} size="xs" className="shrink-0" />
                 <div className="min-w-0">
-                  <p className="truncate font-bold text-slate-800 dark:text-slate-100">{user.displayName}</p>
+                  <p
+                    title={user.displayName}
+                    className="truncate whitespace-nowrap font-bold text-slate-800 dark:text-slate-100"
+                  >
+                    {formatCompactUserName(user.displayName, 18)}
+                  </p>
                   <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">Agent émetteur</p>
                 </div>
               </div>
@@ -1548,11 +1555,20 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 border-y border-slate-100 dark:border-slate-800 py-2">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <UserAvatar name={agent?.displayName || 'Caissier'} photoURL={agent?.photoURL} size="xs" />
+                      <div className="flex flex-nowrap items-center gap-1.5 min-w-0">
+                        <UserAvatar
+                          uid={b.userId}
+                          name={agent?.displayName || 'Caissier'}
+                          photoURL={agent?.photoURL}
+                          size="xs"
+                          className="shrink-0"
+                        />
                         <div className="min-w-0">
-                          <p className="font-semibold text-slate-800 dark:text-slate-100 truncate">
-                            {agent?.displayName || b.userId}
+                          <p
+                            title={agent?.displayName || b.userId}
+                            className="font-semibold text-slate-800 dark:text-slate-100 truncate whitespace-nowrap"
+                          >
+                            {formatCompactUserName(agent?.displayName || b.userId, 18, 'Caissier')}
                           </p>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                             {agency?.name || 'Siège / Non spécifiée'}
@@ -1671,9 +1687,15 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                         </td>
                         <td className="p-3.5">
                           <p className="font-bold text-slate-800 dark:text-slate-100">{agency?.name || 'Siège / Non spécifiée'}</p>
-                          <div className="flex items-center gap-1.5 mt-0.5">
-                            <UserAvatar name={agent?.displayName || 'Caissier'} photoURL={agent?.photoURL} size="xs" />
-                            <span className="text-[11px] text-slate-500 dark:text-slate-400">{agent?.displayName || b.userId}</span>
+                          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                            <ActorBadge
+                              uid={b.userId}
+                              name={agent?.displayName || b.userId}
+                              photoURL={agent?.photoURL}
+                              size="xs"
+                              maxNameLength={20}
+                              fallbackLabel="Caissier"
+                            />
                           </div>
                         </td>
                         <td className="p-3.5">
@@ -1987,9 +2009,18 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                                     : 'Ouverte'}
                             </span>
                           </div>
-                          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                            Caissier : <strong>{s.cashierName}</strong> • Agence : <strong>{s.agencyName}</strong> • Ouverte le {new Date(s.openedAt).toLocaleString('fr-FR')}
-                          </p>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                            <ActorBadge
+                              uid={s.cashierUid}
+                              name={s.cashierName}
+                              prefixLabel="Caissier :"
+                              size="xxs"
+                              maxNameLength={18}
+                              className="text-slate-700 dark:text-slate-200"
+                            />
+                            <span>• Agence : <strong>{s.agencyName}</strong></span>
+                            <span>• Ouverte le {new Date(s.openedAt).toLocaleString('fr-FR')}</span>
+                          </div>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
@@ -2086,9 +2117,19 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                       )}
 
                       {s.validatedByName && (
-                        <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
-                          Scellée par {s.validatedByName} le {s.validatedAt ? new Date(s.validatedAt).toLocaleString('fr-FR') : '—'}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
+                          <ActorBadge
+                            uid={s.validatedByUid}
+                            name={s.validatedByName}
+                            prefixLabel="Scellée par"
+                            size="xxs"
+                            maxNameLength={18}
+                            className="text-emerald-800 dark:text-emerald-300"
+                          />
+                          <span className="tabular-nums">
+                            le {s.validatedAt ? new Date(s.validatedAt).toLocaleString('fr-FR') : '—'}
+                          </span>
+                        </div>
                       )}
 
                       {closingSessionId === s.id && s.status === 'ouverte' && (

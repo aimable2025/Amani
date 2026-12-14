@@ -24,6 +24,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import ActorBadge from '../../../components/common/ActorBadge';
 import { useAuth } from '../../../contexts/AuthContext';
 import type {
   LocalSalaryAdvance,
@@ -1004,31 +1005,52 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                             • {sal.agencyName}
                           </span>
                         </div>
-                        <p className="text-sm font-black text-slate-900 dark:text-white">
-                          {sal.agentName}{' '}
+                        <div className="flex flex-wrap items-center gap-1.5 text-sm font-black text-slate-900 dark:text-white">
+                          <ActorBadge
+                            uid={sal.agentId}
+                            name={sal.agentName}
+                            size="xs"
+                            maxNameLength={20}
+                          />
                           <span className="font-normal text-slate-500 dark:text-slate-400">
                             — Montant fixé :{' '}
                             <strong className="text-slate-950 dark:text-white tabular-nums">
                               {sal.plannedAmount.toLocaleString('fr-FR')} {sal.currency}
                             </strong>
                           </span>
-                        </p>
+                        </div>
                         {sal.designatedPayerType && (
-                          <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                            Payeur désigné par DG :{' '}
-                            <strong className="text-slate-800 dark:text-slate-200">
-                              {sal.designatedPayerType === 'user'
-                                ? sal.designatedPayerName
-                                : `Service ${sal.designatedPayerService}`}
-                            </strong>
-                            {sal.paidByName && (
-                              <>
-                                {' '}
-                                • Payé par <strong className="text-slate-800 dark:text-slate-200">{sal.paidByName}</strong> (Op:{' '}
-                                <span className="tabular-nums">{sal.linkedOperationNumber}</span>)
-                              </>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-600 dark:text-slate-400">
+                            <span>Payeur désigné par DG :</span>
+                            {sal.designatedPayerType === 'user' ? (
+                              <ActorBadge
+                                uid={sal.designatedPayerId}
+                                name={sal.designatedPayerName}
+                                size="xxs"
+                                maxNameLength={18}
+                                className="text-slate-800 dark:text-slate-200"
+                              />
+                            ) : (
+                              <strong className="text-slate-800 dark:text-slate-200">
+                                Service {sal.designatedPayerService}
+                              </strong>
                             )}
-                          </p>
+                            {sal.paidByName && (
+                              <span className="inline-flex items-center gap-1 flex-wrap">
+                                <ActorBadge
+                                  uid={sal.paidByUid}
+                                  name={sal.paidByName}
+                                  prefixLabel="• Payé par"
+                                  size="xxs"
+                                  maxNameLength={18}
+                                  className="text-slate-800 dark:text-slate-200"
+                                />
+                                <span>
+                                  (Op: <span className="tabular-nums">{sal.linkedOperationNumber}</span>)
+                                </span>
+                              </span>
+                            )}
+                          </div>
                         )}
                         {sal.confirmedByAgent && (
                           <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
@@ -1235,12 +1257,20 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                             {clm.status.replace(/_/g, ' ')}
                           </span>
                         </div>
-                        <p className="text-sm font-black text-slate-900 dark:text-white">
-                          {clm.agentName} ({clm.agencyName}) —{' '}
+                        <div className="flex flex-wrap items-center gap-1.5 text-sm font-black text-slate-900 dark:text-white">
+                          <ActorBadge
+                            uid={clm.agentId}
+                            name={clm.agentName}
+                            size="xs"
+                            maxNameLength={20}
+                          />
+                          <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
+                            ({clm.agencyName}) —
+                          </span>
                           <span className="tabular-nums text-red-700 dark:text-red-400">
                             {clm.amount.toLocaleString('fr-FR')} {clm.currency}
                           </span>
-                        </p>
+                        </div>
                         <p className="text-slate-700 dark:text-slate-300">Motif : « {clm.reason} »</p>
                         {clm.dgResponse && (
                           <p className="text-emerald-700 dark:text-emerald-400 font-semibold">
@@ -1310,19 +1340,27 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                           <span className="text-slate-400 dark:text-slate-500">• {adv.agencyName}</span>
                         </div>
 
-                        <p className="text-sm font-black text-slate-900 dark:text-white">
-                          {adv.agentName} — Demandé :{' '}
+                        <div className="flex flex-wrap items-center gap-1.5 text-sm font-black text-slate-900 dark:text-white">
+                          <ActorBadge
+                            uid={adv.agentId}
+                            name={adv.agentName}
+                            size="xs"
+                            maxNameLength={20}
+                          />
+                          <span>— Demandé :</span>
                           <span className="tabular-nums text-purple-700 dark:text-purple-400">
                             {adv.requestedAmount.toLocaleString('fr-FR')} {adv.currency}
                           </span>{' '}
-                          sur <span className="tabular-nums">{adv.requestedMonthsCount}</span> mois
+                          <span>
+                            sur <span className="tabular-nums">{adv.requestedMonthsCount}</span> mois
+                          </span>
                           {adv.approvedAmount && (
-                            <span className="ml-2 text-emerald-700 dark:text-emerald-400 tabular-nums">
+                            <span className="ml-1 text-emerald-700 dark:text-emerald-400 tabular-nums">
                               (Accordé : {adv.approvedAmount.toLocaleString('fr-FR')} {adv.currency} sur{' '}
                               {adv.approvedMonthsCount} mois)
                             </span>
                           )}
-                        </p>
+                        </div>
 
                         <p className="text-slate-700 dark:text-slate-300">
                           <strong>Motif :</strong> {adv.reason}
@@ -1445,9 +1483,17 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                           </span>
                         </div>
                         <p className="text-slate-700 dark:text-slate-300">{item.details}</p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          Exécuté par : <strong className="text-slate-700 dark:text-slate-300">{item.actorName}</strong> ({item.actorRole})
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                          <ActorBadge
+                            uid={item.actorUid}
+                            name={item.actorName}
+                            prefixLabel="Exécuté par :"
+                            size="xxs"
+                            maxNameLength={18}
+                            className="text-slate-700 dark:text-slate-200"
+                          />
+                          <span>({item.actorRole})</span>
+                        </div>
                       </div>
                     ))}
                 </div>
@@ -1505,11 +1551,18 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                           Montant : {sal.plannedAmount.toLocaleString('fr-FR')} {sal.currency}
                         </p>
                         {sal.paidAt && (
-                          <p className="text-slate-600 dark:text-slate-400 tabular-nums">
-                            Payé le {new Date(sal.paidAt).toLocaleString('fr-FR')} par{' '}
-                            <strong className="text-slate-800 dark:text-slate-200">{sal.paidByName}</strong> (Réf Opération :{' '}
-                            {sal.linkedOperationNumber})
-                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5 text-slate-600 dark:text-slate-400 tabular-nums">
+                            <span>Payé le {new Date(sal.paidAt).toLocaleString('fr-FR')}</span>
+                            <ActorBadge
+                              uid={sal.paidByUid}
+                              name={sal.paidByName}
+                              prefixLabel="par"
+                              size="xxs"
+                              maxNameLength={18}
+                              className="text-slate-800 dark:text-slate-200"
+                            />
+                            <span>(Réf Opération : {sal.linkedOperationNumber})</span>
+                          </div>
                         )}
                         {sal.confirmedByAgent && (
                           <p className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
@@ -1858,13 +1911,31 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                         {formatSalaryPeriodLabel(sal.month, sal.year)}
                       </span>
                     </div>
-                    <p className="text-sm font-black text-slate-900 dark:text-white">
-                      Bénéficiaire : {sal.agentName} ({sal.agencyName})
-                    </p>
-                    <p className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                      Montant autorisé par le DG ({sal.authorizedByName}) :{' '}
-                      {sal.plannedAmount.toLocaleString('fr-FR')} {sal.currency}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 text-sm font-black text-slate-900 dark:text-white">
+                      <ActorBadge
+                        uid={sal.agentId}
+                        name={sal.agentName}
+                        prefixLabel="Bénéficiaire :"
+                        size="xs"
+                        maxNameLength={20}
+                      />
+                      <span className="font-normal text-xs text-slate-500 dark:text-slate-400">
+                        ({sal.agencyName})
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                      <span>Montant autorisé par</span>
+                      <ActorBadge
+                        uid={sal.authorizedByUid}
+                        name={sal.authorizedByName}
+                        size="xxs"
+                        maxNameLength={18}
+                        className="text-emerald-800 dark:text-emerald-300"
+                      />
+                      <span>
+                        : {sal.plannedAmount.toLocaleString('fr-FR')} {sal.currency}
+                      </span>
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -1896,9 +1967,18 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                     <span className="font-mono font-bold text-purple-800 dark:text-purple-300 tabular-nums">
                       {adv.reference}
                     </span>
-                    <p className="text-sm font-black text-slate-900 dark:text-white">
-                      Bénéficiaire : {adv.agentName} ({adv.agencyName})
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 text-sm font-black text-slate-900 dark:text-white">
+                      <ActorBadge
+                        uid={adv.agentId}
+                        name={adv.agentName}
+                        prefixLabel="Bénéficiaire :"
+                        size="xs"
+                        maxNameLength={20}
+                      />
+                      <span className="font-normal text-xs text-slate-500 dark:text-slate-400">
+                        ({adv.agencyName})
+                      </span>
+                    </div>
                     <p className="font-bold text-purple-900 dark:text-purple-300 tabular-nums">
                       Montant d'avance accordé par le DG :{' '}
                       {(adv.approvedAmount || adv.requestedAmount).toLocaleString('fr-FR')}{' '}
@@ -1942,17 +2022,25 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="text-slate-600 dark:text-slate-400">
-              Agent : <strong className="text-slate-900 dark:text-white">{authorizingSalary.agentName}</strong> • Période :{' '}
+            <div className="flex flex-wrap items-center gap-1.5 text-slate-600 dark:text-slate-400">
+              <ActorBadge
+                uid={authorizingSalary.agentId}
+                name={authorizingSalary.agentName}
+                prefixLabel="Agent :"
+                size="xs"
+                maxNameLength={20}
+                className="text-slate-900 dark:text-white"
+              />
+              <span>• Période :</span>
               <strong className="text-slate-900 dark:text-white">
                 {formatSalaryPeriodLabel(authorizingSalary.month, authorizingSalary.year)}
               </strong>{' '}
-              • Montant :{' '}
+              <span>• Montant :</span>
               <strong className="text-slate-900 dark:text-white tabular-nums">
                 {authorizingSalary.plannedAmount.toLocaleString('fr-FR')}{' '}
                 {authorizingSalary.currency}
               </strong>
-            </p>
+            </div>
             <div>
               <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Mode de désignation du payeur
@@ -2346,13 +2434,22 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                 <h3 className="text-sm font-black text-slate-900 dark:text-white tabular-nums">
                   Traçabilité & Historique — {selectedHistorySalary.reference}
                 </h3>
-                <p className="text-slate-500 dark:text-slate-400">
-                  {selectedHistorySalary.agentName} •{' '}
-                  {formatSalaryPeriodLabel(
-                    selectedHistorySalary.month,
-                    selectedHistorySalary.year
-                  )}
-                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                  <ActorBadge
+                    uid={selectedHistorySalary.agentId}
+                    name={selectedHistorySalary.agentName}
+                    size="xs"
+                    maxNameLength={20}
+                    className="text-slate-800 dark:text-slate-200"
+                  />
+                  <span>
+                    •{' '}
+                    {formatSalaryPeriodLabel(
+                      selectedHistorySalary.month,
+                      selectedHistorySalary.year
+                    )}
+                  </span>
+                </div>
               </div>
               <button
                 type="button"
@@ -2376,9 +2473,17 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                     </span>
                   </div>
                   <p className="text-slate-700 dark:text-slate-300">{evt.details}</p>
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                    Acteur : <strong className="text-slate-700 dark:text-slate-300">{evt.actorName}</strong> ({evt.actorRole})
-                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400">
+                    <ActorBadge
+                      uid={evt.actorUid}
+                      name={evt.actorName}
+                      prefixLabel="Acteur :"
+                      size="xxs"
+                      maxNameLength={18}
+                      className="text-slate-700 dark:text-slate-200"
+                    />
+                    <span>({evt.actorRole})</span>
+                  </div>
                 </div>
               ))}
             </div>

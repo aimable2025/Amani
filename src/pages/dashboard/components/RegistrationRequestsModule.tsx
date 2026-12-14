@@ -22,6 +22,7 @@ import {
 } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
 import UserAvatar from '../../../components/common/UserAvatar';
+import { formatCompactUserName } from '../../../utils/userNameFormat';
 import {
   approveRegistration,
   getPendingRegistrationRequests,
@@ -372,16 +373,23 @@ export default function RegistrationRequestsModule({
               const isProcessing = processingUid === r.uid;
               return (
                 <div key={r.uid} className="py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex flex-nowrap items-center gap-3 min-w-0">
                     <UserAvatar
+                      uid={r.uid}
                       name={getFullName(r)}
                       photoURL={r.photoURL}
                       email={r.email}
                       size="md"
+                      className="shrink-0"
                     />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <p className="font-bold text-sm text-slate-900 dark:text-white truncate">{getFullName(r)}</p>
+                        <p
+                          title={getFullName(r)}
+                          className="font-bold text-sm text-slate-900 dark:text-white truncate whitespace-nowrap"
+                        >
+                          {formatCompactUserName(getFullName(r), 22)}
+                        </p>
                         <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
                           r.requestedRole === 'abonne'
                             ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300'
@@ -445,15 +453,22 @@ export default function RegistrationRequestsModule({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
           <div className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-nowrap items-center gap-3 min-w-0">
                 <UserAvatar
+                  uid={selectedRegistration.uid}
                   name={getFullName(selectedRegistration)}
                   photoURL={selectedRegistration.photoURL}
                   email={selectedRegistration.email}
                   size="md"
+                  className="shrink-0"
                 />
-                <div>
-                  <h3 className="font-bold text-base text-slate-900 dark:text-white">{getFullName(selectedRegistration)}</h3>
+                <div className="min-w-0">
+                  <h3
+                    title={getFullName(selectedRegistration)}
+                    className="font-bold text-base text-slate-900 dark:text-white truncate whitespace-nowrap"
+                  >
+                    {formatCompactUserName(getFullName(selectedRegistration), 24)}
+                  </h3>
                   <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                     Demande {getRoleLabel(selectedRegistration.requestedRole)} • {formatDate(selectedRegistration.createdAt)}
                   </span>

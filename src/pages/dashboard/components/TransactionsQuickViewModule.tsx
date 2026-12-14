@@ -22,6 +22,7 @@ import {
   getWorkflowStateLabel,
 } from '../../../services/ServiceOperationWorkflowService';
 import { OperationWorkflowStepper } from '../../../components/common/InternalControlStepper';
+import ActorBadge from '../../../components/common/ActorBadge';
 import type {
   Operation,
   ServiceOperationCategory,
@@ -316,16 +317,30 @@ export default function TransactionsQuickViewModule({
                     <p className="mt-1 font-semibold text-slate-800 dark:text-slate-100">
                       {op.title}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap gap-x-2 gap-y-0.5">
-                      <span>Demandeur : <strong>{op.requestedByName || op.createdByName}</strong></span>
+                    <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                      <ActorBadge
+                        uid={op.requestedByUid || op.createdBy}
+                        name={op.requestedByName || op.createdByName}
+                        prefixLabel="Demandeur :"
+                        size="xxs"
+                        maxNameLength={16}
+                        className="text-slate-700 dark:text-slate-200"
+                      />
                       {op.executedByName && (
-                        <span>• Exécuté par : <strong>{op.executedByName}</strong></span>
+                        <ActorBadge
+                          uid={op.executedByUid}
+                          name={op.executedByName}
+                          prefixLabel="• Exécuté par :"
+                          size="xxs"
+                          maxNameLength={16}
+                          className="text-slate-700 dark:text-slate-200"
+                        />
                       )}
                       {op.operatorName && (
                         <span>• Réseau : <strong>{op.operatorName}</strong></span>
                       )}
                       <span>• Agence : <strong>{op.agencyName}</strong></span>
-                    </p>
+                    </div>
                     <OperationWorkflowStepper operation={op} currentUser={user} compact />
                   </div>
 
@@ -388,34 +403,71 @@ export default function TransactionsQuickViewModule({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
               <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5">
-                <span className="text-slate-500">Demandeur :</span>{' '}
-                <strong className="text-slate-900 dark:text-white">
-                  {selectedOp.requestedByName || selectedOp.createdByName || '—'}
-                </strong>
+                <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">Demandeur</p>
+                <ActorBadge
+                  uid={selectedOp.requestedByUid || selectedOp.createdBy}
+                  name={selectedOp.requestedByName || selectedOp.createdByName || '—'}
+                  size="xs"
+                  maxNameLength={20}
+                  fallbackLabel="—"
+                  className="text-slate-900 dark:text-white"
+                />
               </div>
               <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5">
-                <span className="text-slate-500">Réceptionnaire cash :</span>{' '}
-                <strong className="text-slate-900 dark:text-white">
-                  {selectedOp.receivedByName || '—'}
-                </strong>
+                <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">Réceptionnaire cash</p>
+                {selectedOp.receivedByName ? (
+                  <ActorBadge
+                    uid={selectedOp.receivedByUid}
+                    name={selectedOp.receivedByName}
+                    size="xs"
+                    maxNameLength={20}
+                    className="text-slate-900 dark:text-white"
+                  />
+                ) : (
+                  <strong className="text-slate-500 dark:text-slate-400">—</strong>
+                )}
               </div>
               <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5">
-                <span className="text-slate-500">Compteur :</span>{' '}
-                <strong className="text-slate-900 dark:text-white">
-                  {selectedOp.countedByName || '—'}
-                </strong>
+                <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">Compteur</p>
+                {selectedOp.countedByName ? (
+                  <ActorBadge
+                    uid={selectedOp.countedByUid}
+                    name={selectedOp.countedByName}
+                    size="xs"
+                    maxNameLength={20}
+                    className="text-slate-900 dark:text-white"
+                  />
+                ) : (
+                  <strong className="text-slate-500 dark:text-slate-400">—</strong>
+                )}
               </div>
               <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5">
-                <span className="text-slate-500">Exécuteur transaction :</span>{' '}
-                <strong className="text-slate-900 dark:text-white">
-                  {selectedOp.executedByName || '—'}
-                </strong>
+                <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">Exécuteur transaction</p>
+                {selectedOp.executedByName ? (
+                  <ActorBadge
+                    uid={selectedOp.executedByUid}
+                    name={selectedOp.executedByName}
+                    size="xs"
+                    maxNameLength={20}
+                    className="text-slate-900 dark:text-white"
+                  />
+                ) : (
+                  <strong className="text-slate-500 dark:text-slate-400">—</strong>
+                )}
               </div>
               <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5">
-                <span className="text-slate-500">Remettant fonds :</span>{' '}
-                <strong className="text-slate-900 dark:text-white">
-                  {selectedOp.handedOverByName || '—'}
-                </strong>
+                <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">Remettant fonds</p>
+                {selectedOp.handedOverByName ? (
+                  <ActorBadge
+                    uid={selectedOp.handedOverByUid}
+                    name={selectedOp.handedOverByName}
+                    size="xs"
+                    maxNameLength={20}
+                    className="text-slate-900 dark:text-white"
+                  />
+                ) : (
+                  <strong className="text-slate-500 dark:text-slate-400">—</strong>
+                )}
               </div>
               <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5">
                 <span className="text-slate-500">Réseau / Compte :</span>{' '}

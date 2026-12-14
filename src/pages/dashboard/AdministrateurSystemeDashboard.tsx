@@ -24,6 +24,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import AppLayout from '../../components/layout/AppLayout';
+import UserAvatar from '../../components/common/UserAvatar';
+import { formatCompactUserName } from '../../utils/userNameFormat';
 import DashboardModuleCard, {
   type DashboardBadgeTone,
 } from '../../components/dashboard/DashboardModuleCard';
@@ -593,7 +595,8 @@ export default function AdministrateurSystemeDashboard() {
 
             <UnifiedExecutiveOverview
               kicker="ADMINISTRATEUR SYSTÈME"
-              title={`Bonjour, ${user?.displayName?.split(' ')[0] || 'Administrateur'}`}
+              titleLeadingSlot={<UserAvatar user={user} size="xs" showStatus isOnline />}
+              title={`Bonjour, ${formatCompactUserName(user?.displayName, 16, 'Administrateur')}`}
               subtitle="Supervision technique, comptes privilégiés et infrastructure du réseau."
               isSearching={moduleSearch.trim() !== ''}
               topToolbar={

@@ -18,6 +18,8 @@ import {
   type User,
 } from 'firebase/auth';
 import { auth, isFirebaseConfigured } from '../lib/firebase';
+import { db as dexieDb } from '../lib/db';
+import { notifyUserDirectoryUpdated } from '../services/UserDirectoryCache';
 import {
   createPendingUserProfile,
   getUserProfile,
@@ -271,6 +273,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             } catch {
               // ignore
             }
+            notifyUserDirectoryUpdated(normalized);
           } else if (resolution.status === 'network_error') {
             const offlineCached = getSafeOfflineCachedProfile(fbUser.uid);
             if (offlineCached) {
@@ -767,6 +770,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
+      try {
+        await dexieDb.users.update(user.uid, {
+          photoURL: photoDataUrl || null,
+          updatedAt: Date.now(),
+        });
+      } catch {
+        // ignore
+      }
+      notifyUserDirectoryUpdated(updatedUser);
 
       try {
         const rawManaged = localStorage.getItem('ets_amani_local_managed_users');
@@ -878,6 +890,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore
       }
+      try {
+        await dexieDb.users.update(user.uid, {
+          displayName: trimmedName,
+          email: newEmail || null,
+          phone: newPhone || null,
+          photoURL: newPhoto || null,
+          updatedAt: Date.now(),
+        });
+      } catch {
+        // ignore
+      }
+      notifyUserDirectoryUpdated(updatedUser);
 
       try {
         const rawManaged = localStorage.getItem('ets_amani_local_managed_users');

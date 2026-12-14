@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import ActorBadge from '../../../components/common/ActorBadge';
 import UserAvatar from '../../../components/common/UserAvatar';
 import { OperationWorkflowStepper } from '../../../components/common/InternalControlStepper';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -1163,13 +1164,52 @@ export default function OperationModule({
                       <p className="font-semibold text-slate-800 dark:text-slate-100">
                         {op.title}
                       </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Demandeur : <strong>{op.requestedByName || op.createdByName}</strong>
-                        {op.receivedByName ? ` · Reçu : ${op.receivedByName}` : ''}
-                        {op.countedByName ? ` · Compté : ${op.countedByName}` : ''}
-                        {op.executedByName ? ` · Exécuté : ${op.executedByName}` : ''}
-                        {op.handedOverByName ? ` · Remis : ${op.handedOverByName}` : ''}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                        <ActorBadge
+                          uid={op.requestedByUid || op.createdBy}
+                          name={op.requestedByName || op.createdByName}
+                          prefixLabel="Demandeur :"
+                          size="xxs"
+                          maxNameLength={16}
+                          className="text-slate-700 dark:text-slate-200"
+                        />
+                        {op.receivedByName && (
+                          <ActorBadge
+                            uid={op.receivedByUid}
+                            name={op.receivedByName}
+                            prefixLabel="· Reçu :"
+                            size="xxs"
+                            maxNameLength={14}
+                          />
+                        )}
+                        {op.countedByName && (
+                          <ActorBadge
+                            uid={op.countedByUid}
+                            name={op.countedByName}
+                            prefixLabel="· Compté :"
+                            size="xxs"
+                            maxNameLength={14}
+                          />
+                        )}
+                        {op.executedByName && (
+                          <ActorBadge
+                            uid={op.executedByUid}
+                            name={op.executedByName}
+                            prefixLabel="· Exécuté :"
+                            size="xxs"
+                            maxNameLength={14}
+                          />
+                        )}
+                        {op.handedOverByName && (
+                          <ActorBadge
+                            uid={op.handedOverByUid}
+                            name={op.handedOverByName}
+                            prefixLabel="· Remis :"
+                            size="xxs"
+                            maxNameLength={14}
+                          />
+                        )}
+                      </div>
                       <OperationWorkflowStepper operation={op} currentUser={currentUser} compact />
                     </div>
 

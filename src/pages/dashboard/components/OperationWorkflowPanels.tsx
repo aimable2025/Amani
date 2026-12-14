@@ -37,6 +37,7 @@ import {
   ControlNoticeBanner,
   OperationWorkflowStepper,
 } from '../../../components/common/InternalControlStepper';
+import ActorBadge from '../../../components/common/ActorBadge';
 import type { AppUser } from '../../../types/auth';
 import type { Bordereau, BordereauType, Operation } from '../../../types/operation';
 import {
@@ -137,39 +138,87 @@ export function OperationCustodyModal({
         {/* Grille des intervenants & montants */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5">
-            <p className="text-[10px] font-bold uppercase text-slate-400">1. Demandeur</p>
-            <p className="font-semibold text-slate-900 dark:text-white">
-              {operation.requestedByName || operation.createdByName || '—'}
-            </p>
+            <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">1. Demandeur</p>
+            <ActorBadge
+              uid={operation.requestedByUid || operation.createdBy}
+              name={operation.requestedByName || operation.createdByName || '—'}
+              size="xs"
+              maxNameLength={20}
+              fallbackLabel="—"
+              className="text-slate-900 dark:text-white"
+            />
           </div>
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5">
-            <p className="text-[10px] font-bold uppercase text-slate-400">2. Réceptionnaire fonds</p>
-            <p className="font-semibold text-slate-900 dark:text-white">
-              {operation.receivedByName || 'En attente'}
-            </p>
+            <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">2. Réceptionnaire fonds</p>
+            {operation.receivedByName ? (
+              <ActorBadge
+                uid={operation.receivedByUid}
+                name={operation.receivedByName}
+                size="xs"
+                maxNameLength={20}
+                className="text-slate-900 dark:text-white"
+              />
+            ) : (
+              <p className="font-semibold text-slate-500 dark:text-slate-400">En attente</p>
+            )}
           </div>
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5">
-            <p className="text-[10px] font-bold uppercase text-slate-400">3. Compteur physique</p>
-            <p className="font-semibold text-slate-900 dark:text-white">
-              {operation.countedByName || 'Non compté'}
-              {operation.countedDenominationsSummary
-                ? ` (${operation.countedDenominationsSummary})`
-                : ''}
-            </p>
+            <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">3. Compteur physique</p>
+            {operation.countedByName ? (
+              <div className="flex flex-wrap items-center gap-1.5 text-slate-900 dark:text-white">
+                <ActorBadge
+                  uid={operation.countedByUid}
+                  name={operation.countedByName}
+                  size="xs"
+                  maxNameLength={18}
+                />
+                {operation.countedDenominationsSummary && (
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    ({operation.countedDenominationsSummary})
+                  </span>
+                )}
+              </div>
+            ) : (
+              <p className="font-semibold text-slate-500 dark:text-slate-400">Non compté</p>
+            )}
           </div>
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5">
-            <p className="text-[10px] font-bold uppercase text-slate-400">4. Exécuteur transaction</p>
-            <p className="font-semibold text-slate-900 dark:text-white">
-              {operation.executedByName || 'Non exécutée'}
-              {operation.executionSucceeded ? ' (Réussie)' : ''}
-            </p>
+            <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">4. Exécuteur transaction</p>
+            {operation.executedByName ? (
+              <div className="flex flex-wrap items-center gap-1.5 text-slate-900 dark:text-white">
+                <ActorBadge
+                  uid={operation.executedByUid}
+                  name={operation.executedByName}
+                  size="xs"
+                  maxNameLength={18}
+                />
+                {operation.executionSucceeded && (
+                  <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    (Réussie)
+                  </span>
+                )}
+              </div>
+            ) : (
+              <p className="font-semibold text-slate-500 dark:text-slate-400">Non exécutée</p>
+            )}
           </div>
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5">
-            <p className="text-[10px] font-bold uppercase text-slate-400">5. Remettant des fonds</p>
-            <p className="font-semibold text-slate-900 dark:text-white">
-              {operation.handedOverByName || 'En attente'} ·{' '}
-              {operation.fundsHandedOverConfirmed ? 'Remise confirmée' : 'Non confirmée'}
-            </p>
+            <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">5. Remettant des fonds</p>
+            <div className="flex flex-wrap items-center gap-1.5 text-slate-900 dark:text-white">
+              {operation.handedOverByName ? (
+                <ActorBadge
+                  uid={operation.handedOverByUid}
+                  name={operation.handedOverByName}
+                  size="xs"
+                  maxNameLength={18}
+                />
+              ) : (
+                <span className="font-semibold text-slate-500 dark:text-slate-400">En attente</span>
+              )}
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                · {operation.fundsHandedOverConfirmed ? 'Remise confirmée' : 'Non confirmée'}
+              </span>
+            </div>
           </div>
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5">
             <p className="text-[10px] font-bold uppercase text-slate-400">6. Réseau / Compte</p>
@@ -215,10 +264,21 @@ export function OperationCustodyModal({
             <div className="space-y-1.5 max-h-40 overflow-y-auto">
               {operation.stepHistory.map((evt) => (
                 <div key={evt.id} className="flex items-start justify-between gap-2 text-[11px]">
-                  <div>
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">
-                      {evt.label}
-                    </span>
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        {evt.label}
+                      </span>
+                      {evt.actorName && (
+                        <ActorBadge
+                          uid={evt.actorUid}
+                          name={evt.actorName}
+                          size="xxs"
+                          maxNameLength={16}
+                          className="text-slate-600 dark:text-slate-300"
+                        />
+                      )}
+                    </div>
                     {evt.notes && (
                       <p className="text-slate-500 dark:text-slate-400">{evt.notes}</p>
                     )}
@@ -648,13 +708,37 @@ export function BordereauxSection({
                           : 'Préparé · Attente transmission'}
                     </span>
                   </div>
-                  <p className="text-slate-600 dark:text-slate-300 tabular-nums">
-                    Totaux : <strong>{brd.totalAmountUSD.toLocaleString('fr-FR')} USD</strong> ·{' '}
-                    <strong>{brd.totalAmountCDF.toLocaleString('fr-FR')} CDF</strong> · Préparé par{' '}
-                    {brd.preparedByName}
-                    {brd.transmittedByName ? ` · Transmis par ${brd.transmittedByName}` : ''}
-                    {brd.receivedByName ? ` · Reçu par ${brd.receivedByName}` : ''}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-slate-600 dark:text-slate-300 tabular-nums">
+                    <span>
+                      Totaux : <strong>{brd.totalAmountUSD.toLocaleString('fr-FR')} USD</strong> ·{' '}
+                      <strong>{brd.totalAmountCDF.toLocaleString('fr-FR')} CDF</strong>
+                    </span>
+                    <ActorBadge
+                      uid={brd.preparedByUid}
+                      name={brd.preparedByName}
+                      prefixLabel="Préparé par"
+                      size="xxs"
+                      maxNameLength={16}
+                    />
+                    {brd.transmittedByName && (
+                      <ActorBadge
+                        uid={brd.transmittedByUid}
+                        name={brd.transmittedByName}
+                        prefixLabel="Transmis par"
+                        size="xxs"
+                        maxNameLength={16}
+                      />
+                    )}
+                    {brd.receivedByName && (
+                      <ActorBadge
+                        uid={brd.receivedByUid}
+                        name={brd.receivedByName}
+                        prefixLabel="Reçu par"
+                        size="xxs"
+                        maxNameLength={16}
+                      />
+                    )}
+                  </div>
                   <BordereauStepper bordereau={brd} />
                 </div>
 
@@ -761,8 +845,14 @@ export function BordereauxSection({
                   {printingBordereau.totalAmountCDF.toLocaleString('fr-FR')} CDF
                 </span>
               </div>
-              <div>
-                <strong>Préparé par :</strong> {printingBordereau.preparedByName}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <strong>Préparé par :</strong>
+                <ActorBadge
+                  uid={printingBordereau.preparedByUid}
+                  name={printingBordereau.preparedByName}
+                  size="xxs"
+                  maxNameLength={20}
+                />
               </div>
               <div>
                 <strong>Transmis à :</strong> {printingBordereau.recipientName || '—'}
@@ -997,11 +1087,23 @@ export function RapprochementControlSection({
                           : 'Non rapprochée'}
                     </span>
                   </div>
-                  <p className="font-semibold text-slate-800 dark:text-slate-100">
-                    {(op.amountSent ?? op.amount ?? 0).toLocaleString('fr-FR')}{' '}
-                    {op.sentCurrency ?? op.currency} · {op.requestedByName || op.createdByName}
-                    {op.externalOperatorRef ? ` · Réf ${op.externalOperatorRef}` : ''}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold text-slate-800 dark:text-slate-100">
+                    <span className="tabular-nums">
+                      {(op.amountSent ?? op.amount ?? 0).toLocaleString('fr-FR')}{' '}
+                      {op.sentCurrency ?? op.currency}
+                    </span>
+                    <ActorBadge
+                      uid={op.requestedByUid || op.createdBy}
+                      name={op.requestedByName || op.createdByName}
+                      size="xxs"
+                      maxNameLength={16}
+                    />
+                    {op.externalOperatorRef && (
+                      <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                        · Réf {op.externalOperatorRef}
+                      </span>
+                    )}
+                  </div>
                   <OperationWorkflowStepper operation={op} currentUser={currentUser} compact />
                 </div>
 

@@ -1,4 +1,5 @@
 import { AlertTriangle, Check, Lock, ShieldAlert, ShieldCheck, WifiOff } from 'lucide-react';
+import ActorBadge from './ActorBadge';
 import type { LocalCashSession } from '../../lib/db';
 import type { AppUser } from '../../types/auth';
 import type { Bordereau, Operation } from '../../types/operation';
@@ -151,9 +152,28 @@ function StepperTrack({
                 {step.label}
               </span>
             </div>
-            <p className="mt-1 truncate text-[10px] text-slate-500 dark:text-slate-400">
-              {step.actorName ? step.actorName : isCurrent ? 'Étape en cours' : 'En attente'}
-            </p>
+            <div className="mt-1 flex items-center gap-1 min-w-0 text-[10px] text-slate-600 dark:text-slate-300">
+              {step.actorName ? (
+                <>
+                  <ActorBadge
+                    uid={step.actorUid}
+                    name={step.actorName}
+                    size="xxs"
+                    maxNameLength={14}
+                    className="min-w-0 flex-1"
+                  />
+                  {step.metaNote && (
+                    <span className="shrink-0 font-mono text-[9px] text-slate-400">
+                      · {step.metaNote}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span className="truncate text-slate-500 dark:text-slate-400">
+                  {isCurrent ? 'Étape en cours' : 'En attente'}
+                </span>
+              )}
+            </div>
           </div>
         );
       })}
@@ -326,9 +346,21 @@ export function CashSessionStepper({
                   {step.label}
                 </span>
               </div>
-              <p className="mt-0.5 truncate text-[10px] text-slate-500 dark:text-slate-400">
-                {step.actorName || (isCurrent ? 'En attente d’action' : '—')}
-              </p>
+              <div className="mt-0.5 flex items-center min-w-0 text-[10px] text-slate-600 dark:text-slate-300">
+                {step.actorName ? (
+                  <ActorBadge
+                    uid={step.actorUid}
+                    name={step.actorName}
+                    size="xxs"
+                    maxNameLength={14}
+                    className="min-w-0"
+                  />
+                ) : (
+                  <span className="truncate text-slate-500 dark:text-slate-400">
+                    {isCurrent ? 'En attente d’action' : '—'}
+                  </span>
+                )}
+              </div>
             </div>
           );
         })}

@@ -10,6 +10,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import ActorBadge from '../../../components/common/ActorBadge';
 import { useAuth } from '../../../contexts/AuthContext';
 import { db, type LocalInternalNumber } from '../../../lib/db';
 import { getAgency } from '../../../services/AgencyService';
@@ -509,10 +510,18 @@ export default function AgentCommandesHubModule({
                       <p className="mt-1 text-slate-700 dark:text-slate-200 font-medium">
                         {req.reason}
                       </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {new Date(req.createdAt).toLocaleString('fr-FR')}
-                        {req.reviewedByName ? ` · Décidé par ${req.reviewedByName}` : ''}
-                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="tabular-nums">{new Date(req.createdAt).toLocaleString('fr-FR')}</span>
+                        {req.reviewedByName && (
+                          <ActorBadge
+                            uid={req.reviewedByUid}
+                            name={req.reviewedByName}
+                            prefixLabel="· Décidé par"
+                            size="xxs"
+                            maxNameLength={18}
+                          />
+                        )}
+                      </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="font-black text-sm tabular-nums text-slate-900 dark:text-white">

@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import ActorBadge from '../../../components/common/ActorBadge';
 import { useAuth } from '../../../contexts/AuthContext';
 import { db } from '../../../lib/db';
 import { getAgencies, type Agency } from '../../../services/AgencyService';
@@ -1280,9 +1281,20 @@ export default function CommandeModule({
                           <p className="font-semibold text-slate-800 dark:text-slate-200">
                             {o.agencyName}
                           </p>
-                          <p className="text-[11px] text-slate-400">
-                            {o.assignedAgentName ? `Agent : ${o.assignedAgentName}` : 'En attente d’agent'}
-                          </p>
+                          <div className="mt-0.5 text-[11px] text-slate-400">
+                            {o.assignedAgentName ? (
+                              <ActorBadge
+                                uid={o.assignedAgentId}
+                                name={o.assignedAgentName}
+                                prefixLabel="Agent :"
+                                size="xxs"
+                                maxNameLength={16}
+                                className="text-slate-600 dark:text-slate-300"
+                              />
+                            ) : (
+                              <span>En attente d’agent</span>
+                            )}
+                          </div>
                         </td>
                         <td className="p-2.5 font-mono font-bold tabular-nums whitespace-nowrap text-slate-900 dark:text-white">
                           {o.amount ? `${o.amount.toLocaleString('fr-FR')} ${o.currency}` : '—'}
@@ -1403,9 +1415,21 @@ export default function CommandeModule({
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">
                     Agent assigné
                   </span>
-                  <span className="font-semibold flex items-center gap-1">
-                    <UserCheck className="h-3 w-3 text-slate-400" />
-                    {selectedOrder.assignedAgentName || 'En attente'}
+                  <span className="font-semibold flex items-center gap-1.5 min-w-0">
+                    {selectedOrder.assignedAgentName ? (
+                      <ActorBadge
+                        uid={selectedOrder.assignedAgentId}
+                        name={selectedOrder.assignedAgentName}
+                        size="xs"
+                        maxNameLength={18}
+                        className="text-slate-900 dark:text-white"
+                      />
+                    ) : (
+                      <>
+                        <UserCheck className="h-3 w-3 text-slate-400 shrink-0" />
+                        <span>En attente</span>
+                      </>
+                    )}
                   </span>
                 </div>
                 <div className="rounded-lg bg-slate-50 dark:bg-slate-950/60 p-2.5 border border-slate-100 dark:border-slate-800">
@@ -1523,10 +1547,16 @@ export default function CommandeModule({
                           {new Date(h.timestamp).toLocaleString('fr-FR')}
                         </span>
                       </div>
-                      <p className="text-slate-500 dark:text-slate-400">
-                        {h.actorName}
-                        {h.note ? ` — ${h.note}` : ''}
-                      </p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                        <ActorBadge
+                          uid={h.actorUid}
+                          name={h.actorName}
+                          size="xxs"
+                          maxNameLength={18}
+                          className="text-slate-700 dark:text-slate-200"
+                        />
+                        {h.note && <span>— {h.note}</span>}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1555,9 +1585,15 @@ export default function CommandeModule({
                               : 'bg-slate-100 dark:bg-slate-800 mr-6'
                           }`}
                         >
-                          <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 mb-0.5">
-                            <span className="font-bold text-slate-800 dark:text-slate-200">
-                              {c.authorName} ({c.authorRole})
+                          <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400 mb-0.5">
+                            <span className="inline-flex items-center gap-1.5 min-w-0 font-bold text-slate-800 dark:text-slate-200">
+                              <ActorBadge
+                                uid={c.authorUid}
+                                name={c.authorName}
+                                size="xxs"
+                                maxNameLength={18}
+                              />
+                              <span className="font-normal text-slate-400 shrink-0">({c.authorRole})</span>
                             </span>
                             <span className="tabular-nums">
                               {new Date(c.createdAt).toLocaleString('fr-FR')}

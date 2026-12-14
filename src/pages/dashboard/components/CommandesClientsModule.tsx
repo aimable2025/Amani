@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import ActorBadge from '../../../components/common/ActorBadge';
 import { useAuth } from '../../../contexts/AuthContext';
 import { getAgencies, type Agency } from '../../../services/AgencyService';
 import { getAgencyUsersByRole, type AgencyUser } from '../../../services/AgencyUserService';
@@ -443,9 +444,17 @@ export default function CommandesClientsModule({
                       {CLIENT_ORDER_STATUS_LABELS[o.status]}
                     </span>
                   </div>
-                  <p className="text-xs font-bold">
-                    {o.authorName} ({o.authorRole}) · {CLIENT_ORDER_CATEGORY_LABELS[o.category]}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                    <ActorBadge
+                      uid={o.authorUid}
+                      name={o.authorName}
+                      size="xxs"
+                      maxNameLength={16}
+                    />
+                    <span className="font-normal text-slate-500 dark:text-slate-400">
+                      ({o.authorRole}) · {CLIENT_ORDER_CATEGORY_LABELS[o.category]}
+                    </span>
+                  </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
                     {o.description}
                   </p>
@@ -494,8 +503,14 @@ export default function CommandesClientsModule({
                         )}
                       </td>
                       <td className="p-2.5">
-                        <p className="font-bold text-slate-900 dark:text-white">{o.authorName}</p>
-                        <p className="text-[11px] text-slate-400 uppercase">
+                        <ActorBadge
+                          uid={o.authorUid}
+                          name={o.authorName}
+                          size="xs"
+                          maxNameLength={18}
+                          className="text-slate-900 dark:text-white"
+                        />
+                        <p className="text-[11px] text-slate-400 uppercase mt-0.5">
                           {o.authorRole} {o.authorPhone ? `· ${o.authorPhone}` : ''}
                         </p>
                       </td>
@@ -507,13 +522,29 @@ export default function CommandesClientsModule({
                       </td>
                       <td className="p-2.5">
                         <p className="font-semibold">{o.agencyName}</p>
-                        <p className="text-[11px] text-slate-400">
-                          {o.assignedAgentName
-                            ? `Assignée : ${o.assignedAgentName}`
-                            : o.targetAgentName
-                              ? `Souhait : ${o.targetAgentName}`
-                              : 'Non assignée'}
-                        </p>
+                        <div className="mt-0.5 text-[11px] text-slate-400">
+                          {o.assignedAgentName ? (
+                            <ActorBadge
+                              uid={o.assignedAgentId}
+                              name={o.assignedAgentName}
+                              prefixLabel="Assignée :"
+                              size="xxs"
+                              maxNameLength={16}
+                              className="text-slate-600 dark:text-slate-300"
+                            />
+                          ) : o.targetAgentName ? (
+                            <ActorBadge
+                              uid={o.targetAgentId}
+                              name={o.targetAgentName}
+                              prefixLabel="Souhait :"
+                              size="xxs"
+                              maxNameLength={16}
+                              className="text-slate-600 dark:text-slate-300"
+                            />
+                          ) : (
+                            <span>Non assignée</span>
+                          )}
+                        </div>
                       </td>
                       <td className="p-2.5 font-bold tabular-nums whitespace-nowrap">
                         {o.amount ? `${o.amount.toLocaleString('fr-FR')} ${o.currency}` : '—'}
@@ -570,9 +601,16 @@ export default function CommandesClientsModule({
                     {CLIENT_ORDER_STATUS_LABELS[selectedOrder.status]}
                   </span>
                 </div>
-                <h3 className="text-sm sm:text-base font-black mt-1.5">
-                  {selectedOrder.authorName} ({selectedOrder.authorRole}) —{' '}
-                  {CLIENT_ORDER_CATEGORY_LABELS[selectedOrder.category]}
+                <h3 className="text-sm sm:text-base font-black mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <ActorBadge
+                    uid={selectedOrder.authorUid}
+                    name={selectedOrder.authorName}
+                    size="xs"
+                    maxNameLength={20}
+                  />
+                  <span className="font-semibold text-xs text-slate-500 dark:text-slate-400">
+                    ({selectedOrder.authorRole}) — {CLIENT_ORDER_CATEGORY_LABELS[selectedOrder.category]}
+                  </span>
                 </h3>
               </div>
               <button
@@ -980,9 +1018,16 @@ export default function CommandesClientsModule({
                           {new Date(h.timestamp).toLocaleString('fr-FR')}
                         </span>
                       </div>
-                      <p className="text-slate-500 dark:text-slate-400">
-                        {h.actorName} ({h.actorRole}){h.note ? ` — ${h.note}` : ''}
-                      </p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                        <ActorBadge
+                          uid={h.actorUid}
+                          name={h.actorName}
+                          size="xxs"
+                          maxNameLength={18}
+                          className="text-slate-700 dark:text-slate-200"
+                        />
+                        <span>({h.actorRole}){h.note ? ` — ${h.note}` : ''}</span>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1005,9 +1050,15 @@ export default function CommandesClientsModule({
                           : 'bg-slate-100 dark:bg-slate-800 mr-6'
                       }`}
                     >
-                      <div className="flex items-center justify-between text-[10px] text-slate-500 mb-0.5">
-                        <span className="font-bold text-slate-800 dark:text-slate-200">
-                          {c.authorName} ({c.authorRole})
+                      <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 mb-0.5">
+                        <span className="inline-flex items-center gap-1.5 min-w-0 font-bold text-slate-800 dark:text-slate-200">
+                          <ActorBadge
+                            uid={c.authorUid}
+                            name={c.authorName}
+                            size="xxs"
+                            maxNameLength={18}
+                          />
+                          <span className="font-normal text-slate-400 shrink-0">({c.authorRole})</span>
                         </span>
                         <span className="tabular-nums">
                           {new Date(c.createdAt).toLocaleString('fr-FR')}

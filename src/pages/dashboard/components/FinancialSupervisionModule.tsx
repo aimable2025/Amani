@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
+import ActorBadge from '../../../components/common/ActorBadge';
 import { db } from '../../../lib/db';
 import { CONTROL_SEVERITY_STYLES } from '../../../utils/internalControlVisuals';
 import type {
@@ -1166,9 +1167,17 @@ export default function FinancialSupervisionModule({
                     <div key={r.id} className="py-3 flex items-start justify-between gap-3">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="font-bold text-slate-900 dark:text-white">
-                            {r.reference} · {r.agentName} ({r.agencyName})
-                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                            <span className="font-mono">{r.reference}</span>
+                            <span>·</span>
+                            <ActorBadge
+                              uid={r.agentId}
+                              name={r.agentName}
+                              size="xxs"
+                              maxNameLength={18}
+                            />
+                            <span className="font-normal text-slate-500 dark:text-slate-400">({r.agencyName})</span>
+                          </div>
                           <span
                             className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase border ${
                               CONTROL_SEVERITY_STYLES[repSev].badge
@@ -1245,16 +1254,22 @@ export default function FinancialSupervisionModule({
                     <div key={h.id} className="py-3 flex items-start justify-between gap-3">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="font-bold text-slate-900 dark:text-white flex items-center gap-1">
+                          <div className="font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-1.5">
                             {h.direction === 'direction_vers_agent' ? (
-                              <ArrowDownLeft className="h-3.5 w-3.5 text-emerald-600" />
+                              <ArrowDownLeft className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                             ) : (
-                              <ArrowUpRight className="h-3.5 w-3.5 text-amber-600" />
+                              <ArrowUpRight className="h-3.5 w-3.5 text-amber-600 shrink-0" />
                             )}
-                            <span>
-                              {h.reference} · {h.agentName} · {formatMoney(h.amount, h.currency)}
-                            </span>
-                          </p>
+                            <span className="font-mono">{h.reference}</span>
+                            <span>·</span>
+                            <ActorBadge
+                              uid={h.agentId}
+                              name={h.agentName}
+                              size="xxs"
+                              maxNameLength={18}
+                            />
+                            <span className="tabular-nums">· {formatMoney(h.amount, h.currency)}</span>
+                          </div>
                           <span
                             className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase border ${
                               CONTROL_SEVERITY_STYLES[handSev].badge
@@ -1270,9 +1285,16 @@ export default function FinancialSupervisionModule({
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-slate-500">
-                          {h.direction.replace(/_/g, ' ')} · Initié par {h.initiatedByName}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                          <span>{h.direction.replace(/_/g, ' ')}</span>
+                          <ActorBadge
+                            uid={h.initiatedByUid}
+                            name={h.initiatedByName}
+                            prefixLabel="· Initié par"
+                            size="xxs"
+                            maxNameLength={18}
+                          />
+                        </div>
                         <p className="text-[11px] text-slate-600 dark:text-slate-300">
                           {h.reason}
                         </p>
@@ -1461,9 +1483,19 @@ export default function FinancialSupervisionModule({
               {inventories.map((inv) => (
                 <div key={inv.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="font-bold text-slate-900 dark:text-white">
-                      {inv.reference} · {inv.agentName} · {inv.controlType} · {inv.status}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                      <span className="font-mono">{inv.reference}</span>
+                      <span>·</span>
+                      <ActorBadge
+                        uid={inv.agentId}
+                        name={inv.agentName}
+                        size="xxs"
+                        maxNameLength={18}
+                      />
+                      <span className="font-normal text-slate-500 dark:text-slate-400">
+                        · {inv.controlType} · {inv.status}
+                      </span>
+                    </div>
                     <p className="text-[11px] text-slate-500 tabular-nums">
                       Théorique USD : Cash {inv.theoreticalPhysicalCashUsd} / Virt{' '}
                       {inv.theoreticalVirtualCreditUsd} · CDF : Cash {inv.theoreticalPhysicalCashCdf}{' '}
@@ -1574,10 +1606,18 @@ export default function FinancialSupervisionModule({
                         {ano.reference} · {ano.title}
                       </p>
                     </div>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                      {ano.agentName ? `${ano.agentName} · ` : ''}
-                      {ano.description}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                      {ano.agentName && (
+                        <ActorBadge
+                          uid={ano.agentId}
+                          name={ano.agentName}
+                          size="xxs"
+                          maxNameLength={18}
+                          className="text-slate-800 dark:text-slate-100"
+                        />
+                      )}
+                      <span>{ano.description}</span>
+                    </div>
                     <p className="text-[10px] text-amber-700 dark:text-amber-400 italic">
                       {ano.warningDisclaimer}
                     </p>
@@ -1857,9 +1897,15 @@ export default function FinancialSupervisionModule({
                   </div>
 
                   <div>
-                    <p className="font-semibold text-slate-900 dark:text-white">
-                      {e.agentName} <span className="text-slate-400 font-normal">· {e.agencyName}</span>
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-900 dark:text-white">
+                      <ActorBadge
+                        uid={e.agentId}
+                        name={e.agentName}
+                        size="xxs"
+                        maxNameLength={18}
+                      />
+                      <span className="text-slate-400 font-normal">· {e.agencyName}</span>
+                    </div>
                     <p className="text-[11px] font-medium text-slate-700 dark:text-slate-300 mt-0.5">
                       {e.operationCategory.replace(/_/g, ' ')}
                     </p>
@@ -1962,8 +2008,14 @@ export default function FinancialSupervisionModule({
                         </p>
                       </td>
                       <td className="py-2 pr-3">
-                        <p className="font-semibold">{e.agentName}</p>
-                        <p className="text-[10px] text-slate-400">{e.agencyName}</p>
+                        <ActorBadge
+                          uid={e.agentId}
+                          name={e.agentName}
+                          size="xxs"
+                          maxNameLength={18}
+                          className="text-slate-900 dark:text-white"
+                        />
+                        <p className="text-[10px] text-slate-400 mt-0.5">{e.agencyName}</p>
                       </td>
                       <td className="py-2 pr-3">
                         <p>{e.operationCategory.replace(/_/g, ' ')}</p>

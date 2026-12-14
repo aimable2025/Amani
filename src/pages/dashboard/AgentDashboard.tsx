@@ -23,6 +23,9 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import AppLayout from '../../components/layout/AppLayout';
+import UserAvatar from '../../components/common/UserAvatar';
+import ActorBadge from '../../components/common/ActorBadge';
+import { formatCompactUserName } from '../../utils/userNameFormat';
 import { OperationWorkflowStepper } from '../../components/common/InternalControlStepper';
 import WorkspaceNavigationHeader from '../../components/dashboard/WorkspaceNavigationHeader';
 import { evaluateOperationControlState } from '../../utils/internalControlVisuals';
@@ -542,9 +545,15 @@ export default function AgentDashboard() {
                     <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
                     <span className="truncate">{agencyLabel || user?.agencyId || 'Agence locale'}</span>
                   </div>
-                  <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight mt-0.5">
-                    Bonjour, {user?.displayName?.split(' ')[0] || 'Agent'}
-                  </h2>
+                  <div className="flex flex-nowrap items-center gap-2 min-w-0 max-w-full mt-0.5">
+                    <UserAvatar user={user} size="xs" showStatus isOnline />
+                    <h2
+                      title={user?.displayName || 'Agent'}
+                      className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight truncate whitespace-nowrap"
+                    >
+                      Bonjour, {formatCompactUserName(user?.displayName, 16, 'Agent')}
+                    </h2>
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -871,11 +880,27 @@ export default function AgentDashboard() {
                           <p className="font-bold text-slate-900 dark:text-white truncate">
                             {op.title}
                           </p>
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
                             {op.amount !== undefined && (
                               <span className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
                                 {op.amount.toLocaleString('fr-FR')} {op.currency}
                               </span>
+                            )}
+                            <ActorBadge
+                              uid={op.requestedByUid || op.createdBy}
+                              name={op.requestedByName || op.createdByName}
+                              prefixLabel="Par"
+                              size="xxs"
+                              maxNameLength={15}
+                            />
+                            {op.executedByName && (
+                              <ActorBadge
+                                uid={op.executedByUid}
+                                name={op.executedByName}
+                                prefixLabel="· Exéc. :"
+                                size="xxs"
+                                maxNameLength={14}
+                              />
                             )}
                             {op.operatorName && <span>Opérateur : {op.operatorName}</span>}
                             {op.accountNumber && <span>Compte : {op.accountNumber}</span>}
@@ -1057,7 +1082,33 @@ export default function AgentDashboard() {
                       )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 text-slate-600 dark:text-slate-300">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-slate-600 dark:text-slate-300">
+                      <div>
+                        <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">
+                          Initiée / Demandée par
+                        </span>
+                        <ActorBadge
+                          uid={selectedOperationDetail.requestedByUid || selectedOperationDetail.createdBy}
+                          name={selectedOperationDetail.requestedByName || selectedOperationDetail.createdByName || 'Système'}
+                          size="xs"
+                          maxNameLength={20}
+                          className="text-slate-900 dark:text-white"
+                        />
+                      </div>
+                      {selectedOperationDetail.executedByName && (
+                        <div>
+                          <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">
+                            Exécutée par
+                          </span>
+                          <ActorBadge
+                            uid={selectedOperationDetail.executedByUid}
+                            name={selectedOperationDetail.executedByName}
+                            size="xs"
+                            maxNameLength={20}
+                            className="text-slate-900 dark:text-white"
+                          />
+                        </div>
+                      )}
                       <div>
                         <span className="text-[10px] uppercase font-bold text-slate-400 block">
                           Agence

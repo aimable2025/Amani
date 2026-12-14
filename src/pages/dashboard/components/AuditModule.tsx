@@ -29,7 +29,9 @@ import {
   X,
 } from 'lucide-react';
 import { db } from '../../../lib/db';
+import ActorBadge from '../../../components/common/ActorBadge';
 import UserAvatar from '../../../components/common/UserAvatar';
+import { formatCompactUserName } from '../../../utils/userNameFormat';
 import {
   getCombinedAuditLogs,
   recordAuditLog,
@@ -824,7 +826,17 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
                     <p className="text-xs text-slate-600 dark:text-slate-300">{risk.description}</p>
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                       {risk.agencyName && <span>Agence : {risk.agencyName}</span>}
-                      {risk.subjectName && <span>• Agent : {risk.subjectName}</span>}
+                      {risk.subjectName && (
+                        <span className="inline-flex items-center gap-1">
+                          •
+                          <ActorBadge
+                            name={risk.subjectName}
+                            prefixLabel="Agent :"
+                            size="xxs"
+                            maxNameLength={18}
+                          />
+                        </span>
+                      )}
                       <span>• {formatExactTimestamp(risk.timestamp)}</span>
                     </div>
                   </div>
@@ -906,10 +918,14 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
                       </p>
 
                       <div className="mt-2 flex flex-wrap items-center gap-2.5 text-xs">
-                        <div className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200">
-                          <UserAvatar name={log.actorName} size="xs" />
-                          <span>{log.actorName}</span>
-                          <span className="text-[11px] font-normal text-slate-400">
+                        <div className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-200 min-w-0">
+                          <ActorBadge
+                            uid={log.actorUid}
+                            name={log.actorName}
+                            size="xs"
+                            maxNameLength={18}
+                          />
+                          <span className="text-[11px] font-normal text-slate-400 shrink-0">
                             ({log.actorRole})
                           </span>
                         </div>
@@ -1033,10 +1049,12 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-3">
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Acteur Responsable</p>
-                <div className="mt-1.5 flex items-center gap-2.5">
-                  <UserAvatar name={selectedLog.actorName} size="sm" />
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-slate-900 dark:text-white">{selectedLog.actorName}</p>
+                <div className="mt-1.5 flex flex-nowrap items-center gap-2.5 min-w-0">
+                  <UserAvatar uid={selectedLog.actorUid} name={selectedLog.actorName} size="sm" className="shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <p title={selectedLog.actorName} className="truncate whitespace-nowrap text-xs font-bold text-slate-900 dark:text-white">
+                      {formatCompactUserName(selectedLog.actorName, 22)}
+                    </p>
                     <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{selectedLog.actorRole}</p>
                   </div>
                 </div>

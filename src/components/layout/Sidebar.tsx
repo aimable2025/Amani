@@ -23,6 +23,8 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import UserAvatar from '../common/UserAvatar';
+import { formatCompactUserName } from '../../utils/userNameFormat';
 
 interface SidebarProps {
   activeItem?: string;
@@ -176,6 +178,7 @@ export default function Sidebar({
   }
 
   const displayName = user?.displayName || 'Utilisateur';
+  const compactDisplayName = formatCompactUserName(displayName, 18);
   const roleLabel = (role && ROLE_LABELS[role]) || 'Compte actif';
 
   return (
@@ -244,14 +247,13 @@ export default function Sidebar({
           <button
             type="button"
             onClick={() => handleNavigation('profile')}
-            className="flex items-center gap-2 min-w-0 flex-1 text-left group"
+            title={displayName}
+            className="flex flex-nowrap items-center gap-2 min-w-0 flex-1 text-left group"
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1B3254] text-white font-bold text-xs ring-1 ring-slate-600/50">
-              {displayName.charAt(0).toUpperCase()}
-            </div>
+            <UserAvatar user={user} size="xs" showStatus isOnline />
             <div className="min-w-0 flex-1">
-              <div className="truncate text-xs font-bold text-white group-hover:text-[#C58B39] transition-colors">
-                {displayName}
+              <div className="truncate whitespace-nowrap text-xs font-bold text-white group-hover:text-[#C58B39] transition-colors">
+                {compactDisplayName}
               </div>
               <div className="truncate text-[10px] text-slate-400">
                 {roleLabel}

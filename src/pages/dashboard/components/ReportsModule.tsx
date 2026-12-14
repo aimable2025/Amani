@@ -39,6 +39,7 @@ import {
   CheckSquare,
   MapPin,
 } from 'lucide-react';
+import ActorBadge from '../../../components/common/ActorBadge';
 import { useAuth } from '../../../contexts/AuthContext';
 import { db, type LocalReport, type Billetage } from '../../../lib/db';
 import { getAgencies, type Agency } from '../../../services/AgencyService';
@@ -2506,7 +2507,13 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                             </td>
                             <td className="p-3">
                               <p className="font-semibold text-slate-800 dark:text-slate-200">{j.agencyName}</p>
-                              <p className="text-[10px] text-slate-400">{j.actorName}</p>
+                              <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                                <ActorBadge
+                                  name={j.actorName}
+                                  size="xxs"
+                                  maxNameLength={16}
+                                />
+                              </div>
                             </td>
                             <td className="p-3">
                               <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold mr-1.5">
@@ -2610,8 +2617,18 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                       <p className="font-bold text-sm text-slate-900 dark:text-white truncate">{rep.title}</p>
                       <p className="text-slate-500 dark:text-slate-400 text-xs line-clamp-1">{rep.summary}</p>
 
-                      <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-400 dark:text-slate-400 tabular-nums">
-                        <span>Auteur : <strong className="text-slate-600 dark:text-slate-300">{rep.createdByName}</strong> ({rep.authorFunction || rep.createdByRole})</span>
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-400 dark:text-slate-400 tabular-nums">
+                        <span className="inline-flex items-center gap-1 min-w-0">
+                          <ActorBadge
+                            uid={rep.createdBy}
+                            name={rep.createdByName}
+                            prefixLabel="Auteur :"
+                            size="xxs"
+                            maxNameLength={18}
+                            className="text-slate-700 dark:text-slate-200"
+                          />
+                          <span className="shrink-0">({rep.authorFunction || rep.createdByRole})</span>
+                        </span>
                         <span>•</span>
                         <span>Agence : <strong className="text-slate-600 dark:text-slate-300">{rep.agencyName}</strong></span>
                         <span>•</span>
@@ -2626,9 +2643,15 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
 
                       {/* Motif de retour si le rapport a été renvoyé */}
                       {rep.status === 'retourne' && rep.returnHistory && rep.returnHistory.length > 0 && (
-                        <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 p-2 text-xs text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-900/60">
-                          <span className="font-bold">Instructions du responsable ({rep.returnHistory[rep.returnHistory.length - 1].returnedByName}) : </span>
-                          <span>{rep.returnHistory[rep.returnHistory.length - 1].reason}</span>
+                        <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 p-2 text-xs text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-900/60 flex flex-wrap items-center gap-1.5">
+                          <span className="font-bold">Instructions du responsable</span>
+                          <ActorBadge
+                            uid={rep.returnHistory[rep.returnHistory.length - 1].returnedByUid}
+                            name={rep.returnHistory[rep.returnHistory.length - 1].returnedByName}
+                            size="xxs"
+                            maxNameLength={16}
+                          />
+                          <span>: {rep.returnHistory[rep.returnHistory.length - 1].reason}</span>
                         </div>
                       )}
                     </div>
@@ -2774,10 +2797,17 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                 Du {new Date(selectedReport.startDate).toLocaleDateString('fr-FR')} au {new Date(selectedReport.endDate).toLocaleDateString('fr-FR')}
               </span>
             </div>
-            <div>
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-slate-400 dark:text-slate-500">Auteur certifié : </span>
-              <span className="font-bold text-slate-900 dark:text-white">
-                {selectedReport.createdByName} ({selectedReport.authorFunction || selectedReport.createdByRole})
+              <ActorBadge
+                uid={selectedReport.createdBy}
+                name={selectedReport.createdByName}
+                size="xs"
+                maxNameLength={20}
+                className="text-slate-900 dark:text-white"
+              />
+              <span className="text-slate-500 dark:text-slate-400">
+                ({selectedReport.authorFunction || selectedReport.createdByRole})
               </span>
             </div>
             <div>
@@ -2843,8 +2873,14 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
               <p className="font-semibold text-slate-800 dark:text-slate-200">Attestation d'exactitude :</p>
               <p>« Je certifie que les informations contenues dans ce rapport sont exactes selon les informations dont je dispose. »</p>
             </div>
-            <div className="mt-2 sm:mt-0 sm:text-right">
-              <span className="font-bold text-slate-900 dark:text-white">{selectedReport.createdByName}</span>
+            <div className="mt-2 sm:mt-0 sm:text-right flex flex-col sm:items-end gap-0.5">
+              <ActorBadge
+                uid={selectedReport.createdBy}
+                name={selectedReport.createdByName}
+                size="xs"
+                maxNameLength={22}
+                className="text-slate-900 dark:text-white"
+              />
               <p className="text-[10px] text-slate-400 dark:text-slate-500">Signataire certifié localement</p>
             </div>
           </div>

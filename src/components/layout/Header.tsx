@@ -14,6 +14,8 @@ import {
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useViewportMode } from '../common/FramePhone';
+import UserAvatar from '../common/UserAvatar';
+import { formatCompactUserName } from '../../utils/userNameFormat';
 import HeaderChatSearch, { type ChatNavigationTarget } from '../common/HeaderChatSearch';
 
 interface HeaderProps {
@@ -63,8 +65,8 @@ export default function Header({
   const { displayMode, toggleDisplayMode } = useViewportMode();
 
   const displayName = user?.displayName || 'Utilisateur';
+  const compactDisplayName = formatCompactUserName(displayName, 14);
   const roleLabel = (role && ROLE_LABELS[role]) || 'Compte actif';
-  const initial = displayName.charAt(0).toUpperCase();
   const isStaff = role !== 'client' && role !== 'abonne';
 
   return (
@@ -210,18 +212,20 @@ export default function Header({
           <button
             type="button"
             onClick={onProfileClick}
-            className="group flex items-center gap-1.5 rounded-lg py-1 pl-1 pr-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-            title="Mon profil"
+            className="group flex flex-nowrap items-center gap-1.5 rounded-lg py-1 pl-1 pr-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0"
+            title={displayName}
           >
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#0B192C] text-white dark:bg-[#C58B39] dark:text-[#0B192C] font-black text-xs">
-              {initial}
-            </div>
-            <span className="hidden md:inline max-w-[110px] truncate text-xs font-semibold text-slate-700 dark:text-slate-200">
-              {displayName}
+            <UserAvatar
+              user={user}
+              size="xs"
+              statusDot={isOnline ? 'online' : 'offline'}
+            />
+            <span className="max-w-[84px] sm:max-w-[130px] truncate whitespace-nowrap text-xs font-semibold text-slate-700 dark:text-slate-200">
+              {compactDisplayName}
             </span>
             <ChevronDown
               size={13}
-              className="text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 transition"
+              className="shrink-0 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 transition"
             />
           </button>
         </div>
