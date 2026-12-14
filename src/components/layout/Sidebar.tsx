@@ -70,9 +70,9 @@ export default function Sidebar({
 
   if (isExternal) {
     pilotageItems = [
-      { id: 'dashboard', label: 'Accueil & Opérations', icon: LayoutGrid },
-      { id: 'commandes', label: 'Commande', icon: ClipboardList },
-      { id: 'billetage', label: 'Calculateur Billetage', icon: Coins },
+      { id: 'dashboard', label: 'Mon espace', icon: LayoutGrid },
+      { id: 'commandes', label: 'Commandes & réclamations', icon: ClipboardList },
+      { id: 'billetage', label: 'Calculateur billetage', icon: Coins },
     ];
     controleItems = [
       { id: 'notifications', label: 'Notifications', icon: Bell },
@@ -191,7 +191,11 @@ export default function Sidebar({
               Ets AMANI
             </div>
             <div className="text-[10px] font-semibold tracking-widest text-slate-400 mt-0.5 truncate">
-              SUPERVISION & CONTRÔLE
+              {role === 'abonne'
+                ? 'ESPACE ABONNÉ'
+                : role === 'client'
+                  ? 'ESPACE CLIENT'
+                  : 'SUPERVISION & CONTRÔLE'}
             </div>
           </div>
         </div>
@@ -211,7 +215,7 @@ export default function Sidebar({
       {/* Navigation Scrollable */}
       <div className="flex-1 overflow-y-auto px-2.5 py-3.5 space-y-4 scrollbar-thin">
         <NavigationGroup
-          title="PILOTAGE"
+          title={isExternal ? 'MON ESPACE' : 'PILOTAGE'}
           items={pilotageItems}
           activeItem={activeItem}
           onNavigate={handleNavigation}

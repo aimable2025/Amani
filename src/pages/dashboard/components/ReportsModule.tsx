@@ -2830,7 +2830,7 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                 <span className="font-mono text-amber-900 dark:text-amber-300 font-bold tabular-nums">{selectedReport.linkedBilletageRef}</span>
               </div>
               {selectedReport.linkedBilletageAmount !== undefined && (
-                <span className="font-bold tabular-nums text-emerald-800 dark:text-emerald-300">
+                <span className="font-mono font-bold tabular-nums text-emerald-800 dark:text-emerald-300">
                   Montant : {selectedReport.linkedBilletageAmount?.toLocaleString('fr-FR')} {selectedReport.linkedBilletageCurrency}
                 </span>
               )}

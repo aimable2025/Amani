@@ -496,7 +496,7 @@ export default function AppLayout({
                       ].join(' ')}
                     />
                     <Coins className="h-3.5 w-3.5 shrink-0 opacity-80" />
-                    <span className="font-semibold tabular-nums truncate">
+                    <span className="font-mono font-semibold tabular-nums truncate">
                       {cashBanner.openCount === 0
                         ? cashBanner.pendingValidationCount > 0
                           ? `Aucune session ouverte · ${cashBanner.pendingValidationCount} clôture(s) à valider`

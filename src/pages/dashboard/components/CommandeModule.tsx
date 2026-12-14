@@ -62,6 +62,7 @@ type StatusFilterTab =
 
 interface CommandeModuleProps {
   initialSection?: CommandeSectionId;
+  initialOrderId?: string | null;
   onClose?: () => void;
   onOrdersChanged?: () => void;
 }
@@ -132,6 +133,7 @@ function getStatusBadgeClasses(status: ClientOrderStatus): string {
 
 export default function CommandeModule({
   initialSection = 'mes_demandes',
+  initialOrderId = null,
   onClose,
   onOrdersChanged,
 }: CommandeModuleProps) {
@@ -187,6 +189,12 @@ export default function CommandeModule({
     setFormError(null);
   }, [initialSection]);
 
+  useEffect(() => {
+    if (!initialOrderId || orders.length === 0) return;
+    const match = orders.find((o) => o.id === initialOrderId);
+    if (match) setSelectedOrder(match);
+  }, [initialOrderId, orders]);
+
   const loadData = async (forceRemote = true) => {
     if (!user) return;
     setRefreshing(true);
@@ -223,6 +231,9 @@ export default function CommandeModule({
       if (selectedOrder) {
         const refreshed = scopedOrders.find((o) => o.id === selectedOrder.id) || null;
         setSelectedOrder(refreshed);
+      } else if (initialOrderId) {
+        const matched = scopedOrders.find((o) => o.id === initialOrderId) || null;
+        if (matched) setSelectedOrder(matched);
       }
     } finally {
       setLoading(false);
@@ -657,7 +668,7 @@ export default function CommandeModule({
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">
                       Montant
                     </span>
-                    <span className="font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
+                    <span className="font-mono font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
                       {Number(amountInput).toLocaleString('fr-FR')} {currency}
                     </span>
                   </div>
@@ -1225,7 +1236,7 @@ export default function CommandeModule({
                     </p>
                     <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200/70 dark:border-slate-800">
                       <span>{o.agencyName}</span>
-                      <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                      <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
                         {o.amount ? `${o.amount.toLocaleString('fr-FR')} ${o.currency}` : new Date(o.createdAt).toLocaleDateString('fr-FR')}
                       </span>
                     </div>
@@ -1273,7 +1284,7 @@ export default function CommandeModule({
                             {o.assignedAgentName ? `Agent : ${o.assignedAgentName}` : 'En attente d’agent'}
                           </p>
                         </td>
-                        <td className="p-2.5 font-bold tabular-nums whitespace-nowrap text-slate-900 dark:text-white">
+                        <td className="p-2.5 font-mono font-bold tabular-nums whitespace-nowrap text-slate-900 dark:text-white">
                           {o.amount ? `${o.amount.toLocaleString('fr-FR')} ${o.currency}` : '—'}
                         </td>
                         <td className="p-2.5 whitespace-nowrap">
@@ -1401,7 +1412,7 @@ export default function CommandeModule({
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">
                     Montant
                   </span>
-                  <span className="font-bold tabular-nums">
+                  <span className="font-mono font-bold tabular-nums">
                     {selectedOrder.amount
                       ? `${selectedOrder.amount.toLocaleString('fr-FR')} ${selectedOrder.currency}`
                       : 'Non précisé'}

@@ -706,7 +706,7 @@ export default function DirecteurGeneralDashboard() {
                       <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 shrink-0">
                         USD
                       </span>
-                      <span className="text-base sm:text-lg font-black tabular-nums text-emerald-700 dark:text-emerald-400">
+                      <span className="font-mono text-base sm:text-lg font-black tabular-nums text-emerald-700 dark:text-emerald-400">
                         {totalBilletageUSD.toLocaleString('fr-FR')} $
                       </span>
                     </div>
@@ -714,7 +714,7 @@ export default function DirecteurGeneralDashboard() {
                       <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 shrink-0">
                         CDF
                       </span>
-                      <span className="text-base sm:text-lg font-black tabular-nums text-slate-900 dark:text-white">
+                      <span className="font-mono text-base sm:text-lg font-black tabular-nums text-slate-900 dark:text-white">
                         {Math.round(totalBilletageCDF).toLocaleString('fr-FR')} CDF
                       </span>
                     </div>
@@ -744,7 +744,7 @@ export default function DirecteurGeneralDashboard() {
                       <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 shrink-0">
                         USD
                       </span>
-                      <span className="text-base sm:text-lg font-black tabular-nums text-blue-700 dark:text-blue-400">
+                      <span className="font-mono text-base sm:text-lg font-black tabular-nums text-blue-700 dark:text-blue-400">
                         {virtualCreditUSD.toLocaleString('fr-FR')} $
                       </span>
                     </div>
@@ -752,7 +752,7 @@ export default function DirecteurGeneralDashboard() {
                       <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 shrink-0">
                         CDF
                       </span>
-                      <span className="text-base sm:text-lg font-black tabular-nums text-slate-900 dark:text-white">
+                      <span className="font-mono text-base sm:text-lg font-black tabular-nums text-slate-900 dark:text-white">
                         {Math.round(virtualCreditCDF).toLocaleString('fr-FR')} CDF
                       </span>
                     </div>

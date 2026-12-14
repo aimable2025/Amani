@@ -1243,7 +1243,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                   className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_170px_130px] sm:px-4"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-bold tabular-nums text-slate-900 dark:text-white sm:text-base">
+                    <p className="font-mono text-sm font-bold tabular-nums text-slate-900 dark:text-white sm:text-base">
                       {formatMoney(row.value, currency)}
                     </p>
                     <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
@@ -1278,7 +1278,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                       aria-label={`Quantité de coupures ${formatMoney(row.value, currency)}`}
                       value={row.quantity ?? ''}
                       onChange={(event) => updateQuantity(row.id, event.target.value)}
-                      className="h-11 w-12 sm:h-9 sm:w-14 border-y border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-1 text-center text-sm sm:text-sm font-bold tabular-nums text-slate-900 dark:text-white outline-none focus:bg-slate-50 dark:focus:bg-slate-900"
+                      className="h-11 w-12 sm:h-9 sm:w-14 border-y border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-1 text-center font-mono text-sm sm:text-sm font-bold tabular-nums text-slate-900 dark:text-white outline-none focus:bg-slate-50 dark:focus:bg-slate-900"
                     />
                     <button
                       type="button"
@@ -1290,7 +1290,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                     </button>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-bold tabular-nums text-slate-900 dark:text-white sm:text-base">
+                    <p className="font-mono text-sm font-bold tabular-nums text-slate-900 dark:text-white sm:text-base">
                       {formatMoney(subtotal, currency)}
                     </p>
                   </div>
@@ -1308,7 +1308,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               {showBusiness ? 'Total compté en caisse' : 'Total calculé'}
             </p>
-            <p className="mt-1 text-2xl font-black tabular-nums text-slate-900 dark:text-white sm:text-3xl">
+            <p className="mt-1 font-mono text-2xl font-black tabular-nums text-slate-900 dark:text-white sm:text-3xl">
               {formatMoney(totalCounted, currency)}
             </p>
           </div>
@@ -1418,7 +1418,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Total USD en Caisse
               </span>
-              <p className="mt-1 text-lg sm:text-xl font-black tabular-nums text-slate-900 dark:text-white">
+              <p className="mt-1 font-mono text-lg sm:text-xl font-black tabular-nums text-slate-900 dark:text-white">
                 ${kpis.totalUsd.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </p>
             </div>
@@ -1426,7 +1426,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
               <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Total CDF en Caisse
               </span>
-              <p className="mt-1 text-lg sm:text-xl font-black tabular-nums text-slate-900 dark:text-white">
+              <p className="mt-1 font-mono text-lg sm:text-xl font-black tabular-nums text-slate-900 dark:text-white">
                 {kpis.totalCdf.toLocaleString('fr-FR')} CDF
               </p>
             </div>

@@ -721,10 +721,12 @@ export function BordereauxSection({
                 <p className="text-xs font-extrabold tracking-widest uppercase text-amber-700">
                   Ets AMANI · BORDEREAU OFFICIEL
                 </p>
-                <h3 className="text-lg font-black">{printingBordereau.bordereauNumber}</h3>
+                <h3 className="font-mono text-lg font-black tabular-nums">{printingBordereau.bordereauNumber}</h3>
                 <p className="text-xs text-slate-600">
                   Agence : {printingBordereau.agencyName} · Date :{' '}
-                  {new Date(printingBordereau.createdAt).toLocaleString('fr-FR')}
+                  <span className="font-mono tabular-nums">
+                    {new Date(printingBordereau.createdAt).toLocaleString('fr-FR')}
+                  </span>
                 </p>
               </div>
               <div className="flex items-center gap-2 print:hidden">
@@ -749,11 +751,15 @@ export function BordereauxSection({
             <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 p-3 rounded-lg border border-slate-200">
               <div>
                 <strong>Total USD :</strong>{' '}
-                {printingBordereau.totalAmountUSD.toLocaleString('fr-FR')} USD
+                <span className="font-mono font-bold tabular-nums">
+                  {printingBordereau.totalAmountUSD.toLocaleString('fr-FR')} USD
+                </span>
               </div>
               <div>
                 <strong>Total CDF :</strong>{' '}
-                {printingBordereau.totalAmountCDF.toLocaleString('fr-FR')} CDF
+                <span className="font-mono font-bold tabular-nums">
+                  {printingBordereau.totalAmountCDF.toLocaleString('fr-FR')} CDF
+                </span>
               </div>
               <div>
                 <strong>Préparé par :</strong> {printingBordereau.preparedByName}
