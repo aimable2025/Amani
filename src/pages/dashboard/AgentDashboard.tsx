@@ -23,7 +23,9 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import AppLayout from '../../components/layout/AppLayout';
+import { OperationWorkflowStepper } from '../../components/common/InternalControlStepper';
 import WorkspaceNavigationHeader from '../../components/dashboard/WorkspaceNavigationHeader';
+import { evaluateOperationControlState } from '../../utils/internalControlVisuals';
 import BilletageModule from './components/BilletageModule';
 import AgentFundsModule from './components/AgentFundsModule';
 import ChatModule from './components/ChatModule';
@@ -810,6 +812,17 @@ export default function AgentDashboard() {
                       op.priority === 'maintenant' ||
                       op.priority === 'tres_urgent' ||
                       op.priority === 'urgent';
+                    const isServiceOp =
+                      Boolean(op.serviceCategory) && op.serviceCategory !== 'mission_interne';
+                    const opEval = isServiceOp ? evaluateOperationControlState(op, user) : null;
+                    const canSuperviseOp = hasOperationPermission(user, 'op.supervise_validate');
+                    const canHandoverOp =
+                      hasOperationPermission(user, 'op.confirm_handover') &&
+                      !op.fundsHandedOverConfirmed;
+                    const needsRouteToWorkflow =
+                      isServiceOp &&
+                      ((!canSuperviseOp && !canHandoverOp) ||
+                        Boolean(opEval?.fourEyesBlockedForValidation));
 
                     return (
                       <div
@@ -821,17 +834,23 @@ export default function AgentDashboard() {
                             <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
                               {op.operationNumber}
                             </span>
-                            <span className="rounded bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.5 font-bold uppercase text-blue-700 dark:text-blue-300 text-[10px]">
+                            <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-bold uppercase text-slate-700 dark:text-slate-300 text-[10px]">
                               {op.type}
                             </span>
                             <span
                               className={`rounded px-2 py-0.5 font-semibold text-[10px] ${
-                                op.status === 'termine'
+                                op.status === 'termine' || op.workflowState === 'cloturee'
                                   ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
-                                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
+                                  : op.workflowState === 'en_litige'
+                                    ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300'
+                                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
                               }`}
                             >
-                              {op.status === 'termine' ? 'Terminé' : 'En attente'}
+                              {op.status === 'termine' || op.workflowState === 'cloturee'
+                                ? 'Terminé'
+                                : op.workflowState === 'en_litige'
+                                  ? 'En litige'
+                                  : 'En attente'}
                             </span>
                             {isUrgent && (
                               <span className="rounded bg-rose-100 dark:bg-rose-950/70 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300 uppercase">
@@ -840,6 +859,11 @@ export default function AgentDashboard() {
                                   : op.priority === 'tres_urgent'
                                     ? 'Très urgent'
                                     : 'Urgent'}
+                              </span>
+                            )}
+                            {op.syncStatus === 'pending' && (
+                              <span className="rounded bg-amber-100 dark:bg-amber-950/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                                Synchro en attente
                               </span>
                             )}
                           </div>
@@ -857,6 +881,10 @@ export default function AgentDashboard() {
                             {op.accountNumber && <span>Compte : {op.accountNumber}</span>}
                             <span>Agence : {op.agencyName || 'Locale'}</span>
                           </div>
+
+                          {isServiceOp && (
+                            <OperationWorkflowStepper operation={op} currentUser={user} compact />
+                          )}
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
@@ -869,17 +897,34 @@ export default function AgentDashboard() {
                             <span>Détails</span>
                           </button>
 
-                          {op.status !== 'termine' && (
-                            <button
-                              type="button"
-                              disabled={completingId === op.id}
-                              onClick={() => void handleMarkComplete(op.id)}
-                              className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-emerald-600 px-3.5 py-2 sm:px-3 sm:py-1.5 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 dark:text-white" />
-                              <span>{completingId === op.id ? 'Clôture...' : 'Valider'}</span>
-                            </button>
-                          )}
+                          {op.status !== 'termine' &&
+                            (needsRouteToWorkflow ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOperationInitialSection('historique');
+                                  handleSelectView('operations');
+                                }}
+                                title={opEval?.fourEyesValidationReason || 'Ouvrir le suivi du dossier'}
+                                className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 px-3 py-2 sm:px-2.5 sm:py-1.5 text-xs font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100 whitespace-nowrap"
+                              >
+                                <span>
+                                  {opEval?.fourEyesBlockedForValidation
+                                    ? '4 yeux requis'
+                                    : 'Suivre dossier'}
+                                </span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={completingId === op.id}
+                                onClick={() => void handleMarkComplete(op.id)}
+                                className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3.5 py-2 sm:px-3 sm:py-1.5 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5 text-[#C58B39] dark:text-[#0B192C]" />
+                                <span>{completingId === op.id ? 'Clôture...' : 'Valider'}</span>
+                              </button>
+                            ))}
                         </div>
                       </div>
                     );
@@ -955,6 +1000,13 @@ export default function AgentDashboard() {
                   </div>
 
                   <div className="space-y-3 text-xs">
+                    {selectedOperationDetail.serviceCategory &&
+                      selectedOperationDetail.serviceCategory !== 'mission_interne' && (
+                        <OperationWorkflowStepper
+                          operation={selectedOperationDetail}
+                          currentUser={user}
+                        />
+                      )}
                     <div className="grid grid-cols-2 gap-2">
                       <div className="rounded-lg bg-slate-50 dark:bg-slate-950/60 p-2.5 border border-slate-100 dark:border-slate-800">
                         <span className="text-[10px] uppercase font-bold text-slate-400 block">

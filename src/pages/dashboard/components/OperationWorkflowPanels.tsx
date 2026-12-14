@@ -32,8 +32,18 @@ import {
   resolveOperationDispute,
   validateOrCloseServiceOperation,
 } from '../../../services/ServiceOperationWorkflowService';
+import {
+  BordereauStepper,
+  ControlNoticeBanner,
+  OperationWorkflowStepper,
+} from '../../../components/common/InternalControlStepper';
 import type { AppUser } from '../../../types/auth';
 import type { Bordereau, BordereauType, Operation } from '../../../types/operation';
+import {
+  CONTROL_SEVERITY_STYLES,
+  evaluateBordereauControlState,
+  evaluateOperationControlState,
+} from '../../../utils/internalControlVisuals';
 
 /* -------------------------------------------------------------------------- */
 /* Modal Chaîne de Traçabilité Complète + Actions Contextuelles               */
@@ -68,6 +78,11 @@ export function OperationCustodyModal({
   const isLocked =
     operation.workflowState === 'cloturee' || operation.workflowState === 'annulee';
 
+  const controlEval = useMemo(
+    () => evaluateOperationControlState(operation, currentUser),
+    [operation, currentUser],
+  );
+
   const runAction = async (fn: () => Promise<unknown>, successMsg: string) => {
     setBusy(true);
     try {
@@ -86,16 +101,24 @@ export function OperationCustodyModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs print:hidden">
       <div className="w-full max-w-2xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl max-h-[90vh] overflow-y-auto space-y-4">
         <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-          <div>
-            <p className="text-[11px] font-mono font-bold text-amber-700 dark:text-amber-400">
-              {operation.operationNumber} · {getServiceCategoryLabel(operation.serviceCategory)}
-            </p>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="text-[11px] font-mono font-bold text-[#0B192C] dark:text-[#C58B39]">
+                {operation.operationNumber} · {getServiceCategoryLabel(operation.serviceCategory)}
+              </p>
+              <span
+                className={`rounded px-1.5 py-0.5 text-[10px] font-bold border ${
+                  CONTROL_SEVERITY_STYLES[controlEval.severity].badge
+                }`}
+              >
+                {getWorkflowStateLabel(operation.workflowState)}
+              </span>
+            </div>
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
               {operation.title}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              État : <strong>{getWorkflowStateLabel(operation.workflowState)}</strong> · Lieu :{' '}
-              {operation.locationLabel || operation.agencyName}
+              Lieu : {operation.locationLabel || operation.agencyName}
             </p>
           </div>
           <button
@@ -107,6 +130,9 @@ export function OperationCustodyModal({
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {/* Frise de contrôle interne en 5 jalons & alertes proactives */}
+        <OperationWorkflowStepper operation={operation} currentUser={currentUser} />
 
         {/* Grille des intervenants & montants */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
@@ -289,19 +315,31 @@ export function OperationCustodyModal({
               {canSupervise && (
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || controlEval.fourEyesBlockedForValidation}
+                  title={controlEval.fourEyesValidationReason || undefined}
                   onClick={() =>
                     void runAction(
                       () => validateOrCloseServiceOperation(operation.id, {}, currentUser),
                       'Opération validée et clôturée.',
                     )
                   }
-                  className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-2 sm:py-1.5 text-xs font-bold text-white dark:text-[#0B192C]"
+                  className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3.5 py-2 sm:py-1.5 text-xs font-bold text-white dark:text-[#0B192C] disabled:opacity-45 disabled:cursor-not-allowed"
                 >
-                  Valider &amp; Clôturer
+                  {controlEval.fourEyesBlockedForValidation
+                    ? 'Validation 4 yeux (autre superviseur requis)'
+                    : 'Valider & Clôturer'}
                 </button>
               )}
             </div>
+
+            {canCancel && controlEval.fourEyesBlockedForCancel && controlEval.fourEyesCancelReason && (
+              <ControlNoticeBanner
+                severity="amber"
+                title="Annulation restreinte (4 yeux)"
+                message={controlEval.fourEyesCancelReason}
+                icon="lock"
+              />
+            )}
 
             {/* Litige ou annulation */}
             <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row gap-2">
@@ -327,7 +365,7 @@ export function OperationCustodyModal({
                       'Litige résolu et opération clôturée.',
                     )
                   }
-                  className="min-h-[42px] sm:min-h-0 rounded-lg bg-emerald-600 px-3 py-2 sm:py-1.5 text-xs font-bold text-white disabled:opacity-40"
+                  className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-2 sm:py-1.5 text-xs font-bold text-white dark:text-[#0B192C] disabled:opacity-40"
                 >
                   Résoudre litige
                 </button>
@@ -341,7 +379,7 @@ export function OperationCustodyModal({
                       'Opération placée en litige.',
                     )
                   }
-                  className="min-h-[42px] sm:min-h-0 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/50 px-3 py-2 sm:py-1.5 text-xs font-bold text-amber-800 dark:text-amber-300 disabled:opacity-40"
+                  className="min-h-[42px] sm:min-h-0 rounded-lg border border-rose-300 bg-rose-50 dark:bg-rose-950/50 px-3 py-2 sm:py-1.5 text-xs font-bold text-rose-800 dark:text-rose-300 disabled:opacity-40"
                 >
                   Signaler litige
                 </button>
@@ -349,14 +387,15 @@ export function OperationCustodyModal({
               {canCancel && (
                 <button
                   type="button"
-                  disabled={busy || !reasonInput.trim()}
+                  disabled={busy || !reasonInput.trim() || controlEval.fourEyesBlockedForCancel}
+                  title={controlEval.fourEyesCancelReason || undefined}
                   onClick={() =>
                     void runAction(
                       () => cancelServiceOperation(operation.id, reasonInput, currentUser),
                       'Opération annulée avec motif archivé.',
                     )
                   }
-                  className="min-h-[42px] sm:min-h-0 rounded-lg border border-rose-300 bg-rose-50 dark:bg-rose-950/50 px-3 py-2 sm:py-1.5 text-xs font-bold text-rose-800 dark:text-rose-300 disabled:opacity-40"
+                  className="min-h-[42px] sm:min-h-0 rounded-lg border border-rose-300 bg-rose-50 dark:bg-rose-950/50 px-3 py-2 sm:py-1.5 text-xs font-bold text-rose-800 dark:text-rose-300 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Annuler opération
                 </button>
@@ -582,12 +621,14 @@ export function BordereauxSection({
           <p className="py-6 text-center text-xs text-slate-500">Aucun bordereau enregistré.</p>
         ) : (
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {bordereaux.map((brd) => (
+            {bordereaux.map((brd) => {
+              const brdEval = evaluateBordereauControlState(brd);
+              return (
               <div
                 key={brd.id}
-                className="py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 text-xs"
+                className="py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 text-xs"
               >
-                <div className="space-y-1">
+                <div className="space-y-1 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-mono font-bold text-slate-900 dark:text-white">
                       {brd.bordereauNumber}
@@ -596,19 +637,15 @@ export function BordereauxSection({
                       {brd.operationIds.length} op.
                     </span>
                     <span
-                      className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                        brd.status === 'recu_confirme'
-                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                          : brd.status === 'transmis'
-                            ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
-                            : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-bold border ${
+                        CONTROL_SEVERITY_STYLES[brdEval.severity].badge
                       }`}
                     >
                       {brd.status === 'recu_confirme'
                         ? 'Reçu & Confirmé'
                         : brd.status === 'transmis'
-                          ? 'Transmis'
-                          : 'Préparé'}
+                          ? 'Transmis · Attente réception'
+                          : 'Préparé · Attente transmission'}
                     </span>
                   </div>
                   <p className="text-slate-600 dark:text-slate-300 tabular-nums">
@@ -618,9 +655,10 @@ export function BordereauxSection({
                     {brd.transmittedByName ? ` · Transmis par ${brd.transmittedByName}` : ''}
                     {brd.receivedByName ? ` · Reçu par ${brd.receivedByName}` : ''}
                   </p>
+                  <BordereauStepper bordereau={brd} />
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   {brd.status === 'prepare' && canTransmit && (
                     <div className="flex flex-wrap items-center gap-1.5">
                       <input
@@ -636,7 +674,7 @@ export function BordereauxSection({
                         type="button"
                         disabled={busy}
                         onClick={() => void handleTransmit(brd)}
-                        className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-2 sm:px-2.5 sm:py-1 text-xs font-bold text-white"
+                        className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-2 sm:px-2.5 sm:py-1 text-xs font-bold text-white dark:text-[#0B192C]"
                       >
                         <Send className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                         Transmettre
@@ -649,7 +687,7 @@ export function BordereauxSection({
                       type="button"
                       disabled={busy}
                       onClick={() => void handleConfirmReceipt(brd)}
-                      className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 sm:px-2.5 sm:py-1 text-xs font-bold text-white"
+                      className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-2 sm:px-2.5 sm:py-1 text-xs font-bold text-white dark:text-[#0B192C]"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                       Confirmer réception
@@ -668,7 +706,8 @@ export function BordereauxSection({
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -957,6 +996,7 @@ export function RapprochementControlSection({
                     {op.sentCurrency ?? op.currency} · {op.requestedByName || op.createdByName}
                     {op.externalOperatorRef ? ` · Réf ${op.externalOperatorRef}` : ''}
                   </p>
+                  <OperationWorkflowStepper operation={op} currentUser={currentUser} compact />
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">

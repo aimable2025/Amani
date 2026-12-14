@@ -487,26 +487,26 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
     switch (severity) {
       case 'critical':
         return (
-          <span className="inline-flex items-center gap-1 rounded-md bg-rose-100 dark:bg-rose-950/60 px-2 py-0.5 text-[11px] font-bold text-rose-800 dark:text-rose-300">
+          <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 dark:border-rose-900/60 bg-rose-100 dark:bg-rose-950/60 px-2 py-0.5 text-[11px] font-bold text-rose-800 dark:text-rose-300">
             <AlertCircle className="h-3 w-3" /> Critique
           </span>
         );
       case 'security':
         return (
-          <span className="inline-flex items-center gap-1 rounded-md bg-purple-100 dark:bg-purple-950/60 px-2 py-0.5 text-[11px] font-bold text-purple-800 dark:text-purple-300">
+          <span className="inline-flex items-center gap-1 rounded-md border border-[#0B192C]/20 dark:border-[#C58B39]/30 bg-[#0B192C]/10 dark:bg-[#C58B39]/15 px-2 py-0.5 text-[11px] font-bold text-[#0B192C] dark:text-[#E5B46A]">
             <ShieldAlert className="h-3 w-3" /> Sécurité
           </span>
         );
       case 'warning':
         return (
-          <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 dark:bg-amber-950/60 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:text-amber-300">
+          <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 dark:border-amber-900/60 bg-amber-100 dark:bg-amber-950/60 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:text-amber-300">
             <AlertTriangle className="h-3 w-3" /> Avertissement
           </span>
         );
       default:
         return (
-          <span className="inline-flex items-center gap-1 rounded-md bg-blue-100 dark:bg-blue-950/60 px-2 py-0.5 text-[11px] font-bold text-blue-800 dark:text-blue-300">
-            <CheckCircle2 className="h-3 w-3" /> Information
+          <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 dark:border-emerald-900/60 bg-emerald-100 dark:bg-emerald-950/60 px-2 py-0.5 text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+            <CheckCircle2 className="h-3 w-3" /> Conforme / Info
           </span>
         );
     }
@@ -795,17 +795,21 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
             </div>
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filteredRisks.map((risk) => (
+              {filteredRisks.map((risk) => {
+                const isRedAlert =
+                  risk.severity === 'critique' ||
+                  risk.domain === 'plafond_coffre' ||
+                  risk.domain === 'session_caisse' ||
+                  risk.domain === 'anomalie';
+                return (
                 <div key={risk.id} className="p-3.5 sm:px-4 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold uppercase ${
-                          risk.severity === 'critique'
-                            ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300'
-                            : risk.severity === 'elevee'
-                              ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
-                              : 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300'
+                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold uppercase ${
+                          isRedAlert
+                            ? 'border-rose-200 dark:border-rose-900/60 bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300'
+                            : 'border-amber-200 dark:border-amber-900/60 bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
                         }`}
                       >
                         {risk.severity}
@@ -825,7 +829,8 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

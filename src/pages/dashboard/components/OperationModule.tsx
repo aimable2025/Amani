@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import UserAvatar from '../../../components/common/UserAvatar';
+import { OperationWorkflowStepper } from '../../../components/common/InternalControlStepper';
 import { useAuth } from '../../../contexts/AuthContext';
 import { db, type LocalSmsOperation } from '../../../lib/db';
 import { getAgencies, type Agency } from '../../../services/AgencyService';
@@ -41,6 +42,10 @@ import type {
   ServiceOperationCategory,
   ServiceWorkflowState,
 } from '../../../types/operation';
+import {
+  CONTROL_SEVERITY_STYLES,
+  evaluateOperationControlState,
+} from '../../../utils/internalControlVisuals';
 import {
   BordereauxSection,
   OperationCustodyModal,
@@ -1125,28 +1130,24 @@ export default function OperationModule({
               </div>
             ) : (
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredHistoryOps.map((op) => (
+                {filteredHistoryOps.map((op) => {
+                  const opEval = evaluateOperationControlState(op, currentUser);
+                  return (
                   <div
                     key={op.id}
-                    className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs"
+                    className="py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs"
                   >
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-mono font-bold text-slate-900 dark:text-white">
                           {op.operationNumber}
                         </span>
-                        <span className="rounded bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-300">
+                        <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-200">
                           {getServiceCategoryLabel(op.serviceCategory)}
                         </span>
                         <span
-                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                            op.workflowState === 'cloturee'
-                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                              : op.workflowState === 'en_litige'
-                                ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
-                                : op.workflowState === 'annulee'
-                                  ? 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold border ${
+                            CONTROL_SEVERITY_STYLES[opEval.severity].badge
                           }`}
                         >
                           {op.workflowState
@@ -1154,7 +1155,7 @@ export default function OperationModule({
                             : MISSION_STATUS_LABELS[op.status]}
                         </span>
                         {op.bordereauNumber && (
-                          <span className="rounded bg-amber-50 dark:bg-amber-950/50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                          <span className="rounded bg-[#0B192C]/10 dark:bg-[#C58B39]/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#0B192C] dark:text-[#E5B46A]">
                             {op.bordereauNumber}
                           </span>
                         )}
@@ -1169,6 +1170,7 @@ export default function OperationModule({
                         {op.executedByName ? ` · Exécuté : ${op.executedByName}` : ''}
                         {op.handedOverByName ? ` · Remis : ${op.handedOverByName}` : ''}
                       </p>
+                      <OperationWorkflowStepper operation={op} currentUser={currentUser} compact />
                     </div>
 
                     <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
@@ -1186,7 +1188,8 @@ export default function OperationModule({
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

@@ -21,31 +21,25 @@ import {
   getUnifiedOperationsDataset,
   getWorkflowStateLabel,
 } from '../../../services/ServiceOperationWorkflowService';
+import { OperationWorkflowStepper } from '../../../components/common/InternalControlStepper';
 import type {
   Operation,
   ServiceOperationCategory,
   ServiceWorkflowState,
 } from '../../../types/operation';
+import {
+  CONTROL_SEVERITY_STYLES,
+  evaluateOperationControlState,
+} from '../../../utils/internalControlVisuals';
 
 interface TransactionsQuickViewModuleProps {
   onOpenOperations?: (initialCategory?: ServiceOperationCategory) => void;
   onClose?: () => void;
 }
 
-function getWorkflowBadgeClasses(state?: ServiceWorkflowState, legacyStatus?: string): string {
-  if (state === 'cloturee' || legacyStatus === 'termine') {
-    return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300';
-  }
-  if (state === 'remise_confirmee' || state === 'executee') {
-    return 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300';
-  }
-  if (state === 'en_litige') {
-    return 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300';
-  }
-  if (state === 'annulee' || legacyStatus === 'annule') {
-    return 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
-  }
-  return 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300';
+function getWorkflowBadgeClasses(op: Operation): string {
+  const { severity } = evaluateOperationControlState(op);
+  return `border ${CONTROL_SEVERITY_STYLES[severity].badge}`;
 }
 
 export default function TransactionsQuickViewModule({
@@ -306,8 +300,7 @@ export default function TransactionsQuickViewModule({
                       </span>
                       <span
                         className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${getWorkflowBadgeClasses(
-                          op.workflowState,
-                          op.status,
+                          op,
                         )}`}
                       >
                         {op.workflowState
@@ -315,7 +308,7 @@ export default function TransactionsQuickViewModule({
                           : op.status}
                       </span>
                       {op.bordereauNumber && (
-                        <span className="rounded bg-amber-50 dark:bg-amber-950/50 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-amber-800 dark:text-amber-300">
+                        <span className="rounded bg-[#0B192C]/10 dark:bg-[#C58B39]/15 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-[#0B192C] dark:text-[#E5B46A]">
                           {op.bordereauNumber}
                         </span>
                       )}
@@ -333,6 +326,7 @@ export default function TransactionsQuickViewModule({
                       )}
                       <span>• Agence : <strong>{op.agencyName}</strong></span>
                     </p>
+                    <OperationWorkflowStepper operation={op} currentUser={user} compact />
                   </div>
 
                   <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
@@ -373,7 +367,7 @@ export default function TransactionsQuickViewModule({
           <div className="w-full max-w-xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl max-h-[90vh] overflow-y-auto space-y-4">
             <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
-                <p className="text-[11px] font-mono font-bold text-amber-700 dark:text-amber-400">
+                <p className="text-[11px] font-mono font-bold text-[#0B192C] dark:text-[#C58B39]">
                   {selectedOp.operationNumber}
                 </p>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
@@ -389,6 +383,8 @@ export default function TransactionsQuickViewModule({
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            <OperationWorkflowStepper operation={selectedOp} currentUser={user} />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
               <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5">

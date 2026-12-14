@@ -30,8 +30,13 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
+import { CashSessionStepper } from '../../../components/common/InternalControlStepper';
 import UserAvatar from '../../../components/common/UserAvatar';
 import type { LocalCashSession } from '../../../lib/db';
+import {
+  CONTROL_SEVERITY_STYLES,
+  evaluateCashSessionControlState,
+} from '../../../utils/internalControlVisuals';
 import type {
   BilletageCurrency,
   BilletageLine,
@@ -1612,7 +1617,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                           type="button"
                           disabled={validatingId === b.id}
                           onClick={() => void handleValidateBilletage(b)}
-                          className="flex-1 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+                          className="flex-1 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-2 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-95 disabled:opacity-50"
                         >
                           {validatingId === b.id ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1732,7 +1737,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                                 type="button"
                                 disabled={validatingId === b.id}
                                 onClick={() => void handleValidateBilletage(b)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-800 disabled:opacity-50 whitespace-nowrap"
+                                className="inline-flex items-center gap-1 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-2.5 py-1 text-[11px] font-bold text-white dark:text-[#0B192C] hover:opacity-95 disabled:opacity-50 whitespace-nowrap"
                               >
                                 {validatingId === b.id ? (
                                   <Loader2 className="h-3 w-3 animate-spin" />
@@ -1895,7 +1900,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                     type="button"
                     disabled={sessionBusyId === 'open'}
                     onClick={() => void handleOpenCashSession()}
-                    className="w-full min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 dark:bg-emerald-600 px-3 py-2 font-bold text-white hover:bg-slate-800 dark:hover:bg-emerald-500 disabled:opacity-50"
+                    className="w-full min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-2 font-bold text-white dark:text-[#0B192C] hover:opacity-95 disabled:opacity-50"
                   >
                     {sessionBusyId === 'open' ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1943,13 +1948,16 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                 {cashSessions.map((s) => {
                   const theo = sessionTheoreticals[s.id];
                   const expectedNow = theo ? theo.expectedClosingBalance : s.expectedClosingBalance;
+                  const sessionEval = evaluateCashSessionControlState(s, user);
+                  const canValidateRole =
+                    user?.role === 'directeur_general' ||
+                    user?.role === 'administrateur_systeme' ||
+                    user?.role === 'administrateur_agence' ||
+                    hasPermission('op.supervise_validate');
                   const canSupervisorValidate =
                     (s.status === 'fermee_en_attente' || s.status === 'ecart_signale') &&
-                    user?.uid !== s.cashierUid &&
-                    (user?.role === 'directeur_general' ||
-                      user?.role === 'administrateur_systeme' ||
-                      user?.role === 'administrateur_agence' ||
-                      hasPermission('op.supervise_validate'));
+                    !sessionEval.fourEyesBlocked &&
+                    canValidateRole;
 
                   return (
                     <div
@@ -1958,7 +1966,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="font-mono text-xs font-black text-slate-900 dark:text-white">
                               {s.reference}
                             </span>
@@ -1966,14 +1974,8 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                               {s.currency}
                             </span>
                             <span
-                              className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
-                                s.status === 'validee'
-                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                                  : s.status === 'ecart_signale'
-                                    ? 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300'
-                                    : s.status === 'fermee_en_attente'
-                                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                                      : 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
+                              className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase border ${
+                                CONTROL_SEVERITY_STYLES[sessionEval.severity].badge
                               }`}
                             >
                               {s.status === 'validee'
@@ -1981,7 +1983,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                                 : s.status === 'ecart_signale'
                                   ? 'Écart signalé'
                                   : s.status === 'fermee_en_attente'
-                                    ? 'Attente validation'
+                                    ? 'Attente validation 4 yeux'
                                     : 'Ouverte'}
                             </span>
                           </div>
@@ -2003,28 +2005,34 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                                 );
                                 setVarianceJustificationInput('');
                               }}
-                              className="min-h-[42px] sm:min-h-0 rounded-lg bg-slate-900 dark:bg-amber-600 px-3.5 py-2 sm:px-3 sm:py-1.5 text-xs font-bold text-white"
+                              className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3.5 py-2 sm:px-3 sm:py-1.5 text-xs font-bold text-white dark:text-[#0B192C]"
                             >
                               Clôturer la session
                             </button>
                           )}
-                          {canSupervisorValidate && (
-                            <button
-                              type="button"
-                              disabled={sessionBusyId === s.id}
-                              onClick={() => void handleValidateCashSession(s)}
-                              className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1 rounded-lg bg-emerald-700 px-3.5 py-2 sm:px-3 sm:py-1.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
-                            >
-                              {sessionBusyId === s.id ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                <ShieldCheck className="h-3.5 w-3.5" />
-                              )}
-                              Valider &amp; Sceller (4 yeux)
-                            </button>
-                          )}
+                          {(s.status === 'fermee_en_attente' || s.status === 'ecart_signale') &&
+                            canValidateRole && (
+                              <button
+                                type="button"
+                                disabled={sessionBusyId === s.id || sessionEval.fourEyesBlocked}
+                                title={sessionEval.fourEyesReason || undefined}
+                                onClick={() => void handleValidateCashSession(s)}
+                                className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3.5 py-2 sm:px-3 sm:py-1.5 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-95 disabled:opacity-45 disabled:cursor-not-allowed"
+                              >
+                                {sessionBusyId === s.id ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <ShieldCheck className="h-3.5 w-3.5" />
+                                )}
+                                {canSupervisorValidate
+                                  ? 'Valider & Sceller (4 yeux)'
+                                  : 'Validation 4 yeux (tiers requis)'}
+                              </button>
+                            )}
                         </div>
                       </div>
+
+                      <CashSessionStepper session={s} currentUser={user} />
 
                       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
                         <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 p-2.5">
@@ -2135,7 +2143,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                               type="button"
                               disabled={sessionBusyId === s.id}
                               onClick={() => void handleCloseCashSession(s)}
-                              className="rounded-lg bg-slate-900 dark:bg-emerald-600 px-3.5 py-1.5 font-bold text-white"
+                              className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3.5 py-1.5 font-bold text-white dark:text-[#0B192C]"
                             >
                               Confirmer la clôture
                             </button>

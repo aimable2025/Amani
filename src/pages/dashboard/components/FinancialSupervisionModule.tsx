@@ -25,6 +25,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { db } from '../../../lib/db';
+import { CONTROL_SEVERITY_STYLES } from '../../../utils/internalControlVisuals';
 import type {
   AgentFundStock,
   CashHandover,
@@ -1153,41 +1154,70 @@ export default function FinancialSupervisionModule({
               <p className="py-8 text-center text-xs text-slate-400">Aucune demande enregistrée.</p>
             ) : (
               <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[540px] overflow-y-auto text-xs">
-                {replenishments.map((r) => (
-                  <div key={r.id} className="py-3 flex items-start justify-between gap-3">
-                    <div>
-                      <p className="font-bold text-slate-900 dark:text-white">
-                        {r.reference} · {r.agentName} ({r.agencyName})
-                      </p>
-                      <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                        {formatMoney(r.requestedAmount, r.currency)} · {r.requestType} · {r.urgency}
-                      </p>
-                      <p className="text-[11px] text-slate-500 mt-0.5">{r.reason}</p>
-                      <p className="text-[10px] text-slate-400 mt-0.5">Statut : {r.status}</p>
-                    </div>
-                    {(r.status === 'en_attente' || r.status === 'en_examen') &&
-                      r.agentId !== user?.uid && (
-                        <div className="flex flex-col gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleApproveRep(r)}
-                            className="min-h-[42px] sm:min-h-0 rounded-lg bg-emerald-600 px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-bold text-white hover:opacity-90 whitespace-nowrap"
+                {replenishments.map((r) => {
+                  const repSev =
+                    r.status === 'approuvee'
+                      ? 'emerald'
+                      : r.status === 'rejetee' || r.status === 'annulee'
+                        ? 'rose'
+                        : 'amber';
+                  const isSelfInitiated = r.agentId === user?.uid;
+                  return (
+                    <div key={r.id} className="py-3 flex items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-bold text-slate-900 dark:text-white">
+                            {r.reference} · {r.agentName} ({r.agencyName})
+                          </p>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase border ${
+                              CONTROL_SEVERITY_STYLES[repSev].badge
+                            }`}
                           >
-                            Approuver
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleRejectRep(r)}
-                            className="min-h-[42px] sm:min-h-0 rounded-lg border border-rose-300 px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-bold text-rose-600 hover:bg-rose-50 whitespace-nowrap"
-                          >
-                            Rejeter
-                          </button>
+                            {r.status.replace(/_/g, ' ')}
+                          </span>
+                          {r.syncStatus === 'pending' && (
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-bold border ${CONTROL_SEVERITY_STYLES.amber.badge}`}
+                            >
+                              Synchro en attente
+                            </span>
+                          )}
                         </div>
-                      )}
-                  </div>
-                ))}
+                        <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                          {formatMoney(r.requestedAmount, r.currency)} · {r.requestType} · {r.urgency}
+                        </p>
+                        <p className="text-[11px] text-slate-500">{r.reason}</p>
+                        {(r.status === 'en_attente' || r.status === 'en_examen') && isSelfInitiated && (
+                          <p className="text-[10px] font-bold text-amber-700 dark:text-amber-400">
+                            Contrôle 4 yeux : approbation par un autre superviseur habilité requise.
+                          </p>
+                        )}
+                      </div>
+                      {(r.status === 'en_attente' || r.status === 'en_examen') &&
+                        !isSelfInitiated && (
+                          <div className="flex flex-col gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleApproveRep(r)}
+                              className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-bold text-white dark:text-[#0B192C] hover:opacity-90 whitespace-nowrap"
+                            >
+                              Approuver
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleRejectRep(r)}
+                              className="min-h-[42px] sm:min-h-0 rounded-lg border border-rose-300 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 whitespace-nowrap"
+                            >
+                              Rejeter
+                            </button>
+                          </div>
+                        )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1205,25 +1235,52 @@ export default function FinancialSupervisionModule({
                     h.status === 'en_attente_confirmation' &&
                     h.initiatedByUid !== user?.uid &&
                     (h.direction !== 'direction_vers_agent' || isGlobal);
+                  const handSev =
+                    h.status === 'confirmee'
+                      ? 'emerald'
+                      : h.status === 'rejetee' || h.status === 'annulee'
+                        ? 'rose'
+                        : 'amber';
                   return (
                     <div key={h.id} className="py-3 flex items-start justify-between gap-3">
-                      <div>
-                        <p className="font-bold text-slate-900 dark:text-white flex items-center gap-1">
-                          {h.direction === 'direction_vers_agent' ? (
-                            <ArrowDownLeft className="h-3.5 w-3.5 text-emerald-600" />
-                          ) : (
-                            <ArrowUpRight className="h-3.5 w-3.5 text-amber-600" />
-                          )}
-                          <span>
-                            {h.reference} · {h.agentName} · {formatMoney(h.amount, h.currency)}
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-bold text-slate-900 dark:text-white flex items-center gap-1">
+                            {h.direction === 'direction_vers_agent' ? (
+                              <ArrowDownLeft className="h-3.5 w-3.5 text-emerald-600" />
+                            ) : (
+                              <ArrowUpRight className="h-3.5 w-3.5 text-amber-600" />
+                            )}
+                            <span>
+                              {h.reference} · {h.agentName} · {formatMoney(h.amount, h.currency)}
+                            </span>
+                          </p>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase border ${
+                              CONTROL_SEVERITY_STYLES[handSev].badge
+                            }`}
+                          >
+                            {h.status.replace(/_/g, ' ')}
                           </span>
-                        </p>
+                          {h.syncStatus === 'pending' && (
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-bold border ${CONTROL_SEVERITY_STYLES.amber.badge}`}
+                            >
+                              Synchro en attente
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[11px] text-slate-500">
                           {h.direction.replace(/_/g, ' ')} · Initié par {h.initiatedByName}
                         </p>
-                        <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
-                          {h.reason} · <span className="font-bold">{h.status}</span>
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                          {h.reason}
                         </p>
+                        {h.status === 'en_attente_confirmation' && h.initiatedByUid === user?.uid && (
+                          <p className="text-[10px] font-bold text-amber-700 dark:text-amber-400">
+                            Contrôle 4 yeux : confirmation par la contrepartie requise.
+                          </p>
+                        )}
                       </div>
                       {canConfirm && (
                         <div className="flex flex-col gap-1.5 shrink-0">
@@ -1243,7 +1300,7 @@ export default function FinancialSupervisionModule({
                                   notify('error', e instanceof Error ? e.message : 'Erreur')
                                 )
                             }
-                            className="min-h-[42px] sm:min-h-0 rounded-lg bg-emerald-600 px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-bold text-white whitespace-nowrap"
+                            className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-bold text-white dark:text-[#0B192C] whitespace-nowrap"
                           >
                             Confirmer réception
                           </button>
@@ -1257,7 +1314,7 @@ export default function FinancialSupervisionModule({
                                 actor: user!,
                               }).then(() => loadAll())
                             }
-                            className="min-h-[42px] sm:min-h-0 rounded-lg border border-rose-300 px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-bold text-rose-600 whitespace-nowrap"
+                            className="min-h-[42px] sm:min-h-0 rounded-lg border border-rose-300 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-bold text-rose-700 dark:text-rose-300 whitespace-nowrap"
                           >
                             Rejeter
                           </button>
@@ -1294,42 +1351,62 @@ export default function FinancialSupervisionModule({
             </p>
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-              {reconciliations.map((rec) => (
-                <div key={rec.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="font-bold text-slate-900 dark:text-white">
-                      Statut : {rec.status} · Score {rec.confidenceScore}/100 ·{' '}
-                      {rec.operator?.toUpperCase() || 'OPÉRATEUR'}
-                    </p>
-                    <p className="text-[11px] text-slate-500 tabular-nums">
-                      SMS : {rec.smsAmount ?? '—'} {rec.currency || ''} (Réf :{' '}
-                      {rec.smsReference || 'N/A'}) ↔ Déclaré : {rec.declaredAmount ?? '—'}{' '}
-                      {rec.currency || ''} (Réf : {rec.declaredReference || 'N/A'})
-                    </p>
-                    {rec.resolutionNote && (
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                        {rec.resolutionNote}
+              {reconciliations.map((rec) => {
+                const recSev =
+                  rec.status === 'rapprochee' || rec.status === 'validee_manuellement'
+                    ? 'emerald'
+                    : rec.status === 'montant_different' ||
+                        rec.status === 'declaration_sans_sms' ||
+                        rec.status === 'reference_differente' ||
+                        rec.status === 'reference_dupliquee' ||
+                        rec.status === 'non_rapprochee'
+                      ? 'rose'
+                      : 'amber';
+                return (
+                  <div key={rec.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase border ${
+                            CONTROL_SEVERITY_STYLES[recSev].badge
+                          }`}
+                        >
+                          {rec.status.replace(/_/g, ' ')}
+                        </span>
+                        <p className="font-bold text-slate-900 dark:text-white">
+                          Score {rec.confidenceScore}/100 · {rec.operator?.toUpperCase() || 'OPÉRATEUR'}
+                        </p>
+                      </div>
+                      <p className="text-[11px] text-slate-500 tabular-nums">
+                        SMS : {rec.smsAmount ?? '—'} {rec.currency || ''} (Réf :{' '}
+                        {rec.smsReference || 'N/A'}) ↔ Déclaré : {rec.declaredAmount ?? '—'}{' '}
+                        {rec.currency || ''} (Réf : {rec.declaredReference || 'N/A'})
                       </p>
+                      {rec.resolutionNote && (
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                          {rec.resolutionNote}
+                        </p>
+                      )}
+                    </div>
+                    {rec.status !== 'rapprochee' && rec.status !== 'validee_manuellement' && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void resolveReconciliationManually({
+                            recordId: rec.id,
+                            resolutionNote: 'Validé manuellement par la supervision',
+                            supervisor: user!,
+                          }).then(() => loadAll())
+                        }
+                        className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-bold text-white dark:text-[#0B192C] hover:opacity-95 whitespace-nowrap"
+                      >
+                        Valider manuellement
+                      </button>
                     )}
                   </div>
-                  {rec.status !== 'rapprochee' && rec.status !== 'validee_manuellement' && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void resolveReconciliationManually({
-                          recordId: rec.id,
-                          resolutionNote: 'Validé manuellement par la supervision',
-                          supervisor: user!,
-                        }).then(() => loadAll())
-                      }
-                      className="min-h-[42px] sm:min-h-0 rounded-lg border border-emerald-400 px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 whitespace-nowrap"
-                    >
-                      Valider manuellement
-                    </button>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -1471,62 +1548,83 @@ export default function FinancialSupervisionModule({
             </h4>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-            {anomalies.map((ano) => (
-              <div key={ano.id} className="py-3 flex flex-wrap items-start justify-between gap-3">
-                <div className="max-w-3xl">
-                  <p className="font-bold text-slate-900 dark:text-white">
-                    {ano.reference} · [{ano.severity.toUpperCase()}] {ano.title} ({ano.status})
-                  </p>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
-                    {ano.agentName ? `${ano.agentName} · ` : ''}
-                    {ano.description}
-                  </p>
-                  <p className="text-[10px] text-amber-700 dark:text-amber-400 italic mt-0.5">
-                    {ano.warningDisclaimer}
-                  </p>
-                  {ano.agentJustification && (
-                    <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 mt-1">
-                      Justification agent : « {ano.agentJustification} »
+            {anomalies.map((ano) => {
+              const anoSev =
+                ano.status === 'cloturee'
+                  ? 'emerald'
+                  : ano.status === 'justification_demandee'
+                    ? 'amber'
+                    : 'rose';
+              return (
+                <div key={ano.id} className="py-3 flex flex-wrap items-start justify-between gap-3">
+                  <div className="max-w-3xl space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase border ${
+                          CONTROL_SEVERITY_STYLES[anoSev].badge
+                        }`}
+                      >
+                        {ano.status === 'cloturee'
+                          ? 'Clôturée'
+                          : ano.status === 'justification_demandee'
+                            ? 'Justification demandée'
+                            : `Ouverte · ${ano.severity}`}
+                      </span>
+                      <p className="font-bold text-slate-900 dark:text-white">
+                        {ano.reference} · {ano.title}
+                      </p>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                      {ano.agentName ? `${ano.agentName} · ` : ''}
+                      {ano.description}
                     </p>
-                  )}
-                </div>
-                {ano.status !== 'cloturee' && (
-                  <div className="flex flex-wrap gap-2 shrink-0">
-                    {ano.agentId && ano.status !== 'justification_demandee' && (
+                    <p className="text-[10px] text-amber-700 dark:text-amber-400 italic">
+                      {ano.warningDisclaimer}
+                    </p>
+                    {ano.agentJustification && (
+                      <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                        Justification agent : « {ano.agentJustification} »
+                      </p>
+                    )}
+                  </div>
+                  {ano.status !== 'cloturee' && (
+                    <div className="flex flex-wrap gap-2 shrink-0">
+                      {ano.agentId && ano.status !== 'justification_demandee' && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void requestAnomalyJustification({
+                              anomalyId: ano.id,
+                              note: 'Merci de fournir les justificatifs de cette anomalie.',
+                              supervisor: user!,
+                            }).then(() => loadAll())
+                          }
+                          className="min-h-[42px] sm:min-h-0 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 sm:px-2.5 sm:py-1 text-xs sm:text-[11px] font-bold text-amber-800 dark:text-amber-300"
+                        >
+                          Demander justification
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={busy}
                         onClick={() =>
-                          void requestAnomalyJustification({
+                          void resolveFinancialAnomaly({
                             anomalyId: ano.id,
-                            note: 'Merci de fournir les justificatifs de cette anomalie.',
+                            newStatus: 'cloturee',
+                            supervisorNote: 'Clôturée après vérification contradictoire',
                             supervisor: user!,
                           }).then(() => loadAll())
                         }
-                        className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 sm:px-2.5 sm:py-1 text-xs sm:text-[11px] font-bold"
+                        className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-2 sm:px-2.5 sm:py-1 text-xs sm:text-[11px] font-bold text-white dark:text-[#0B192C]"
                       >
-                        Demander justification
+                        Clôturer
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void resolveFinancialAnomaly({
-                          anomalyId: ano.id,
-                          newStatus: 'cloturee',
-                          supervisorNote: 'Clôturée après vérification contradictoire',
-                          supervisor: user!,
-                        }).then(() => loadAll())
-                      }
-                      className="min-h-[42px] sm:min-h-0 rounded-lg bg-emerald-600 px-3 py-2 sm:px-2.5 sm:py-1 text-xs sm:text-[11px] font-bold text-white"
-                    >
-                      Clôturer
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
             {anomalies.length === 0 && (
               <p className="py-8 text-center text-slate-400">Aucune anomalie enregistrée.</p>
             )}
@@ -1710,7 +1808,7 @@ export default function FinancialSupervisionModule({
                     saveFinancialThresholds(thresholds);
                     notify('success', 'Seuils de supervision financière enregistrés.');
                   }}
-                  className="min-h-[42px] sm:min-h-0 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white"
+                  className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-4 py-2 text-xs font-bold text-white dark:text-[#0B192C]"
                 >
                   Enregistrer les seuils
                 </button>
