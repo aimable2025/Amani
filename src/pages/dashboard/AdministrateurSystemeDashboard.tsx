@@ -3,6 +3,7 @@ import {
   Building2,
   CheckCircle2,
   ClipboardList,
+  Coins,
   Eye,
   EyeOff,
   FileText,
@@ -36,6 +37,7 @@ import DashboardToolbar, {
 } from '../../components/dashboard/DashboardToolbar';
 import ChatModule from './components/ChatModule';
 import AuditModule from './components/AuditModule';
+import BilletageModule from './components/BilletageModule';
 import OperationModule from './components/OperationModule';
 import TreasuryTransfersDebtsModule from './components/TreasuryTransfersDebtsModule';
 import ReportsModule from './components/ReportsModule';
@@ -66,6 +68,7 @@ import type { UserCategory, UserFunction, UserRole } from '../../types/auth';
 type ActiveView =
   | 'overview'
   | 'financial_supervision'
+  | 'billetage'
   | 'operations'
   | 'commandes'
   | 'transfers'
@@ -95,6 +98,11 @@ const SYSTEM_VIEWS_META: Record<
     title: 'Crédits Virtuels & Supervision Financière',
     description: 'Dotations, suivi USD/CDF par agent, rapprochement SMS, inventaires et grand livre immuable',
     category: 'Supervision Financière',
+  },
+  billetage: {
+    title: 'Billetage & Contrôle de Caisse',
+    description: 'Comptage physique USD/CDF, sessions de guichet, écarts et validations supervisées',
+    category: 'Trésorerie',
   },
   operations: {
     title: 'Opérations de Caisse & Réseau',
@@ -231,6 +239,16 @@ const SYSTEM_MODULE_CARDS: Array<{
     badge: 'USD/CDF',
   },
   {
+    id: 'billetage',
+    pole: '02. Supervision & Communication',
+    title: 'Billetage & Contrôle de Caisse',
+    shortTitle: 'Billetage',
+    description: 'Comptage des coupures USD/CDF, sessions de caisse, écarts et validations.',
+    icon: Coins,
+    variant: 'primary',
+    badge: 'USD/CDF',
+  },
+  {
     id: 'operations',
     pole: '02. Supervision & Communication',
     title: 'Opérations Réseau',
@@ -340,6 +358,7 @@ export default function AdministrateurSystemeDashboard() {
   const [openAnomaliesCount, setOpenAnomaliesCount] = useState(0);
   const [pendingTransfersCount, setPendingTransfersCount] = useState(0);
   const [pendingReportsCount, setPendingReportsCount] = useState(0);
+  const [pendingCashValidationCount, setPendingCashValidationCount] = useState(0);
   const [usersRefreshTrigger, setUsersRefreshTrigger] = useState(0);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [moduleSearch, setModuleSearch] = useState('');
@@ -387,12 +406,13 @@ export default function AdministrateurSystemeDashboard() {
 
   const fetchUsers = async () => {
     try {
-      const [list, agencyList, anomaliesList, transfersList, reportsList] = await Promise.all([
+      const [list, agencyList, anomaliesList, transfersList, reportsList, cashSessionsList] = await Promise.all([
         getAllSystemUsers(),
         getAgencies(),
         db.financialAnomalies.toArray(),
         db.interAgencyTransfers.toArray(),
         db.reports.toArray(),
+        db.cashSessions.toArray(),
       ]);
       setSystemUsers(list);
       setAgencies(agencyList);
@@ -403,6 +423,11 @@ export default function AdministrateurSystemeDashboard() {
       setPendingReportsCount(
         reportsList.filter(
           (r) => r.status === 'soumis' || r.status === 'en_examen' || r.status === 'retourne'
+        ).length
+      );
+      setPendingCashValidationCount(
+        cashSessionsList.filter(
+          (s) => s.status === 'fermee_en_attente' || s.status === 'ecart_signale'
         ).length
       );
       setUsersRefreshTrigger((prev) => prev + 1);
@@ -541,8 +566,8 @@ export default function AdministrateurSystemeDashboard() {
       orders: 'commandes',
       'client-orders': 'commandes',
       transfers: 'transfers',
-      treasury: 'transfers',
-      billetage: 'operations',
+      treasury: 'billetage',
+      billetage: 'billetage',
       reports: 'reports',
       chat: 'chat',
       internal_directory: 'internal_numbers',
@@ -671,6 +696,9 @@ export default function AdministrateurSystemeDashboard() {
                   }
                   if (mod.id === 'transfers' && pendingTransfersCount > 0) {
                     return { label: `${pendingTransfersCount}`, tone: 'warning' };
+                  }
+                  if (mod.id === 'billetage' && pendingCashValidationCount > 0) {
+                    return { label: `${pendingCashValidationCount}`, tone: 'warning' };
                   }
                   if (mod.id === 'reports' && pendingReportsCount > 0) {
                     return { label: `${pendingReportsCount}`, tone: 'warning' };
@@ -802,6 +830,9 @@ export default function AdministrateurSystemeDashboard() {
                 mode="system_admin"
                 onClose={() => setActiveView('overview')}
               />
+            )}
+            {activeView === 'billetage' && (
+              <BilletageModule onClose={() => setActiveView('overview')} />
             )}
             {activeView === 'operations' && (
               <OperationModule onClose={() => setActiveView('overview')} />

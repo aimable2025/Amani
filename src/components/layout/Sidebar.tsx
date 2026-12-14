@@ -163,6 +163,7 @@ export default function Sidebar({
     ];
     organisationItems = [
       { id: 'transactions', label: 'Opérations', icon: Share2 },
+      { id: 'billetage', label: 'Billetage & Caisse', icon: Coins },
       { id: 'commandes', label: 'Commandes Clients', icon: ClipboardList },
       { id: 'transfers', label: 'Transferts', icon: ArrowLeftRight },
       { id: 'internal_directory', label: 'Flotte & SMS', icon: Smartphone },
