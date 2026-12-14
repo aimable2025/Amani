@@ -568,7 +568,7 @@ export default function FinancialSupervisionModule({
             type="button"
             disabled={busy}
             onClick={() => void handleRunSmsAndAnomalyScan()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+            className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 sm:py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
           >
             <ScanLine className="h-3.5 w-3.5 text-[#C58B39]" />
             <span>Rapprochement & Audit</span>
@@ -576,7 +576,7 @@ export default function FinancialSupervisionModule({
           <button
             type="button"
             onClick={() => void triggerSyncNow().then(() => loadAll())}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+            className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 sm:py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Actualiser</span>
@@ -585,7 +585,7 @@ export default function FinancialSupervisionModule({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+              className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 sm:py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
             >
               Fermer
             </button>
@@ -726,7 +726,7 @@ export default function FinancialSupervisionModule({
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition whitespace-nowrap shrink-0 ${
+              className={`inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg px-3 py-2 sm:py-1.5 text-xs font-bold transition whitespace-nowrap shrink-0 ${
                 active
                   ? 'bg-[#0B192C] text-white dark:bg-[#C58B39] dark:text-[#0B192C]'
                   : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -750,14 +750,14 @@ export default function FinancialSupervisionModule({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Rechercher un agent ou une agence..."
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-white"
+                className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-8 pr-3 py-2 sm:py-1.5 text-xs text-slate-900 dark:text-white"
               />
             </div>
             {isGlobal && (
               <select
                 value={agencyFilter}
                 onChange={(e) => setAgencyFilter(e.target.value)}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-900 dark:text-white"
+                className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 sm:py-1.5 text-xs font-semibold text-slate-900 dark:text-white"
               >
                 <option value="ALL">Toutes les agences ({agencies.length})</option>
                 {agencies.map((ag) => (
@@ -769,7 +769,98 @@ export default function FinancialSupervisionModule({
             )}
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Vue cartes empilées sur mobile */}
+          <div className="md:hidden space-y-2.5">
+            {agentRows.length === 0 ? (
+              <div className="py-8 text-center text-xs text-slate-400">
+                Aucun agent actif dans ce périmètre.
+              </div>
+            ) : (
+              agentRows.map(({ agent, agencyName, usd, cdf, openAnomalies }) => (
+                <div
+                  key={agent.uid}
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 p-3 space-y-2.5 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900 dark:text-white truncate">
+                        {agent.displayName}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {agencyName} · {agent.function || 'guichetier'}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold tabular-nums ${
+                        openAnomalies > 0
+                          ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                          : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                      }`}
+                    >
+                      {openAnomalies} anomalie{openAnomalies > 1 ? 's' : ''}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 space-y-1">
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">USD ($)</span>
+                      <div className="flex items-center justify-between gap-1 tabular-nums">
+                        <span className="text-[11px] text-slate-500">Cash</span>
+                        <span className="font-bold text-slate-900 dark:text-white">
+                          {formatMoney(usd?.physicalCashAvailable ?? 0, 'USD')}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-1 tabular-nums">
+                        <span className="text-[11px] text-slate-500">Virt.</span>
+                        <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                          {formatMoney(usd?.virtualCreditAvailable ?? 0, 'USD')}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 space-y-1">
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">CDF (FC)</span>
+                      <div className="flex items-center justify-between gap-1 tabular-nums">
+                        <span className="text-[11px] text-slate-500">Cash</span>
+                        <span className="font-bold text-slate-900 dark:text-white">
+                          {formatMoney(cdf?.physicalCashAvailable ?? 0, 'CDF')}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-1 tabular-nums">
+                        <span className="text-[11px] text-slate-500">Virt.</span>
+                        <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                          {formatMoney(cdf?.virtualCreditAvailable ?? 0, 'CDF')}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDrillAgentUid(agent.uid)}
+                      className="flex-1 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>Détails</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTargetAgentUid(agent.uid);
+                        setAllocMode('credit');
+                        setActiveTab('allocations');
+                      }}
+                      className="flex-1 inline-flex min-h-[42px] items-center justify-center rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-2 text-xs font-bold text-white dark:text-[#0B192C]"
+                    >
+                      + Crédit
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold uppercase text-slate-500">
@@ -1076,12 +1167,12 @@ export default function FinancialSupervisionModule({
                     </div>
                     {(r.status === 'en_attente' || r.status === 'en_examen') &&
                       r.agentId !== user?.uid && (
-                        <div className="flex flex-col gap-1 shrink-0">
+                        <div className="flex flex-col gap-1.5 shrink-0">
                           <button
                             type="button"
                             disabled={busy}
                             onClick={() => void handleApproveRep(r)}
-                            className="rounded-lg bg-emerald-600 px-3 py-1 text-[11px] font-bold text-white hover:opacity-90 whitespace-nowrap"
+                            className="min-h-[42px] sm:min-h-0 rounded-lg bg-emerald-600 px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-bold text-white hover:opacity-90 whitespace-nowrap"
                           >
                             Approuver
                           </button>
@@ -1089,7 +1180,7 @@ export default function FinancialSupervisionModule({
                             type="button"
                             disabled={busy}
                             onClick={() => void handleRejectRep(r)}
-                            className="rounded-lg border border-rose-300 px-3 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-50 whitespace-nowrap"
+                            className="min-h-[42px] sm:min-h-0 rounded-lg border border-rose-300 px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-bold text-rose-600 hover:bg-rose-50 whitespace-nowrap"
                           >
                             Rejeter
                           </button>
@@ -1135,7 +1226,7 @@ export default function FinancialSupervisionModule({
                         </p>
                       </div>
                       {canConfirm && (
-                        <div className="flex flex-col gap-1 shrink-0">
+                        <div className="flex flex-col gap-1.5 shrink-0">
                           <button
                             type="button"
                             disabled={busy}
@@ -1152,7 +1243,7 @@ export default function FinancialSupervisionModule({
                                   notify('error', e instanceof Error ? e.message : 'Erreur')
                                 )
                             }
-                            className="rounded-lg bg-emerald-600 px-3 py-1 text-[11px] font-bold text-white whitespace-nowrap"
+                            className="min-h-[42px] sm:min-h-0 rounded-lg bg-emerald-600 px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-bold text-white whitespace-nowrap"
                           >
                             Confirmer réception
                           </button>
@@ -1166,7 +1257,7 @@ export default function FinancialSupervisionModule({
                                 actor: user!,
                               }).then(() => loadAll())
                             }
-                            className="rounded-lg border border-rose-300 px-3 py-1 text-[11px] font-bold text-rose-600 whitespace-nowrap"
+                            className="min-h-[42px] sm:min-h-0 rounded-lg border border-rose-300 px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-bold text-rose-600 whitespace-nowrap"
                           >
                             Rejeter
                           </button>
@@ -1192,7 +1283,7 @@ export default function FinancialSupervisionModule({
               type="button"
               disabled={busy}
               onClick={() => void handleRunSmsAndAnomalyScan()}
-              className="rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-1.5 text-xs font-bold text-white dark:text-[#0B192C]"
+              className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-2 sm:py-1.5 text-xs font-bold text-white dark:text-[#0B192C]"
             >
               Lancer le scan SMS
             </button>
@@ -1232,7 +1323,7 @@ export default function FinancialSupervisionModule({
                           supervisor: user!,
                         }).then(() => loadAll())
                       }
-                      className="rounded-lg border border-emerald-400 px-3 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 whitespace-nowrap"
+                      className="min-h-[42px] sm:min-h-0 rounded-lg border border-emerald-400 px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 whitespace-nowrap"
                     >
                       Valider manuellement
                     </button>
@@ -1310,28 +1401,28 @@ export default function FinancialSupervisionModule({
                   </div>
                   {inv.status === 'soumis_agent' && !inv.immutableLocked && (
                     <div className="flex gap-1.5">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          void validateAndLockInventory({
-                            inventoryId: inv.id,
-                            validationNotes: 'Validation contradictoire superviseur',
-                            applyCompensatingLedgerAdjustment: false,
-                            supervisor: user!,
-                          })
-                            .then(() => {
-                              notify('success', `Inventaire ${inv.reference} verrouillé.`);
-                              return loadAll();
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void validateAndLockInventory({
+                              inventoryId: inv.id,
+                              validationNotes: 'Validation contradictoire superviseur',
+                              applyCompensatingLedgerAdjustment: false,
+                              supervisor: user!,
                             })
-                            .catch((e) =>
-                              notify('error', e instanceof Error ? e.message : 'Erreur')
-                            )
-                        }
-                        className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white whitespace-nowrap"
-                      >
-                        Valider & Verrouiller
-                      </button>
+                              .then(() => {
+                                notify('success', `Inventaire ${inv.reference} verrouillé.`);
+                                return loadAll();
+                              })
+                              .catch((e) =>
+                                notify('error', e instanceof Error ? e.message : 'Erreur')
+                              )
+                          }
+                          className="min-h-[42px] sm:min-h-0 rounded-lg bg-emerald-600 px-3 py-2 sm:py-1.5 text-xs sm:text-[11px] font-bold text-white whitespace-nowrap"
+                        >
+                          Valider & Verrouiller
+                        </button>
                       {isGlobal && (
                         <button
                           type="button"
@@ -1354,7 +1445,7 @@ export default function FinancialSupervisionModule({
                                 notify('error', e instanceof Error ? e.message : 'Erreur')
                               )
                           }
-                          className="rounded-lg border border-amber-400 px-2.5 py-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-300 whitespace-nowrap"
+                          className="min-h-[42px] sm:min-h-0 rounded-lg border border-amber-400 px-3 py-2 sm:px-2.5 sm:py-1.5 text-xs sm:text-[11px] font-bold text-amber-700 dark:text-amber-300 whitespace-nowrap"
                         >
                           Verrouiller + Ajuster
                         </button>
@@ -1400,7 +1491,7 @@ export default function FinancialSupervisionModule({
                   )}
                 </div>
                 {ano.status !== 'cloturee' && (
-                  <div className="flex flex-wrap gap-1.5 shrink-0">
+                  <div className="flex flex-wrap gap-2 shrink-0">
                     {ano.agentId && ano.status !== 'justification_demandee' && (
                       <button
                         type="button"
@@ -1412,7 +1503,7 @@ export default function FinancialSupervisionModule({
                             supervisor: user!,
                           }).then(() => loadAll())
                         }
-                        className="rounded-lg border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-[11px] font-bold"
+                        className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 sm:px-2.5 sm:py-1 text-xs sm:text-[11px] font-bold"
                       >
                         Demander justification
                       </button>
@@ -1428,7 +1519,7 @@ export default function FinancialSupervisionModule({
                           supervisor: user!,
                         }).then(() => loadAll())
                       }
-                      className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white"
+                      className="min-h-[42px] sm:min-h-0 rounded-lg bg-emerald-600 px-3 py-2 sm:px-2.5 sm:py-1 text-xs sm:text-[11px] font-bold text-white"
                     >
                       Clôturer
                     </button>
@@ -1619,7 +1710,7 @@ export default function FinancialSupervisionModule({
                     saveFinancialThresholds(thresholds);
                     notify('success', 'Seuils de supervision financière enregistrés.');
                   }}
-                  className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white"
+                  className="min-h-[42px] sm:min-h-0 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white"
                 >
                   Enregistrer les seuils
                 </button>
@@ -1629,7 +1720,7 @@ export default function FinancialSupervisionModule({
 
           {/* Journal comptable immuable */}
           <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2">
               <div className="flex items-center gap-2">
                 <FileSpreadsheet className="h-4 w-4 text-[#C58B39]" />
                 <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
@@ -1639,14 +1730,118 @@ export default function FinancialSupervisionModule({
               <button
                 type="button"
                 onClick={exportGlobalLedgerCsv}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs font-bold"
+                className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 sm:px-2.5 sm:py-1 text-xs font-bold"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>Exporter CSV</span>
               </button>
             </div>
 
-            <div className="overflow-x-auto max-h-[460px]">
+            {/* Vue cartes empilées sur mobile pour le Journal comptable */}
+            <div className="md:hidden space-y-2.5 max-h-[520px] overflow-y-auto">
+              {ledger.slice(0, 80).map((e) => (
+                <div
+                  key={e.id}
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 p-3 space-y-2 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-mono font-bold text-slate-900 dark:text-white truncate">
+                        {e.reference}
+                      </p>
+                      <p className="text-[11px] text-slate-400 tabular-nums">
+                        {new Date(e.createdAt).toLocaleString('fr-FR')}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                      {e.currency}
+                    </span>
+                  </div>
+
+                  <div>
+                    <p className="font-semibold text-slate-900 dark:text-white">
+                      {e.agentName} <span className="text-slate-400 font-normal">· {e.agencyName}</span>
+                    </p>
+                    <p className="text-[11px] font-medium text-slate-700 dark:text-slate-300 mt-0.5">
+                      {e.operationCategory.replace(/_/g, ' ')}
+                    </p>
+                    {e.reason && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
+                        {e.reason}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-2">
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Δ Cash</span>
+                      <span
+                        className={`font-bold tabular-nums ${
+                          e.physicalCashDelta > 0
+                            ? 'text-emerald-600'
+                            : e.physicalCashDelta < 0
+                              ? 'text-rose-600'
+                              : 'text-slate-500'
+                        }`}
+                      >
+                        {e.physicalCashDelta > 0 ? '+' : ''}
+                        {e.physicalCashDelta}
+                      </span>
+                    </div>
+                    <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-2">
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Δ Virtuel</span>
+                      <span
+                        className={`font-bold tabular-nums ${
+                          e.virtualCreditDelta > 0
+                            ? 'text-emerald-600'
+                            : e.virtualCreditDelta < 0
+                              ? 'text-rose-600'
+                              : 'text-slate-500'
+                        }`}
+                      >
+                        {e.virtualCreditDelta > 0 ? '+' : ''}
+                        {e.virtualCreditDelta}
+                      </span>
+                    </div>
+                  </div>
+
+                  {isGlobal &&
+                    e.operationCategory !== 'contrepassation_correction' &&
+                    !e.reversedEntryId && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void createCompensatingReversal({
+                            targetEntryId: e.id,
+                            reason: 'Contrepassation DG suite vérification comptable',
+                            actor: user!,
+                          })
+                            .then(() => {
+                              notify(
+                                'success',
+                                `Contrepassation créée pour ${e.reference}.`
+                              );
+                              return loadAll();
+                            })
+                            .catch((err) =>
+                              notify(
+                                'error',
+                                err instanceof Error ? err.message : 'Erreur'
+                              )
+                            )
+                        }
+                        className="w-full inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>Contrepasser</span>
+                      </button>
+                    )}
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto max-h-[460px]">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold uppercase text-slate-500">
@@ -1748,13 +1943,13 @@ export default function FinancialSupervisionModule({
               <button
                 type="button"
                 onClick={() => setDrillAgentUid(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               {(['USD', 'CDF'] as CurrencyCode[]).map((cur) => {
                 const st = stocks.find(
                   (s) => s.agentId === drillAgent.uid && s.currency === cur
@@ -1796,7 +1991,7 @@ export default function FinancialSupervisionModule({
                   setDrillAgentUid(null);
                   setActiveTab('allocations');
                 }}
-                className="rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-1.5 text-xs font-bold text-white dark:text-[#0B192C]"
+                className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-2 sm:py-1.5 text-xs font-bold text-white dark:text-[#0B192C]"
               >
                 Dotation / Crédit
               </button>
@@ -1807,7 +2002,7 @@ export default function FinancialSupervisionModule({
                   setDrillAgentUid(null);
                   setActiveTab('inventories');
                 }}
-                className="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-bold"
+                className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 sm:py-1.5 text-xs font-bold"
               >
                 Déclencher inventaire
               </button>
@@ -1834,7 +2029,7 @@ export default function FinancialSupervisionModule({
                     return loadAll();
                   });
                 }}
-                className="rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-1.5 text-xs font-bold"
+                className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-300 dark:border-slate-700 px-3 py-2 sm:py-1.5 text-xs font-bold"
               >
                 Recalculer depuis le journal
               </button>

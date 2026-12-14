@@ -571,7 +571,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
               type="button"
               onClick={fetchLogs}
               disabled={isLoading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50"
+              className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 sm:py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
               <span>Actualiser</span>
@@ -580,7 +580,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
             <button
               type="button"
               onClick={handleExportCSV}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-700"
+              className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 sm:py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-700"
             >
               <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>CSV</span>
@@ -589,7 +589,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
             <button
               type="button"
               onClick={handleExportJSON}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800 dark:hover:bg-emerald-500"
+              className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-emerald-600 px-3 py-2 sm:py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800 dark:hover:bg-emerald-500"
             >
               <Download className="h-3.5 w-3.5" />
               <span>JSON</span>
@@ -599,7 +599,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"
+                className="inline-flex h-11 w-11 sm:h-8 sm:w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"
                 aria-label="Fermer le journal d'audit"
               >
                 <X className="h-4 w-4" />
@@ -635,7 +635,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
           <button
             type="button"
             onClick={() => setActiveTab('all')}
-            className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+            className={`whitespace-nowrap shrink-0 min-h-[42px] sm:min-h-0 rounded-lg px-3 py-2 sm:py-1.5 text-xs font-semibold transition ${
               activeTab === 'all'
                 ? 'bg-[#0B192C] dark:bg-slate-100 text-white dark:text-slate-900'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -646,7 +646,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
           <button
             type="button"
             onClick={() => setActiveTab('security')}
-            className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+            className={`whitespace-nowrap shrink-0 min-h-[42px] sm:min-h-0 rounded-lg px-3 py-2 sm:py-1.5 text-xs font-semibold transition ${
               activeTab === 'security'
                 ? 'bg-[#0B192C] dark:bg-slate-100 text-white dark:text-slate-900'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -657,7 +657,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
           <button
             type="button"
             onClick={() => setActiveTab('operations')}
-            className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+            className={`whitespace-nowrap shrink-0 min-h-[42px] sm:min-h-0 rounded-lg px-3 py-2 sm:py-1.5 text-xs font-semibold transition ${
               activeTab === 'operations'
                 ? 'bg-[#0B192C] dark:bg-slate-100 text-white dark:text-slate-900'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -668,7 +668,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
           <button
             type="button"
             onClick={() => setActiveTab('auth')}
-            className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+            className={`whitespace-nowrap shrink-0 min-h-[42px] sm:min-h-0 rounded-lg px-3 py-2 sm:py-1.5 text-xs font-semibold transition ${
               activeTab === 'auth'
                 ? 'bg-[#0B192C] dark:bg-slate-100 text-white dark:text-slate-900'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -679,7 +679,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
           <button
             type="button"
             onClick={() => setActiveTab('risks')}
-            className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition inline-flex items-center gap-1.5 ${
+            className={`whitespace-nowrap shrink-0 min-h-[42px] sm:min-h-0 rounded-lg px-3 py-2 sm:py-1.5 text-xs font-semibold transition inline-flex items-center gap-1.5 ${
               activeTab === 'risks'
                 ? 'bg-[#0B192C] dark:bg-slate-100 text-white dark:text-slate-900'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -698,13 +698,14 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Rechercher par action, acteur, détail..."
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 py-2 pl-9 pr-8 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-slate-400 focus:bg-white dark:focus:bg-slate-900 focus:outline-none"
+              className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 py-2 pl-9 pr-10 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-slate-400 focus:bg-white dark:focus:bg-slate-900 focus:outline-none"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                aria-label="Effacer la recherche"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -715,7 +716,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
             <select
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value as AuditCategory)}
-              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none flex-1 min-w-[120px]"
+              className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none flex-1 min-w-[120px]"
             >
               <option value="all">Toutes catégories</option>
               <option value="auth">Authentification</option>
@@ -732,7 +733,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
             <select
               value={selectedSeverity}
               onChange={(e) => setSelectedSeverity(e.target.value)}
-              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none flex-1 min-w-[110px]"
+              className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none flex-1 min-w-[110px]"
             >
               <option value="all">Tous niveaux</option>
               <option value="info">Info</option>
@@ -744,7 +745,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
             <select
               value={selectedPeriod}
               onChange={(e) => setSelectedPeriod(e.target.value as PeriodFilter)}
-              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none min-w-[100px]"
+              className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none min-w-[100px]"
             >
               <option value="all">Toute période</option>
               <option value="today">Aujourd'hui</option>
@@ -756,7 +757,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
               <select
                 value={selectedAgency}
                 onChange={(e) => setSelectedAgency(e.target.value)}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none min-w-[110px]"
+                className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none min-w-[110px]"
               >
                 <option value="all">Toutes succursales</option>
                 {availableAgencies.map((ag) => (
@@ -856,7 +857,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
                 setSelectedPeriod('all');
                 setActiveTab('all');
               }}
-              className="mt-3 rounded-lg bg-slate-900 dark:bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800 dark:hover:bg-emerald-500"
+              className="mt-3 min-h-[42px] sm:min-h-0 rounded-lg bg-slate-900 dark:bg-emerald-600 px-3.5 py-2 sm:py-1.5 text-xs font-bold text-white hover:bg-slate-800 dark:hover:bg-emerald-500"
             >
               Réinitialiser les filtres
             </button>
@@ -932,7 +933,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
                   </div>
 
                   <div className="flex items-center justify-end sm:justify-center shrink-0">
-                    <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-600 dark:text-slate-200 group-hover:border-slate-300 dark:group-hover:border-slate-600 group-hover:bg-slate-100 dark:group-hover:bg-slate-700 transition">
+                    <span className="inline-flex min-h-[40px] sm:min-h-0 items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 sm:px-2.5 sm:py-1 text-xs font-semibold text-slate-600 dark:text-slate-200 group-hover:border-slate-300 dark:group-hover:border-slate-600 group-hover:bg-slate-100 dark:group-hover:bg-slate-700 transition">
                       <span>Examiner</span>
                       <ChevronRight className="h-3.5 w-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform" />
                     </span>
@@ -969,7 +970,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
               <button
                 type="button"
                 onClick={() => setSelectedLog(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-200"
+                className="flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-200"
                 aria-label="Fermer le détail"
               >
                 <X className="h-4 w-4" />
@@ -1055,7 +1056,17 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
                 <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
                   Données contextuelles & Paramètres
                 </p>
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden text-xs">
+                <div className="sm:hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                  {Object.entries(selectedLog.metadata).map(([k, v]) => (
+                    <div key={k} className="p-3 space-y-1">
+                      <p className="font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400 break-all">{k}</p>
+                      <p className="text-slate-800 dark:text-slate-200 break-all">
+                        {typeof v === 'object' ? JSON.stringify(v) : String(v)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden sm:block rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden text-xs">
                   <table className="w-full divide-y divide-slate-100 dark:divide-slate-800">
                     <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-300 font-bold">
                       <tr>
@@ -1067,7 +1078,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
                       {Object.entries(selectedLog.metadata).map(([k, v]) => (
                         <tr key={k}>
                           <td className="px-3 py-2 font-mono text-slate-600 dark:text-slate-300 font-semibold">{k}</td>
-                          <td className="px-3 py-2 text-slate-800 dark:text-slate-200">
+                          <td className="px-3 py-2 text-slate-800 dark:text-slate-200 break-all">
                             {typeof v === 'object' ? JSON.stringify(v) : String(v)}
                           </td>
                         </tr>
@@ -1085,7 +1096,7 @@ export default function AuditModule({ onClose, agencyIdFilter, agencyName }: Aud
               <button
                 type="button"
                 onClick={() => setSelectedLog(null)}
-                className="rounded-lg bg-[#0B192C] dark:bg-slate-100 px-4 py-1.5 text-xs font-bold text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-white"
+                className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-slate-100 px-4 py-2 sm:py-1.5 text-xs font-bold text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-white"
               >
                 Fermer
               </button>

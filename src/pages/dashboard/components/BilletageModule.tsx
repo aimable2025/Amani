@@ -575,6 +575,16 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
     );
   };
 
+  const stepQuantity = (rowId: string, delta: number) => {
+    updateRows((rows) =>
+      rows.map((row) => {
+        if (row.id !== rowId) return row;
+        const next = Math.max(0, (row.quantity ?? 0) + delta);
+        return { ...row, quantity: next === 0 ? null : next };
+      })
+    );
+  };
+
   const openAdjustment = (mode: AdjustmentMode, row: DenominationRow) => {
     if (!adjustmentEnabled) return;
     setError(null);
@@ -862,7 +872,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
               <button
                 type="button"
                 onClick={onClose}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-300 transition hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white"
+                className="flex h-11 w-11 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-300 transition hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white"
                 aria-label="Fermer le billetage"
               >
                 <X className="h-4 w-4" />
@@ -876,7 +886,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
           <button
             type="button"
             onClick={() => setActiveModuleMode('calculator')}
-            className={`flex items-center gap-2 whitespace-nowrap shrink-0 border-b-2 px-4 py-2.5 text-xs font-bold transition ${
+            className={`flex min-h-[42px] sm:min-h-0 items-center gap-2 whitespace-nowrap shrink-0 border-b-2 px-4 py-2.5 text-xs font-bold transition ${
               activeModuleMode === 'calculator'
                 ? 'border-slate-900 dark:border-emerald-500 text-slate-950 dark:text-white'
                 : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -891,7 +901,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
               setActiveModuleMode('supervision');
               void loadBilletageHistory();
             }}
-            className={`flex items-center gap-2 whitespace-nowrap shrink-0 border-b-2 px-4 py-2.5 text-xs font-bold transition ${
+            className={`flex min-h-[42px] sm:min-h-0 items-center gap-2 whitespace-nowrap shrink-0 border-b-2 px-4 py-2.5 text-xs font-bold transition ${
               activeModuleMode === 'supervision'
                 ? 'border-slate-900 dark:border-emerald-500 text-slate-950 dark:text-white'
                 : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -906,7 +916,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
               setActiveModuleMode('sessions');
               void loadBilletageHistory();
             }}
-            className={`flex items-center gap-2 whitespace-nowrap shrink-0 border-b-2 px-4 py-2.5 text-xs font-bold transition ${
+            className={`flex min-h-[42px] sm:min-h-0 items-center gap-2 whitespace-nowrap shrink-0 border-b-2 px-4 py-2.5 text-xs font-bold transition ${
               activeModuleMode === 'sessions'
                 ? 'border-slate-900 dark:border-emerald-500 text-slate-950 dark:text-white'
                 : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -928,7 +938,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                 setError(null);
                 setMessage(null);
               }}
-              className={`rounded-md px-3 py-2 text-xs sm:text-sm font-semibold transition ${
+              className={`min-h-[42px] sm:min-h-0 rounded-md px-3 py-2 text-xs sm:text-sm font-semibold transition ${
                 !showBusiness
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -943,7 +953,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                 setError(null);
                 setMessage(null);
               }}
-              className={`rounded-md px-3 py-2 text-xs sm:text-sm font-semibold transition ${
+              className={`min-h-[42px] sm:min-h-0 rounded-md px-3 py-2 text-xs sm:text-sm font-semibold transition ${
                 showBusiness
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -956,7 +966,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
       </div>
 
       {activeModuleMode === 'calculator' && (
-        <>
+        <div className="pb-20 sm:pb-0">
           {/* Toolbar */}
       <div className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
@@ -969,7 +979,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                 setError(null);
                 setMessage(null);
               }}
-              className={`rounded-md px-3 py-1 text-xs sm:text-sm font-semibold ${
+              className={`min-h-[38px] sm:min-h-0 rounded-md px-3.5 py-1.5 sm:px-3 sm:py-1 text-xs sm:text-sm font-semibold ${
                 currency === 'USD'
                   ? 'bg-slate-900 dark:bg-emerald-600 text-white'
                   : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
@@ -985,7 +995,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                 setError(null);
                 setMessage(null);
               }}
-              className={`rounded-md px-3 py-1 text-xs sm:text-sm font-semibold ${
+              className={`min-h-[38px] sm:min-h-0 rounded-md px-3.5 py-1.5 sm:px-3 sm:py-1 text-xs sm:text-sm font-semibold ${
                 currency === 'CDF'
                   ? 'bg-slate-900 dark:bg-emerald-600 text-white'
                   : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
@@ -997,7 +1007,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
           <button
             type="button"
             onClick={resetBilletage}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+            className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 sm:py-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Réinitialiser
@@ -1005,7 +1015,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
           <button
             type="button"
             onClick={copyTotal}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+            className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 sm:py-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
           >
             <Copy className="h-3.5 w-3.5" />
             Copier
@@ -1013,7 +1023,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
           <button
             type="button"
             onClick={shareBilletage}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+            className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 sm:py-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
           >
             <Share2 className="h-3.5 w-3.5" />
             Partager
@@ -1021,7 +1031,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
           <button
             type="button"
             onClick={exportAsPdf}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-emerald-600 px-3 py-1.5 text-xs sm:text-sm font-semibold text-white hover:bg-slate-800 dark:hover:bg-emerald-500"
+            className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-emerald-600 px-3 py-2 sm:py-1.5 text-xs sm:text-sm font-semibold text-white hover:bg-slate-800 dark:hover:bg-emerald-500"
           >
             <Download className="h-3.5 w-3.5" />
             Imprimer / PDF
@@ -1030,16 +1040,16 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
             <button
               type="button"
               onClick={() => setShowAdjustmentSettings((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+              className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 sm:py-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
             >
               <Settings2 className="h-3.5 w-3.5" />
-              Ajustement
+              Saisie lot
             </button>
             {showBusiness && (
               <button
                 type="button"
                 onClick={() => setShowHistory((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+                className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 sm:py-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
               >
                 <History className="h-3.5 w-3.5" />
                 Historique
@@ -1053,16 +1063,16 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                  Boutons d'ajustement rapide
+                  Saisie rapide par lot (+Lot)
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  + ou - ouvre une saisie numérique pour ajouter ou retirer des billets.
+                  Les boutons + et - incrémentent d&apos;un billet à une main ; activez +Lot pour ajouter ou retirer plusieurs billets d&apos;un coup.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={toggleAdjustment}
-                className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                className={`inline-flex min-h-[40px] sm:min-h-0 items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold ${
                   adjustmentEnabled
                     ? 'bg-emerald-600 text-white hover:bg-emerald-700'
                     : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-600'
@@ -1201,7 +1211,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
               <button
                 type="button"
                 onClick={saveGapHistory}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+                className="min-h-[40px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 sm:py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
               >
                 Historiser
               </button>
@@ -1213,53 +1223,66 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
       {/* Denominations table */}
       <div className="px-3 py-4 sm:px-5">
         <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
-          <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 bg-slate-50 dark:bg-slate-950/50 px-3 py-2.5 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 sm:grid-cols-[minmax(0,1fr)_150px_120px] sm:px-4">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 bg-slate-50 dark:bg-slate-950/50 px-3 py-2.5 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 sm:grid-cols-[minmax(0,1fr)_170px_130px] sm:px-4">
             <span>Coupure</span>
             <span className="text-center">Quantité</span>
             <span className="text-right">Sous-total</span>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {activeRows.map((row) => {
-              const subtotal = row.value * (row.quantity ?? 0);
+              const qty = row.quantity ?? 0;
+              const subtotal = row.value * qty;
               return (
                 <div
                   key={row.id}
-                  className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_150px_120px] sm:px-4"
+                  className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_170px_130px] sm:px-4"
                 >
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm font-bold tabular-nums text-slate-900 dark:text-white sm:text-base">
                       {formatMoney(row.value, currency)}
                     </p>
-                    <p className="text-[11px] text-slate-400 dark:text-slate-500">coupure</p>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                      <span className="text-[11px] text-slate-400 dark:text-slate-500">coupure</span>
+                      {adjustmentEnabled && (
+                        <button
+                          type="button"
+                          onClick={() => openAdjustment('add', row)}
+                          className="rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:border-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300"
+                          title="Ajouter ou retirer un lot de billets"
+                        >
+                          +Lot
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div className="flex items-center justify-center">
-                    {adjustmentEnabled && (
-                      <button
-                        type="button"
-                        onClick={() => openAdjustment('remove', row)}
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-l-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-600 dark:hover:text-red-400"
-                      >
-                        <Minus className="h-4 w-4" />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      aria-label={`Retirer un billet de ${formatMoney(row.value, currency)}`}
+                      disabled={qty <= 0}
+                      onClick={() => stepQuantity(row.id, -1)}
+                      className="flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-l-xl sm:rounded-l-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 active:scale-95 hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-600 dark:hover:text-red-400 disabled:opacity-35 disabled:pointer-events-none transition"
+                    >
+                      <Minus className="h-4 w-4 sm:h-4 sm:w-4" />
+                    </button>
                     <input
                       type="number"
                       min="0"
                       step="1"
                       inputMode="numeric"
+                      aria-label={`Quantité de coupures ${formatMoney(row.value, currency)}`}
                       value={row.quantity ?? ''}
                       onChange={(event) => updateQuantity(row.id, event.target.value)}
-                      className={`h-8 ${adjustmentEnabled ? 'w-12' : 'w-16 rounded-lg border-x'} border-y border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-1 text-center text-sm font-bold tabular-nums text-slate-900 dark:text-white outline-none`}
+                      className="h-11 w-12 sm:h-9 sm:w-14 border-y border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-1 text-center text-sm sm:text-sm font-bold tabular-nums text-slate-900 dark:text-white outline-none focus:bg-slate-50 dark:focus:bg-slate-900"
                     />
-                    {adjustmentEnabled && (
-                      <button
-                        type="button"
-                        onClick={() => openAdjustment('add', row)}
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-r-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-600 dark:hover:text-emerald-400"
-                      >
-                        <Plus className="h-4 w-4" />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      aria-label={`Ajouter un billet de ${formatMoney(row.value, currency)}`}
+                      onClick={() => stepQuantity(row.id, 1)}
+                      className="flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-r-xl sm:rounded-r-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 active:scale-95 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-600 dark:hover:text-emerald-400 transition"
+                    >
+                      <Plus className="h-4 w-4 sm:h-4 sm:w-4" />
+                    </button>
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-bold tabular-nums text-slate-900 dark:text-white sm:text-base">
@@ -1292,7 +1315,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                 void loadBilletageHistory();
               }}
               disabled={isSaving}
-              className="inline-flex items-center gap-2 rounded-lg bg-slate-900 dark:bg-emerald-600 px-4 py-2.5 text-xs sm:text-sm font-bold text-white transition hover:bg-slate-800 dark:hover:bg-emerald-500 disabled:opacity-50"
+              className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-2 rounded-lg bg-slate-900 dark:bg-emerald-600 px-4 py-2.5 text-xs sm:text-sm font-bold text-white transition hover:bg-slate-800 dark:hover:bg-emerald-500 disabled:opacity-50"
             >
               <Save className="h-4 w-4" />
               {isSaving ? 'Enregistrement...' : 'Enregistrer le billetage'}
@@ -1300,7 +1323,67 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
           )}
         </div>
       </div>
-      </>
+
+      {/* Barre flottante ancrée en bas d'écran sur mobile pour comptage à une main */}
+      <div
+        role="region"
+        aria-label="Total compté en direct"
+        className="sm:hidden fixed inset-x-3 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 rounded-xl border border-slate-200/95 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 px-3.5 py-2 shadow-xl backdrop-blur-md print:hidden"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Total ({currency})
+              </span>
+              {showBusiness && gapStatus && (
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tabular-nums ${
+                    gapStatus.status === 'EQUILIBRE'
+                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                      : gapStatus.status === 'MANQUANT'
+                        ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300'
+                        : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
+                  }`}
+                >
+                  {gapStatus.status === 'EQUILIBRE'
+                    ? 'Équilibré'
+                    : gapStatus.status === 'MANQUANT'
+                      ? `-${formatMoney(gapStatus.amount, currency)}`
+                      : `+${formatMoney(gapStatus.amount, currency)}`}
+                </span>
+              )}
+            </div>
+            <p className="truncate text-lg font-black tabular-nums text-slate-900 dark:text-white leading-tight">
+              {formatMoney(totalCounted, currency)}
+            </p>
+          </div>
+          {showBusiness ? (
+            <button
+              type="button"
+              onClick={async () => {
+                await saveBusinessBilletage();
+                void loadBilletageHistory();
+              }}
+              disabled={isSaving}
+              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-emerald-600 px-3.5 text-xs font-bold text-white transition active:scale-95 disabled:opacity-50 whitespace-nowrap"
+            >
+              <Save className="h-3.5 w-3.5" />
+              <span>{isSaving ? 'En cours...' : 'Enregistrer'}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={copyTotal}
+              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 text-xs font-bold text-slate-800 dark:text-slate-100 transition active:scale-95 whitespace-nowrap"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              <span>Copier</span>
+            </button>
+          )}
+        </div>
+      </div>
+      </div>
       )}
 
       {/* SUPERVISION & HISTORIQUE DES BILLETAGES */}
@@ -1369,7 +1452,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                 value={historySearch}
                 onChange={(e) => setHistorySearch(e.target.value)}
                 placeholder="Rechercher par référence, caissier ou agence..."
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 py-2 pl-9 pr-4 text-xs text-slate-900 dark:text-white outline-none focus:bg-white dark:focus:bg-slate-900 focus:border-slate-400 dark:focus:border-slate-500"
+                className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 py-2 pl-9 pr-4 text-xs text-slate-900 dark:text-white outline-none focus:bg-white dark:focus:bg-slate-900 focus:border-slate-400 dark:focus:border-slate-500"
               />
             </div>
 
@@ -1377,7 +1460,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
               <select
                 value={filterCurrency}
                 onChange={(e) => setFilterCurrency(e.target.value as 'all' | 'USD' | 'CDF')}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold text-slate-700 dark:text-slate-200 outline-none"
+                className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold text-slate-700 dark:text-slate-200 outline-none"
               >
                 <option value="all">Toutes devises</option>
                 <option value="USD">USD ($)</option>
@@ -1387,7 +1470,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
               <select
                 value={filterAgency}
                 onChange={(e) => setFilterAgency(e.target.value)}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold text-slate-700 dark:text-slate-200 outline-none"
+                className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold text-slate-700 dark:text-slate-200 outline-none"
               >
                 <option value="all">Toutes les agences</option>
                 {agenciesList.map((a) => (
@@ -1400,7 +1483,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
               <select
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold text-slate-700 dark:text-slate-200 outline-none"
+                className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold text-slate-700 dark:text-slate-200 outline-none"
               >
                 <option value="all">Tous les statuts</option>
                 <option value="validated">Validés</option>
@@ -1412,7 +1495,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                 type="button"
                 onClick={loadBilletageHistory}
                 disabled={loadingHistory}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50"
+                className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loadingHistory ? 'animate-spin' : ''}`} />
                 Actualiser
@@ -1420,8 +1503,134 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
             </div>
           </div>
 
-          {/* Table des Billetages */}
-          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+          {/* Cartes empilées responsive sur mobile */}
+          <div className="md:hidden space-y-2.5">
+            {filteredBilletages.length === 0 ? (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                Aucun billetage enregistré dans le système correspondant aux filtres.
+              </div>
+            ) : (
+              filteredBilletages.map((b) => {
+                const agent = systemUsersList.find((u) => u.uid === b.userId);
+                const agency = agenciesList.find((a) => a.id === b.agencyId);
+                const hasDiscrepancy = b.discrepancy !== null && b.discrepancy !== undefined && b.discrepancy !== 0;
+
+                return (
+                  <div
+                    key={b.id}
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-2.5 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 dark:text-white truncate">
+                          {b.reference || b.id.slice(0, 12)}
+                        </p>
+                        <p className="text-[11px] text-slate-400 dark:text-slate-500 font-mono tabular-nums">
+                          {new Date(b.createdAt).toLocaleString('fr-FR')}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          b.status === 'validated'
+                            ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                            : b.status === 'completed'
+                            ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300'
+                            : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                        }`}
+                      >
+                        {b.status === 'validated' ? 'Validé' : b.status === 'completed' ? 'Finalisé' : 'Brouillon'}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-y border-slate-100 dark:border-slate-800 py-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <UserAvatar name={agent?.displayName || 'Caissier'} photoURL={agent?.photoURL} size="xs" />
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                            {agent?.displayName || b.userId}
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {agency?.name || 'Siège / Non spécifiée'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-bold ${
+                            b.currency === 'USD'
+                              ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                              : 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300'
+                          }`}
+                        >
+                          {b.currency}
+                        </span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {b.type === 'business' ? 'Pro' : 'Perso'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 p-2">
+                        <span className="text-[10px] font-bold uppercase text-slate-400 block">Total Compté</span>
+                        <span className="font-black tabular-nums text-slate-900 dark:text-white">
+                          {formatMoney(b.calculatedTotal, b.currency)}
+                        </span>
+                      </div>
+                      <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 p-2">
+                        <span className="text-[10px] font-bold uppercase text-slate-400 block">Attendu / Écart</span>
+                        {b.declaredAmount !== null && b.declaredAmount !== undefined ? (
+                          <div className="tabular-nums">
+                            <span className="font-bold text-slate-700 dark:text-slate-200">
+                              {formatMoney(b.declaredAmount, b.currency)}
+                            </span>
+                            {hasDiscrepancy ? (
+                              <span className={`block text-[10px] font-bold ${b.discrepancy! > 0 ? 'text-blue-700 dark:text-blue-400' : 'text-red-600 dark:text-red-400'}`}>
+                                {b.discrepancy! > 0 ? `+${formatMoney(b.discrepancy!, b.currency)}` : formatMoney(b.discrepancy!, b.currency)}
+                              </span>
+                            ) : (
+                              <span className="block text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">Équilibré</span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setDetailBilletage(b)}
+                        className="flex-1 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        Coupures
+                      </button>
+                      {b.status !== 'validated' && (
+                        <button
+                          type="button"
+                          disabled={validatingId === b.id}
+                          onClick={() => void handleValidateBilletage(b)}
+                          className="flex-1 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+                        >
+                          {validatingId === b.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                          )}
+                          Valider
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Table des Billetages (Bureau) */}
+          <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <tr>
@@ -1686,7 +1895,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                     type="button"
                     disabled={sessionBusyId === 'open'}
                     onClick={() => void handleOpenCashSession()}
-                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 dark:bg-emerald-600 px-3 py-2 font-bold text-white hover:bg-slate-800 dark:hover:bg-emerald-500 disabled:opacity-50"
+                    className="w-full min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 dark:bg-emerald-600 px-3 py-2 font-bold text-white hover:bg-slate-800 dark:hover:bg-emerald-500 disabled:opacity-50"
                   >
                     {sessionBusyId === 'open' ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1710,7 +1919,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
 
           {/* Liste des sessions de caisse */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
                 Suivi des sessions & rapprochement journalier ({cashSessions.length})
               </h3>
@@ -1718,7 +1927,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                 type="button"
                 onClick={() => void loadBilletageHistory()}
                 disabled={loadingHistory}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                className="inline-flex min-h-[40px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loadingHistory ? 'animate-spin' : ''}`} />
                 Actualiser
@@ -1794,7 +2003,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                                 );
                                 setVarianceJustificationInput('');
                               }}
-                              className="rounded-lg bg-slate-900 dark:bg-amber-600 px-3 py-1.5 text-xs font-bold text-white"
+                              className="min-h-[42px] sm:min-h-0 rounded-lg bg-slate-900 dark:bg-amber-600 px-3.5 py-2 sm:px-3 sm:py-1.5 text-xs font-bold text-white"
                             >
                               Clôturer la session
                             </button>
@@ -1804,7 +2013,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                               type="button"
                               disabled={sessionBusyId === s.id}
                               onClick={() => void handleValidateCashSession(s)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+                              className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1 rounded-lg bg-emerald-700 px-3.5 py-2 sm:px-3 sm:py-1.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
                             >
                               {sessionBusyId === s.id ? (
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -2009,7 +2218,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+                  className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
                 >
                   <FileText className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                   <span>Imprimer</span>
@@ -2017,7 +2226,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                 <button
                   type="button"
                   onClick={() => setDetailBilletage(null)}
-                  className="rounded-lg bg-slate-900 dark:bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 dark:hover:bg-emerald-500"
+                  className="min-h-[42px] sm:min-h-0 rounded-lg bg-slate-900 dark:bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 dark:hover:bg-emerald-500"
                 >
                   Fermer
                 </button>
@@ -2034,7 +2243,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="font-bold text-slate-900 dark:text-white">
-                  {adjustment.mode === 'add' ? 'Ajouter des billets' : 'Retirer des billets'}
+                  {adjustment.mode === 'add' ? 'Ajouter un lot de billets' : 'Retirer un lot de billets'}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                   Coupure : <strong className="text-slate-800 dark:text-slate-200">{formatMoney(adjustment.denomination, currency)}</strong>
@@ -2043,12 +2252,36 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
               <button
                 type="button"
                 onClick={() => setAdjustment(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-200"
+                className="flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-200"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
             <div className="mt-4">
+              <div className="grid grid-cols-2 gap-2 mb-3">
+                <button
+                  type="button"
+                  onClick={() => setAdjustment({ ...adjustment, mode: 'add' })}
+                  className={`min-h-[40px] rounded-lg text-xs font-bold border transition ${
+                    adjustment.mode === 'add'
+                      ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  + Ajouter
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdjustment({ ...adjustment, mode: 'remove' })}
+                  className={`min-h-[40px] rounded-lg text-xs font-bold border transition ${
+                    adjustment.mode === 'remove'
+                      ? 'border-red-500 bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  - Retirer
+                </button>
+              </div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Quantité de billets
               </label>
@@ -2056,6 +2289,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                 type="number"
                 min="1"
                 step="1"
+                inputMode="numeric"
                 autoFocus
                 value={adjustment.quantity}
                 onChange={(e) =>
@@ -2072,14 +2306,14 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
               <button
                 type="button"
                 onClick={() => setAdjustment(null)}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2.5 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+                className="min-h-[44px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2.5 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
               >
                 Annuler
               </button>
               <button
                 type="button"
                 onClick={applyAdjustment}
-                className={`rounded-lg p-2.5 text-xs sm:text-sm font-bold text-white ${
+                className={`min-h-[44px] sm:min-h-0 rounded-lg p-2.5 text-xs sm:text-sm font-bold text-white ${
                   adjustment.mode === 'add' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-600 hover:bg-red-700'
                 }`}
               >

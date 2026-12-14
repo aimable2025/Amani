@@ -136,7 +136,7 @@ export default function TransactionsQuickViewModule({
           <button
             type="button"
             onClick={() => void loadData()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition whitespace-nowrap"
+            className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 sm:py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition whitespace-nowrap"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Actualiser
@@ -145,7 +145,7 @@ export default function TransactionsQuickViewModule({
             <button
               type="button"
               onClick={() => onOpenOperations()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-1.5 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-95 transition whitespace-nowrap"
+              className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-2 sm:py-1.5 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-95 transition whitespace-nowrap"
             >
               Ouvrir Module Opérations
               <ArrowRight className="h-3.5 w-3.5" />
@@ -155,7 +155,7 @@ export default function TransactionsQuickViewModule({
             <button
               type="button"
               onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="flex h-11 w-11 sm:h-8 sm:w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"
               aria-label="Fermer"
             >
               <X className="h-4 w-4" />
@@ -243,7 +243,7 @@ export default function TransactionsQuickViewModule({
                   key={cat.id}
                   type="button"
                   onClick={() => setCategoryFilter(cat.id)}
-                  className={`whitespace-nowrap shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                  className={`whitespace-nowrap shrink-0 min-h-[42px] sm:min-h-0 rounded-lg px-3 py-2 sm:px-2.5 sm:py-1.5 text-xs font-semibold transition ${
                     categoryFilter === cat.id
                       ? 'bg-[#0B192C] text-white dark:bg-[#C58B39] dark:text-[#0B192C]'
                       : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -262,13 +262,13 @@ export default function TransactionsQuickViewModule({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="N°, client, agent, réseau..."
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 outline-none"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-8 pr-3 py-2 sm:py-1.5 text-xs text-slate-900 dark:text-slate-100 outline-none"
                 />
               </div>
               <select
                 value={stateFilter}
                 onChange={(e) => setStateFilter(e.target.value as ServiceWorkflowState | 'all')}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none"
+                className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 sm:py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none"
               >
                 <option value="all">Tous états</option>
                 <option value="en_attente">En attente</option>
@@ -353,9 +353,9 @@ export default function TransactionsQuickViewModule({
                       <button
                         type="button"
                         onClick={() => setSelectedOp(op)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                        className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 sm:px-2.5 sm:py-1 text-xs sm:text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                       >
-                        <Eye className="h-3 w-3" />
+                        <Eye className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                         Traçabilité
                       </button>
                     </div>
@@ -383,7 +383,8 @@ export default function TransactionsQuickViewModule({
               <button
                 type="button"
                 onClick={() => setSelectedOp(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                aria-label="Fermer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -463,7 +464,7 @@ export default function TransactionsQuickViewModule({
                     setSelectedOp(null);
                     onOpenOperations(cat);
                   }}
-                  className="rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-4 py-2 text-xs font-bold text-white dark:text-[#0B192C]"
+                  className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-4 py-2 text-xs font-bold text-white dark:text-[#0B192C]"
                 >
                   Gérer dans Opérations
                 </button>
@@ -471,7 +472,7 @@ export default function TransactionsQuickViewModule({
               <button
                 type="button"
                 onClick={() => setSelectedOp(null)}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200"
               >
                 Fermer
               </button>

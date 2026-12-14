@@ -628,7 +628,7 @@ export default function OperationModule({
           <button
             type="button"
             onClick={() => void loadAllData()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+            className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 sm:py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Actualiser
@@ -637,7 +637,7 @@ export default function OperationModule({
             <button
               type="button"
               onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="flex h-11 w-11 sm:h-8 sm:w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"
               aria-label="Fermer"
             >
               <X className="h-4 w-4" />
@@ -657,7 +657,7 @@ export default function OperationModule({
                 key={sec.id}
                 type="button"
                 onClick={() => setActiveSection(sec.id)}
-                className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                className={`whitespace-nowrap shrink-0 min-h-[42px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-lg px-3 py-2 sm:py-1.5 text-xs font-semibold transition ${
                   active
                     ? 'bg-[#0B192C] text-white dark:bg-[#C58B39] dark:text-[#0B192C] shadow-xs'
                     : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -975,53 +975,58 @@ export default function OperationModule({
               <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 Étapes de chaîne de responsabilité activées pour votre profil
               </p>
-              <div className="flex flex-wrap gap-3 text-xs">
+              <div className="flex flex-wrap gap-2 text-xs">
                 {canReceiveCash && (
-                  <label className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
+                  <label className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 sm:border-0 sm:bg-transparent sm:p-0 font-medium text-slate-700 dark:text-slate-200 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={markCashReceived}
                       onChange={(e) => setMarkCashReceived(e.target.checked)}
+                      className="h-4 w-4"
                     />
                     Fonds physiques reçus
                   </label>
                 )}
                 {canCountCash && (
-                  <label className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
+                  <label className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 sm:border-0 sm:bg-transparent sm:p-0 font-medium text-slate-700 dark:text-slate-200 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={markCashCounted}
                       onChange={(e) => setMarkCashCounted(e.target.checked)}
+                      className="h-4 w-4"
                     />
                     Fonds comptés et vérifiés
                   </label>
                 )}
                 {canExecuteCurrentCategory && (
-                  <label className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
+                  <label className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 sm:border-0 sm:bg-transparent sm:p-0 font-medium text-slate-700 dark:text-slate-200 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={executeNow}
                       onChange={(e) => setExecuteNow(e.target.checked)}
+                      className="h-4 w-4"
                     />
                     Exécuter la transaction immédiatement
                   </label>
                 )}
                 {canExecuteCurrentCategory && executeNow && canConfirmHandover && (
-                  <label className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
+                  <label className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 sm:border-0 sm:bg-transparent sm:p-0 font-medium text-slate-700 dark:text-slate-200 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={confirmHandoverNow}
                       onChange={(e) => setConfirmHandoverNow(e.target.checked)}
+                      className="h-4 w-4"
                     />
                     Confirmer la remise effective au bénéficiaire
                   </label>
                 )}
                 {canExecuteCurrentCategory && executeNow && currentUser?.role === 'agent' && (
-                  <label className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
+                  <label className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 sm:border-0 sm:bg-transparent sm:p-0 font-medium text-slate-700 dark:text-slate-200 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={recordInStockLedger}
                       onChange={(e) => setRecordInStockLedger(e.target.checked)}
+                      className="h-4 w-4"
                     />
                     Imputer sur mon stock guichet (Grand Livre)
                   </label>
@@ -1034,7 +1039,7 @@ export default function OperationModule({
                   value={countedSummary}
                   onChange={(e) => setCountedSummary(e.target.value)}
                   placeholder="Détail des coupures comptées (ex: 5x100$ + 2x50$)"
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 sm:py-1.5 text-xs"
                 />
               )}
             </div>
@@ -1043,7 +1048,7 @@ export default function OperationModule({
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-5 py-2 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-95 disabled:opacity-50"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-2 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-5 py-2.5 sm:py-2 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-95 disabled:opacity-50"
               >
                 <Check className="h-3.5 w-3.5" />
                 {saving ? 'Enregistrement...' : 'Enregistrer l’opération'}
@@ -1076,16 +1081,16 @@ export default function OperationModule({
                   value={historySearch}
                   onChange={(e) => setHistorySearch(e.target.value)}
                   placeholder="Rechercher par numéro, client, agent, réseau, bordereau..."
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-white outline-none"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-8 pr-3 py-2 sm:py-1.5 text-xs text-slate-900 dark:text-white outline-none"
                 />
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <select
                   value={historyCategory}
                   onChange={(e) =>
                     setHistoryCategory(e.target.value as ServiceOperationCategory | 'all')
                   }
-                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold"
+                  className="min-h-[42px] sm:min-h-0 flex-1 sm:flex-none rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 sm:py-1.5 text-xs font-semibold"
                 >
                   <option value="all">Toutes catégories</option>
                   <option value="depot_physique">Dépôt physique</option>
@@ -1099,7 +1104,7 @@ export default function OperationModule({
                   onChange={(e) =>
                     setHistoryState(e.target.value as ServiceWorkflowState | 'all')
                   }
-                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold"
+                  className="min-h-[42px] sm:min-h-0 flex-1 sm:flex-none rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 sm:py-1.5 text-xs font-semibold"
                 >
                   <option value="all">Tous états</option>
                   <option value="en_attente">En attente</option>
@@ -1174,9 +1179,9 @@ export default function OperationModule({
                       <button
                         type="button"
                         onClick={() => setInspectingOp(op)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                        className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 sm:px-2.5 sm:py-1 text-xs sm:text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
                       >
-                        <Eye className="h-3 w-3" />
+                        <Eye className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                         Traçabilité &amp; Actions
                       </button>
                     </div>
@@ -1328,7 +1333,7 @@ export default function OperationModule({
                             : [...prev, ag.uid],
                         )
                       }
-                      className={`flex items-center gap-2 rounded-lg border p-2 text-left text-xs ${
+                      className={`flex min-h-[44px] sm:min-h-0 items-center gap-2 rounded-lg border p-2.5 sm:p-2 text-left text-xs ${
                         selected
                           ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/40'
                           : 'border-slate-200 dark:border-slate-700'
@@ -1349,7 +1354,7 @@ export default function OperationModule({
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-4 py-2 text-xs font-bold text-white dark:text-[#0B192C]"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-4 py-2.5 sm:py-2 text-xs font-bold text-white dark:text-[#0B192C]"
               >
                 Créer et affecter l&apos;ordre de mission
               </button>

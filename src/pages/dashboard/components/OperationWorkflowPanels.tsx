@@ -101,7 +101,8 @@ export function OperationCustodyModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="flex h-10 w-10 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+            aria-label="Fermer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -221,7 +222,7 @@ export function OperationCustodyModal({
                   value={countSummary}
                   onChange={(e) => setCountSummary(e.target.value)}
                   placeholder="Détail comptage coupures (optionnel)"
-                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
+                  className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 sm:py-1.5 text-xs text-slate-900 dark:text-white"
                 />
               )}
               {canConfirmHandover && (
@@ -230,7 +231,7 @@ export function OperationCustodyModal({
                   value={proofRefInput}
                   onChange={(e) => setProofRefInput(e.target.value)}
                   placeholder="Référence preuve / SMS / Reçu"
-                  className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
+                  className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 sm:py-1.5 text-xs text-slate-900 dark:text-white"
                 />
               )}
             </div>
@@ -255,7 +256,7 @@ export function OperationCustodyModal({
                       'Réception et/ou comptage enregistré(s).',
                     )
                   }
-                  className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 px-3 py-1.5 text-xs font-bold text-blue-800 dark:text-blue-200 hover:bg-blue-100"
+                  className="min-h-[42px] sm:min-h-0 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 px-3 py-2 sm:py-1.5 text-xs font-bold text-blue-800 dark:text-blue-200 hover:bg-blue-100"
                 >
                   {canReceive && !operation.receivedByUid ? 'Recevoir & Compter' : 'Certifier comptage'}
                 </button>
@@ -279,7 +280,7 @@ export function OperationCustodyModal({
                       'Remise effective des fonds confirmée.',
                     )
                   }
-                  className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500"
+                  className="min-h-[42px] sm:min-h-0 rounded-lg bg-emerald-600 px-3 py-2 sm:py-1.5 text-xs font-bold text-white hover:bg-emerald-500"
                 >
                   Confirmer remise des fonds
                 </button>
@@ -295,7 +296,7 @@ export function OperationCustodyModal({
                       'Opération validée et clôturée.',
                     )
                   }
-                  className="rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-1.5 text-xs font-bold text-white dark:text-[#0B192C]"
+                  className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-2 sm:py-1.5 text-xs font-bold text-white dark:text-[#0B192C]"
                 >
                   Valider &amp; Clôturer
                 </button>
@@ -309,7 +310,7 @@ export function OperationCustodyModal({
                 value={reasonInput}
                 onChange={(e) => setReasonInput(e.target.value)}
                 placeholder="Motif (si signalement litige, résolution ou annulation)..."
-                className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
+                className="min-h-[42px] sm:min-h-0 flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 sm:py-1.5 text-xs text-slate-900 dark:text-white"
               />
               {operation.workflowState === 'en_litige' && (canSupervise || canReconcile) ? (
                 <button
@@ -326,7 +327,7 @@ export function OperationCustodyModal({
                       'Litige résolu et opération clôturée.',
                     )
                   }
-                  className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40"
+                  className="min-h-[42px] sm:min-h-0 rounded-lg bg-emerald-600 px-3 py-2 sm:py-1.5 text-xs font-bold text-white disabled:opacity-40"
                 >
                   Résoudre litige
                 </button>
@@ -340,7 +341,7 @@ export function OperationCustodyModal({
                       'Opération placée en litige.',
                     )
                   }
-                  className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/50 px-3 py-1.5 text-xs font-bold text-amber-800 dark:text-amber-300 disabled:opacity-40"
+                  className="min-h-[42px] sm:min-h-0 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/50 px-3 py-2 sm:py-1.5 text-xs font-bold text-amber-800 dark:text-amber-300 disabled:opacity-40"
                 >
                   Signaler litige
                 </button>
@@ -355,7 +356,7 @@ export function OperationCustodyModal({
                       'Opération annulée avec motif archivé.',
                     )
                   }
-                  className="rounded-lg border border-rose-300 bg-rose-50 dark:bg-rose-950/50 px-3 py-1.5 text-xs font-bold text-rose-800 dark:text-rose-300 disabled:opacity-40"
+                  className="min-h-[42px] sm:min-h-0 rounded-lg border border-rose-300 bg-rose-50 dark:bg-rose-950/50 px-3 py-2 sm:py-1.5 text-xs font-bold text-rose-800 dark:text-rose-300 disabled:opacity-40"
                 >
                   Annuler opération
                 </button>
@@ -502,7 +503,7 @@ export function BordereauxSection({
             <select
               value={bordereauType}
               onChange={(e) => setBordereauType(e.target.value as BordereauType)}
-              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-900 dark:text-white"
+              className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 sm:py-1.5 text-xs font-semibold text-slate-900 dark:text-white"
             >
               <option value="mixte">Mixte (toutes catégories)</option>
               <option value="depot_physique">Dépôt physique</option>
@@ -523,14 +524,14 @@ export function BordereauxSection({
                 return (
                   <label
                     key={op.id}
-                    className="flex items-center justify-between gap-3 px-3 py-2 text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                    className="flex min-h-[44px] sm:min-h-0 items-center justify-between gap-3 px-3 py-2.5 sm:py-2 text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60"
                   >
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <input
                         type="checkbox"
                         checked={checked}
                         onChange={() => handleToggleOp(op.id)}
-                        className="rounded border-slate-300"
+                        className="h-4 w-4 rounded border-slate-300"
                       />
                       <div className="min-w-0">
                         <span className="font-mono font-bold text-slate-900 dark:text-white">
@@ -557,13 +558,13 @@ export function BordereauxSection({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Observations du bordereau..."
-              className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-white"
+              className="min-h-[42px] sm:min-h-0 flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-white"
             />
             <button
               type="button"
               disabled={busy || selectedOpIds.length === 0}
               onClick={() => void handleCreate()}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-4 py-2 text-xs font-bold text-white dark:text-[#0B192C] disabled:opacity-40 whitespace-nowrap"
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-4 py-2.5 sm:py-2 text-xs font-bold text-white dark:text-[#0B192C] disabled:opacity-40 whitespace-nowrap"
             >
               <Check className="h-3.5 w-3.5" />
               Générer bordereau ({selectedOpIds.length})
@@ -621,7 +622,7 @@ export function BordereauxSection({
 
                 <div className="flex flex-wrap items-center gap-2">
                   {brd.status === 'prepare' && canTransmit && (
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <input
                         type="text"
                         value={recipientById[brd.id] || ''}
@@ -629,15 +630,15 @@ export function BordereauxSection({
                           setRecipientById((p) => ({ ...p, [brd.id]: e.target.value }))
                         }
                         placeholder="Destinataire..."
-                        className="w-32 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-xs"
+                        className="min-h-[42px] sm:min-h-0 w-36 sm:w-32 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 sm:py-1 text-xs"
                       />
                       <button
                         type="button"
                         disabled={busy}
                         onClick={() => void handleTransmit(brd)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-bold text-white"
+                        className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-2 sm:px-2.5 sm:py-1 text-xs font-bold text-white"
                       >
-                        <Send className="h-3 w-3" />
+                        <Send className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                         Transmettre
                       </button>
                     </div>
@@ -648,9 +649,9 @@ export function BordereauxSection({
                       type="button"
                       disabled={busy}
                       onClick={() => void handleConfirmReceipt(brd)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white"
+                      className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 sm:px-2.5 sm:py-1 text-xs font-bold text-white"
                     >
-                      <CheckCircle2 className="h-3 w-3" />
+                      <CheckCircle2 className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                       Confirmer réception
                     </button>
                   )}
@@ -659,9 +660,9 @@ export function BordereauxSection({
                     <button
                       type="button"
                       onClick={() => void handleOpenPrint(brd)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                      className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 sm:px-2.5 sm:py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
                     >
-                      <Printer className="h-3 w-3" />
+                      <Printer className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                       Imprimer ({brd.printedCount || 0})
                     </button>
                   )}
@@ -676,7 +677,7 @@ export function BordereauxSection({
       {printingBordereau && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4">
           <div className="w-full max-w-2xl rounded-2xl bg-white text-slate-900 p-6 shadow-2xl space-y-4">
-            <div className="flex items-start justify-between border-b border-slate-200 pb-3">
+            <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-3">
               <div>
                 <p className="text-xs font-extrabold tracking-widest uppercase text-amber-700">
                   Ets AMANI · BORDEREAU OFFICIEL
@@ -691,7 +692,7 @@ export function BordereauxSection({
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B192C] px-3 py-1.5 text-xs font-bold text-white"
+                  className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-lg bg-[#0B192C] px-3 py-2 sm:py-1.5 text-xs font-bold text-white"
                 >
                   <Printer className="h-3.5 w-3.5" />
                   Lancer impression
@@ -699,7 +700,7 @@ export function BordereauxSection({
                 <button
                   type="button"
                   onClick={() => setPrintingBordereau(null)}
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold"
+                  className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-300 px-3 py-2 sm:py-1.5 text-xs font-semibold"
                 >
                   Fermer
                 </button>
@@ -877,7 +878,7 @@ export function RapprochementControlSection({
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none">
           {(
             [
               { id: 'a_controler', label: 'À contrôler / rapprocher' },
@@ -889,7 +890,7 @@ export function RapprochementControlSection({
               key={f.id}
               type="button"
               onClick={() => setFilterMode(f.id)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              className={`min-h-[42px] sm:min-h-0 whitespace-nowrap shrink-0 rounded-lg px-3 py-2 sm:py-1.5 text-xs font-semibold transition ${
                 filterMode === f.id
                   ? 'bg-[#0B192C] text-white dark:bg-[#C58B39] dark:text-[#0B192C]'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
@@ -904,7 +905,7 @@ export function RapprochementControlSection({
           <button
             type="button"
             onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+            className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 sm:py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
           >
             <Download className="h-3.5 w-3.5" />
             Exporter rapport CSV
@@ -966,7 +967,7 @@ export function RapprochementControlSection({
                         onChange={(e) =>
                           setSelectedSmsByOp((p) => ({ ...p, [op.id]: e.target.value }))
                         }
-                        className="max-w-[180px] rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-[11px]"
+                        className="min-h-[42px] sm:min-h-0 flex-1 sm:flex-none sm:max-w-[180px] rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 sm:py-1 text-xs sm:text-[11px]"
                       >
                         <option value="">Lier un SMS opérateur...</option>
                         {smsOperations.slice(0, 25).map((s) => (
@@ -983,24 +984,24 @@ export function RapprochementControlSection({
                         onChange={(e) =>
                           setDiscrepancyByOp((p) => ({ ...p, [op.id]: e.target.value }))
                         }
-                        className="w-20 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-1 text-[11px] tabular-nums"
+                        className="min-h-[42px] sm:min-h-0 w-24 sm:w-20 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 sm:py-1 text-xs sm:text-[11px] tabular-nums"
                       />
                       <button
                         type="button"
                         disabled={busyId === op.id}
                         onClick={() => void handleReconcile(op, 'rapproche')}
-                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white"
+                        className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 sm:px-2.5 sm:py-1 text-xs sm:text-[11px] font-bold text-white"
                       >
-                        <ShieldCheck className="h-3 w-3" />
+                        <ShieldCheck className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                         Rapprocher
                       </button>
                       <button
                         type="button"
                         disabled={busyId === op.id}
                         onClick={() => void handleReconcile(op, 'ecart_signale')}
-                        className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 dark:bg-rose-950/40 px-2.5 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300"
+                        className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 sm:px-2.5 sm:py-1 text-xs sm:text-[11px] font-bold text-rose-700 dark:text-rose-300"
                       >
-                        <AlertTriangle className="h-3 w-3" />
+                        <AlertTriangle className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                         Écart
                       </button>
                     </>
@@ -1009,9 +1010,9 @@ export function RapprochementControlSection({
                     <button
                       type="button"
                       onClick={() => onInspectOperation(op)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                      className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 sm:px-2.5 sm:py-1 text-xs sm:text-[11px] font-semibold text-slate-700 dark:text-slate-200"
                     >
-                      <FileCheck2 className="h-3 w-3" />
+                      <FileCheck2 className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
                       Contrôler
                     </button>
                   )}

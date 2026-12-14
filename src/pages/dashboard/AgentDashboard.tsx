@@ -549,21 +549,21 @@ export default function AgentDashboard() {
                   <button
                     type="button"
                     onClick={() => handleSelectView('operations')}
-                    className="h-9 sm:h-8 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-2.5 sm:px-3 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-95 transition whitespace-nowrap shrink-0"
+                    className="h-11 sm:h-8 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-95 transition whitespace-nowrap shrink-0"
                   >
                     Opérations
                   </button>
                   <button
                     type="button"
                     onClick={() => handleSelectView('funds')}
-                    className="h-9 sm:h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
+                    className="h-11 sm:h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 sm:px-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
                   >
                     Fonds
                   </button>
                   <button
                     type="button"
                     onClick={() => handleSelectView('billetage')}
-                    className="h-9 sm:h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
+                    className="h-11 sm:h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 sm:px-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
                   >
                     Billetage
                   </button>
@@ -671,7 +671,7 @@ export default function AgentDashboard() {
                   <button
                     type="button"
                     onClick={() => void handleEnableNotifications()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/60 px-2.5 py-1.5 text-[11px] font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100"
+                    className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/60 px-3 py-2 sm:px-2.5 sm:py-1.5 text-xs sm:text-[11px] font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-100"
                   >
                     <Bell className="h-3.5 w-3.5" />
                     <span>Activer alertes</span>
@@ -681,7 +681,7 @@ export default function AgentDashboard() {
                     type="button"
                     disabled={testNotificationLoading}
                     onClick={() => void handleTestNotification()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100"
+                    className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 px-3 py-2 sm:px-2.5 sm:py-1.5 text-xs sm:text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100"
                   >
                     <Bell className="h-3.5 w-3.5" />
                     <span>{testNotificationLoading ? 'Test...' : 'Alertes actives'}</span>
@@ -692,7 +692,7 @@ export default function AgentDashboard() {
                   type="button"
                   onClick={() => void handleManualCacheSync()}
                   disabled={cacheSyncLoading}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-white hover:opacity-90 disabled:opacity-50"
+                  className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-slate-800 px-3 py-2 sm:py-1.5 text-xs sm:text-[11px] font-bold text-white hover:opacity-90 disabled:opacity-50"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${cacheSyncLoading ? 'animate-spin' : ''}`} />
                   <span>{cacheSyncLoading ? 'Synchro...' : 'Synchroniser'}</span>
@@ -714,7 +714,7 @@ export default function AgentDashboard() {
                 <button
                   type="button"
                   onClick={() => void loadOperations()}
-                  className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1.5 self-start sm:self-auto rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 sm:px-2.5 sm:py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
                   <span>Actualiser</span>
@@ -729,24 +729,25 @@ export default function AgentDashboard() {
                     value={offlineSearchQuery}
                     onChange={(e) => setOfflineSearchQuery(e.target.value)}
                     placeholder="Rechercher (N° opération, client, agence, libellé)..."
-                    className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 pl-9 pr-8 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:bg-white dark:focus:bg-slate-800"
+                    className="h-11 sm:h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 pl-9 pr-10 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:bg-white dark:focus:bg-slate-800"
                   />
                   {offlineSearchQuery && (
                     <button
                       type="button"
                       onClick={() => setOfflineSearchQuery('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                      aria-label="Effacer"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
                   )}
                 </div>
 
-                <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">
+                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
                   <button
                     type="button"
                     onClick={() => setOfflineFilter('all')}
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+                    className={`min-h-[42px] sm:min-h-0 rounded-lg px-3 py-2 sm:px-2.5 sm:py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
                       offlineFilter === 'all'
                         ? 'bg-[#0B192C] text-white dark:bg-[#C58B39] dark:text-[#0B192C]'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
@@ -757,7 +758,7 @@ export default function AgentDashboard() {
                   <button
                     type="button"
                     onClick={() => setOfflineFilter('pending')}
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+                    className={`min-h-[42px] sm:min-h-0 rounded-lg px-3 py-2 sm:px-2.5 sm:py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
                       offlineFilter === 'pending'
                         ? 'bg-amber-600 text-white'
                         : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
@@ -768,7 +769,7 @@ export default function AgentDashboard() {
                   <button
                     type="button"
                     onClick={() => setOfflineFilter('urgent')}
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+                    className={`min-h-[42px] sm:min-h-0 rounded-lg px-3 py-2 sm:px-2.5 sm:py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
                       offlineFilter === 'urgent'
                         ? 'bg-rose-600 text-white'
                         : 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300'
@@ -779,7 +780,7 @@ export default function AgentDashboard() {
                   <button
                     type="button"
                     onClick={() => setOfflineFilter('termine')}
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
+                    className={`min-h-[42px] sm:min-h-0 rounded-lg px-3 py-2 sm:px-2.5 sm:py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 ${
                       offlineFilter === 'termine'
                         ? 'bg-emerald-600 text-white'
                         : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300'
@@ -862,7 +863,7 @@ export default function AgentDashboard() {
                           <button
                             type="button"
                             onClick={() => setSelectedOperationDetail(op)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+                            className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 sm:px-2.5 sm:py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
                           >
                             <Eye className="h-3.5 w-3.5" />
                             <span>Détails</span>
@@ -873,7 +874,7 @@ export default function AgentDashboard() {
                               type="button"
                               disabled={completingId === op.id}
                               onClick={() => void handleMarkComplete(op.id)}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
+                              className="min-h-[42px] sm:min-h-0 inline-flex items-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-emerald-600 px-3.5 py-2 sm:px-3 sm:py-1.5 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 dark:text-white" />
                               <span>{completingId === op.id ? 'Clôture...' : 'Valider'}</span>
@@ -1028,7 +1029,7 @@ export default function AgentDashboard() {
                     <button
                       type="button"
                       onClick={() => setSelectedOperationDetail(null)}
-                      className="rounded-lg bg-slate-900 dark:bg-slate-100 px-4 py-1.5 text-xs font-bold text-white dark:text-slate-900"
+                      className="min-h-[42px] sm:min-h-0 rounded-lg bg-slate-900 dark:bg-slate-100 px-4 py-2 sm:py-1.5 text-xs font-bold text-white dark:text-slate-900"
                     >
                       Fermer
                     </button>
