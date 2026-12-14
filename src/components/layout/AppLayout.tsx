@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  ArrowRight,
   Bell,
   Camera,
   CheckCircle2,
+  Coins,
   Command,
   Loader2,
   LogOut,
@@ -21,9 +23,33 @@ import { useViewportMode } from '../common/FramePhone';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { db } from '../../lib/db';
+import { computeSessionTheoreticalBalance } from '../../services/CashSessionService';
 import { compressImageToDataUrl } from '../../services/UserProfileService';
 import { triggerSyncNow } from '../../services/SyncWorker';
 import { syncPendingSmsOperations } from '../../services/SmsOperationService';
+
+interface CashBannerSummary {
+  loaded: boolean;
+  openCount: number;
+  pendingValidationCount: number;
+  usdOpenCount: number;
+  cdfOpenCount: number;
+  usdTotal: number;
+  cdfTotal: number;
+}
+
+function formatBannerUsd(amount: number): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  return `${safe.toLocaleString('fr-FR', {
+    minimumFractionDigits: safe % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  })} $`;
+}
+
+function formatBannerCdf(amount: number): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  return `${Math.round(safe).toLocaleString('fr-FR')} CDF`;
+}
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -64,6 +90,15 @@ export default function AppLayout({
   const [shortcutFeedback, setShortcutFeedback] = useState<string | null>(null);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
   const [activeOpsCount, setActiveOpsCount] = useState(0);
+  const [cashBanner, setCashBanner] = useState<CashBannerSummary>({
+    loaded: false,
+    openCount: 0,
+    pendingValidationCount: 0,
+    usdOpenCount: 0,
+    cdfOpenCount: 0,
+    usdTotal: 0,
+    cdfTotal: 0,
+  });
   const [isSyncingNow, setIsSyncingNow] = useState(false);
   const [isUpdatingPhoto, setIsUpdatingPhoto] = useState(false);
   const [photoFeedback, setPhotoFeedback] = useState<string | null>(null);
@@ -79,14 +114,17 @@ export default function AppLayout({
   const isOnline = isOnlineProp ?? networkOnline;
 
   const isExternalRole = user?.role === 'client' || user?.role === 'abonne';
+  const showCashSessionBanner =
+    user?.role === 'agent' || user?.role === 'administrateur_agence';
 
   const loadCounts = useCallback(async () => {
     try {
-      const [queue, smsQueue, ops, orders] = await Promise.all([
+      const [queue, smsQueue, ops, orders, cashSessions] = await Promise.all([
         db.syncQueue.where('status').equals('pending').count(),
         db.smsSyncQueue.where('status').equals('pending').count(),
         db.operations.toArray(),
         db.clientOrders.toArray(),
+        showCashSessionBanner ? db.cashSessions.toArray() : Promise.resolve([]),
       ]);
       setPendingSyncCount(queue + smsQueue);
       if (isExternalRole && user?.uid) {
@@ -115,10 +153,52 @@ export default function AppLayout({
         );
         setActiveOpsCount(myOps.length);
       }
+
+      if (showCashSessionBanner && user) {
+        const scopedSessions = cashSessions.filter((s) =>
+          user.role === 'agent'
+            ? s.cashierUid === user.uid
+            : Boolean(user.agencyId) && s.agencyId === user.agencyId
+        );
+        const openSessions = scopedSessions.filter((s) => s.status === 'ouverte');
+        const pendingValidationCount = scopedSessions.filter(
+          (s) => s.status === 'fermee_en_attente' || s.status === 'ecart_signale'
+        ).length;
+
+        const summaries = await Promise.all(
+          openSessions.map((session) => computeSessionTheoreticalBalance(session))
+        );
+
+        let usdOpenCount = 0;
+        let cdfOpenCount = 0;
+        let usdTotal = 0;
+        let cdfTotal = 0;
+
+        openSessions.forEach((session, idx) => {
+          const liveBalance = summaries[idx]?.expectedClosingBalance ?? session.openingBalance ?? 0;
+          if (session.currency === 'USD') {
+            usdOpenCount += 1;
+            usdTotal += liveBalance;
+          } else if (session.currency === 'CDF') {
+            cdfOpenCount += 1;
+            cdfTotal += liveBalance;
+          }
+        });
+
+        setCashBanner({
+          loaded: true,
+          openCount: openSessions.length,
+          pendingValidationCount,
+          usdOpenCount,
+          cdfOpenCount,
+          usdTotal,
+          cdfTotal,
+        });
+      }
     } catch {
       // ignore
     }
-  }, [isExternalRole, user?.agencyId, user?.uid]);
+  }, [activeItem, isExternalRole, showCashSessionBanner, user?.agencyId, user?.role, user?.uid]);
 
   const handleSyncNow = async () => {
     if (isSyncingNow) return;
@@ -390,6 +470,68 @@ export default function AppLayout({
                 isDesktopMode ? 'max-w-[1440px] lg:px-6 pb-20 lg:pb-8' : 'pb-20',
               ].join(' ')}
             >
+              {showCashSessionBanner && cashBanner.loaded && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate?.('billetage')}
+                  className={[
+                    'no-print mb-3 w-full flex items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-xs transition text-left',
+                    cashBanner.openCount > 0
+                      ? 'border-emerald-200/90 dark:border-emerald-800/70 bg-emerald-50/75 dark:bg-emerald-950/35 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/45'
+                      : cashBanner.pendingValidationCount > 0
+                        ? 'border-amber-300/90 dark:border-amber-800/80 bg-amber-50/80 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 hover:bg-amber-100/70'
+                        : 'border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-[#C58B39]/60',
+                  ].join(' ')}
+                  title="Accéder au module Billetage & Sessions de caisse"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={[
+                        'h-2 w-2 rounded-full shrink-0',
+                        cashBanner.openCount > 0
+                          ? 'bg-emerald-500'
+                          : cashBanner.pendingValidationCount > 0
+                            ? 'bg-amber-500'
+                            : 'bg-slate-400',
+                      ].join(' ')}
+                    />
+                    <Coins className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                    <span className="font-semibold tabular-nums truncate">
+                      {cashBanner.openCount === 0
+                        ? cashBanner.pendingValidationCount > 0
+                          ? `Aucune session ouverte · ${cashBanner.pendingValidationCount} clôture(s) à valider`
+                          : 'Aucune session ouverte'
+                        : cashBanner.openCount === 1
+                          ? cashBanner.usdOpenCount === 1
+                            ? `Caisse USD ouverte · ${formatBannerUsd(cashBanner.usdTotal)}`
+                            : `Caisse CDF ouverte · ${formatBannerCdf(cashBanner.cdfTotal)}`
+                          : [
+                              `${cashBanner.openCount} caisses ouvertes`,
+                              cashBanner.usdOpenCount > 0 ? `USD ${formatBannerUsd(cashBanner.usdTotal)}` : null,
+                              cashBanner.cdfOpenCount > 0 ? `CDF ${formatBannerCdf(cashBanner.cdfTotal)}` : null,
+                              cashBanner.pendingValidationCount > 0
+                                ? `${cashBanner.pendingValidationCount} à valider`
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                    </span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold shrink-0 whitespace-nowrap opacity-85">
+                    <span>
+                      {activeItem === 'billetage' || activeItem === 'treasury'
+                        ? 'Billetage actif'
+                        : cashBanner.openCount === 0
+                          ? 'Ouvrir'
+                          : 'Billetage'}
+                    </span>
+                    {activeItem !== 'billetage' && activeItem !== 'treasury' && (
+                      <ArrowRight className="h-3 w-3" />
+                    )}
+                  </span>
+                </button>
+              )}
+
               {children}
 
               <footer className="no-print hidden sm:flex items-center justify-between mt-8 border-t border-slate-200/80 dark:border-slate-800/80 pt-3 pb-1 text-[11px] text-slate-500 dark:text-slate-400">

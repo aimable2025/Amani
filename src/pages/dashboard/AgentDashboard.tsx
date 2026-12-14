@@ -139,11 +139,6 @@ export default function AgentDashboard() {
   const [offlineSearchQuery, setOfflineSearchQuery] = useState('');
   const [selectedOperationDetail, setSelectedOperationDetail] = useState<Operation | null>(null);
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
-  const [cashIndicator, setCashIndicator] = useState<{
-    openSessionsCount: number;
-    physicalCashUSD: number;
-    physicalCashCDF: number;
-  }>({ openSessionsCount: 0, physicalCashUSD: 0, physicalCashCDF: 0 });
 
   const loadOperations = async () => {
     if (!user) return;
@@ -173,10 +168,8 @@ export default function AgentDashboard() {
       setCacheSummary(summary);
       setCacheMetadata(getCacheMetadata());
 
-      const [allRep, mySessions, myStocks, scopedOrders] = await Promise.all([
+      const [allRep, scopedOrders] = await Promise.all([
         db.reports.toArray(),
-        db.cashSessions.where('cashierUid').equals(user.uid).toArray(),
-        db.agentFundStocks.where('agentId').equals(user.uid).toArray(),
         fetchScopedClientOrders(user, false),
       ]);
 
@@ -184,19 +177,6 @@ export default function AgentDashboard() {
         (r) => r.createdBy === user.uid && (r.status === 'retourne' || r.status === 'brouillon')
       );
       setPendingReportsBadge(myAlerts.length);
-
-      const openSessions = mySessions.filter((s) => s.status === 'ouverte');
-      const usdStock = myStocks
-        .filter((s) => s.currency === 'USD')
-        .reduce((sum, s) => sum + (s.physicalCashAvailable || 0), 0);
-      const cdfStock = myStocks
-        .filter((s) => s.currency === 'CDF')
-        .reduce((sum, s) => sum + (s.physicalCashAvailable || 0), 0);
-      setCashIndicator({
-        openSessionsCount: openSessions.length,
-        physicalCashUSD: usdStock,
-        physicalCashCDF: cdfStock,
-      });
 
       const actionableOrders = scopedOrders.filter(
         (o) =>
@@ -560,31 +540,9 @@ export default function AgentDashboard() {
                     <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
                     <span className="truncate">{agencyLabel || user?.agencyId || 'Agence locale'}</span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-0.5">
-                    <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
-                      Bonjour, {user?.displayName?.split(' ')[0] || 'Agent'}
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectView('billetage')}
-                      className={[
-                        'inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition tabular-nums whitespace-nowrap',
-                        cashIndicator.openSessionsCount > 0
-                          ? 'border-emerald-200/80 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300'
-                          : 'border-amber-200/80 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300',
-                      ].join(' ')}
-                      title="Ouvrir le billetage et les sessions de caisse"
-                    >
-                      <Coins className="h-3 w-3 shrink-0" />
-                      <span>
-                        {cashIndicator.openSessionsCount > 0
-                          ? `Caisse ouverte (${cashIndicator.openSessionsCount}) · $${cashIndicator.physicalCashUSD.toLocaleString('fr-FR')}`
-                          : cashIndicator.physicalCashUSD > 0 || cashIndicator.physicalCashCDF > 0
-                            ? `Cash $${cashIndicator.physicalCashUSD.toLocaleString('fr-FR')} · ${cashIndicator.physicalCashCDF.toLocaleString('fr-FR')} CDF`
-                            : 'Caisse fermée · Ouvrir'}
-                      </span>
-                    </button>
-                  </div>
+                  <h2 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight mt-0.5">
+                    Bonjour, {user?.displayName?.split(' ')[0] || 'Agent'}
+                  </h2>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">

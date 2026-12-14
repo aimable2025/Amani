@@ -24,7 +24,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import AppLayout from '../../components/layout/AppLayout';
-import DashboardModuleCard from '../../components/dashboard/DashboardModuleCard';
+import DashboardModuleCard, {
+  type DashboardBadgeTone,
+} from '../../components/dashboard/DashboardModuleCard';
 import DashboardModuleGrid from '../../components/dashboard/DashboardModuleGrid';
 import WorkspaceNavigationHeader from '../../components/dashboard/WorkspaceNavigationHeader';
 import DashboardToolbar, {
@@ -47,6 +49,7 @@ import CommandesClientsModule from './components/CommandesClientsModule';
 import FinancialSupervisionModule from './components/FinancialSupervisionModule';
 import UserDatabaseModule from './components/UserDatabaseModule';
 import UnifiedExecutiveOverview from '../../components/dashboard/UnifiedExecutiveOverview';
+import { db } from '../../lib/db';
 import { getAgencies, type Agency } from '../../services/AgencyService';
 import { startFinancialNotificationWatcher } from '../../services/LocalNotificationService';
 import {
@@ -332,6 +335,9 @@ export default function AdministrateurSystemeDashboard() {
   const [activeView, setActiveView] = useState<ActiveView>('overview');
   const [systemUsers, setSystemUsers] = useState<ManagedUser[]>([]);
   const [agencies, setAgencies] = useState<Agency[]>([]);
+  const [openAnomaliesCount, setOpenAnomaliesCount] = useState(0);
+  const [pendingTransfersCount, setPendingTransfersCount] = useState(0);
+  const [pendingReportsCount, setPendingReportsCount] = useState(0);
   const [usersRefreshTrigger, setUsersRefreshTrigger] = useState(0);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [moduleSearch, setModuleSearch] = useState('');
@@ -379,12 +385,24 @@ export default function AdministrateurSystemeDashboard() {
 
   const fetchUsers = async () => {
     try {
-      const [list, agencyList] = await Promise.all([
+      const [list, agencyList, anomaliesList, transfersList, reportsList] = await Promise.all([
         getAllSystemUsers(),
         getAgencies(),
+        db.financialAnomalies.toArray(),
+        db.interAgencyTransfers.toArray(),
+        db.reports.toArray(),
       ]);
       setSystemUsers(list);
       setAgencies(agencyList);
+      setOpenAnomaliesCount(anomaliesList.filter((a) => a.status !== 'cloturee').length);
+      setPendingTransfersCount(
+        transfersList.filter((t) => t.status === 'en_attente_validation').length
+      );
+      setPendingReportsCount(
+        reportsList.filter(
+          (r) => r.status === 'soumis' || r.status === 'en_examen' || r.status === 'retourne'
+        ).length
+      );
       setUsersRefreshTrigger((prev) => prev + 1);
     } catch {
       // ignore
@@ -635,33 +653,59 @@ export default function AdministrateurSystemeDashboard() {
                   );
                 }
 
+                const pendingRegistrationsCount = systemUsers.filter(
+                  (u) => !u.isApproved && u.status !== 'rejected'
+                ).length;
+
+                const getSystemBadgeMeta = (
+                  mod: (typeof SYSTEM_MODULE_CARDS)[number]
+                ): { label: string; tone: DashboardBadgeTone } | undefined => {
+                  if (mod.id === 'audit' && openAnomaliesCount > 0) {
+                    return { label: `${openAnomaliesCount}`, tone: 'danger' };
+                  }
+                  if (mod.id === 'registrations' && pendingRegistrationsCount > 0) {
+                    return { label: `${pendingRegistrationsCount}`, tone: 'warning' };
+                  }
+                  if (mod.id === 'transfers' && pendingTransfersCount > 0) {
+                    return { label: `${pendingTransfersCount}`, tone: 'warning' };
+                  }
+                  if (mod.id === 'reports' && pendingReportsCount > 0) {
+                    return { label: `${pendingReportsCount}`, tone: 'warning' };
+                  }
+                  if (mod.id === 'users' && systemUsers.length > 0) {
+                    return { label: `${systemUsers.length}`, tone: 'neutral' };
+                  }
+                  if (mod.id === 'agencies' && agencies.length > 0) {
+                    return { label: `${agencies.length}`, tone: 'neutral' };
+                  }
+                  return mod.badge ? { label: mod.badge, tone: 'neutral' } : undefined;
+                };
+
                 return (
                   <DashboardModuleGrid
                     columns={4}
                     layout={viewMode === 'list' ? 'list' : 'grid'}
                   >
-                    {filteredModules.map((item) => (
-                      <DashboardModuleCard
-                        key={item.id}
-                        title={item.title}
-                        shortTitle={item.shortTitle}
-                        description={item.description}
-                        icon={item.icon}
-                        variant={item.variant}
-                        badge={
-                          item.id === 'users'
-                            ? `${systemUsers.length}`
-                            : item.id === 'agencies'
-                              ? `${agencies.length}`
-                              : item.badge
-                        }
-                        layout={viewMode === 'list' ? 'list' : 'tile'}
-                        onClick={() => {
-                          setActiveView(item.id);
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                      />
-                    ))}
+                    {filteredModules.map((item) => {
+                      const badgeMeta = getSystemBadgeMeta(item);
+                      return (
+                        <DashboardModuleCard
+                          key={item.id}
+                          title={item.title}
+                          shortTitle={item.shortTitle}
+                          description={item.description}
+                          icon={item.icon}
+                          variant={item.variant}
+                          badge={badgeMeta?.label}
+                          badgeTone={badgeMeta?.tone}
+                          layout={viewMode === 'list' ? 'list' : 'tile'}
+                          onClick={() => {
+                            setActiveView(item.id);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                        />
+                      );
+                    })}
                   </DashboardModuleGrid>
                 );
               })()}

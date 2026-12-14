@@ -1,6 +1,8 @@
 import type { LucideIcon } from 'lucide-react';
 import { ArrowRight, Lock } from 'lucide-react';
 
+export type DashboardBadgeTone = 'neutral' | 'warning' | 'danger' | 'success';
+
 export interface DashboardModuleCardProps {
   title: string;
   shortTitle?: string;
@@ -10,6 +12,7 @@ export interface DashboardModuleCardProps {
   disabled?: boolean;
   locked?: boolean;
   badge?: string;
+  badgeTone?: DashboardBadgeTone;
   variant?: 'default' | 'primary' | 'success' | 'warning' | 'danger';
   showArrow?: boolean;
   layout?: 'tile' | 'list' | 'detailed';
@@ -19,24 +22,30 @@ export interface DashboardModuleCardProps {
 const variantStyles = {
   default: {
     icon: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200',
-    badge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
   },
   primary: {
     icon: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300',
-    badge: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300',
   },
   success: {
     icon: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
-    badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
   },
   warning: {
     icon: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
-    badge: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
   },
   danger: {
     icon: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300',
-    badge: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300',
   },
+};
+
+const badgeToneStyles: Record<DashboardBadgeTone, string> = {
+  neutral:
+    'bg-slate-100 text-slate-600 border border-slate-200/90 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700/80',
+  warning:
+    'bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950/85 dark:text-amber-200 dark:border-amber-700/80',
+  danger:
+    'bg-rose-100 text-rose-800 border border-rose-300 dark:bg-rose-950/85 dark:text-rose-200 dark:border-rose-700/80',
+  success:
+    'bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-950/85 dark:text-emerald-200 dark:border-emerald-700/80',
 };
 
 export default function DashboardModuleCard({
@@ -48,6 +57,7 @@ export default function DashboardModuleCard({
   disabled = false,
   locked = false,
   badge,
+  badgeTone = 'neutral',
   variant = 'default',
   showArrow = true,
   layout = 'tile',
@@ -96,7 +106,7 @@ export default function DashboardModuleCard({
             <span
               className={[
                 'rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide tabular-nums',
-                variantStyles[variant].badge,
+                badgeToneStyles[badgeTone],
               ].join(' ')}
             >
               {badge}
@@ -139,7 +149,7 @@ export default function DashboardModuleCard({
         <span
           className={[
             'absolute top-1.5 right-1.5 sm:top-2.5 sm:right-2.5 rounded px-1.5 py-0.5 text-[9px] sm:text-[10px] font-bold tabular-nums leading-none',
-            variantStyles[variant].badge,
+            badgeToneStyles[badgeTone],
           ].join(' ')}
         >
           {badge}

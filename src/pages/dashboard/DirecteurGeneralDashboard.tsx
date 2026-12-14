@@ -3,10 +3,10 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   ArrowRight,
+  Banknote,
   Building2,
   CheckCircle2,
   ClipboardCheck,
-  DollarSign,
   FileText,
   Grid2X2,
   ShieldCheck,
@@ -18,7 +18,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import AppLayout from '../../components/layout/AppLayout';
-import DashboardModuleCard from '../../components/dashboard/DashboardModuleCard';
+import DashboardModuleCard, {
+  type DashboardBadgeTone,
+} from '../../components/dashboard/DashboardModuleCard';
 import DashboardModuleGrid from '../../components/dashboard/DashboardModuleGrid';
 import WorkspaceNavigationHeader from '../../components/dashboard/WorkspaceNavigationHeader';
 import DashboardToolbar, {
@@ -82,6 +84,7 @@ export default function DirecteurGeneralDashboard() {
   const [totalBilletageUSD, setTotalBilletageUSD] = useState(0);
   const [totalBilletageCDF, setTotalBilletageCDF] = useState(0);
   const [virtualCreditUSD, setVirtualCreditUSD] = useState(0);
+  const [virtualCreditCDF, setVirtualCreditCDF] = useState(0);
   const [openCashSessionsCount, setOpenCashSessionsCount] = useState(0);
   const [pendingCashValidationCount, setPendingCashValidationCount] = useState(0);
   const [openAnomaliesCount, setOpenAnomaliesCount] = useState(0);
@@ -126,7 +129,8 @@ export default function DirecteurGeneralDashboard() {
       setTotalBilletageUSD(liquidity.physicalCashUSD);
       setTotalBilletageCDF(liquidity.physicalCashCDF);
       setVirtualCreditUSD(liquidity.virtualCreditUSD);
-      setOpenCashSessionsCount(liquidity.openSessionsCount + liquidity.pendingCloseSessionsCount);
+      setVirtualCreditCDF(liquidity.virtualCreditCDF);
+      setOpenCashSessionsCount(liquidity.openSessionsCount);
       setPendingCashValidationCount(liquidity.pendingCloseSessionsCount);
       setOpenAnomaliesCount(anomaliesList.filter((a) => a.status !== 'cloturee').length);
 
@@ -356,29 +360,47 @@ export default function DirecteurGeneralDashboard() {
     }
   };
 
-  const getModuleBadge = (mod: DgModuleItem): string | undefined => {
-    if (mod.id === 'registration-requests' && metrics.pendingRegistrations > 0) {
-      return `${metrics.pendingRegistrations}`;
+  const getModuleBadgeMeta = (
+    mod: DgModuleItem
+  ): { label: string; tone: DashboardBadgeTone } | undefined => {
+    if (mod.id === 'audit-logs' && openAnomaliesCount > 0) {
+      return { label: `${openAnomaliesCount}`, tone: 'danger' };
     }
-    if (mod.id === 'reports-center' && metrics.pendingReports > 0) {
-      return `${metrics.pendingReports}`;
+    if (mod.id === 'registration-requests' && metrics.pendingRegistrations > 0) {
+      return { label: `${metrics.pendingRegistrations}`, tone: 'warning' };
     }
     if (mod.id === 'inter-agency-transfers' && metrics.pendingTransfers > 0) {
-      return `${metrics.pendingTransfers}`;
+      return { label: `${metrics.pendingTransfers}`, tone: 'warning' };
     }
-    if (mod.id === 'salaries-management' && pendingSalaryClaimsCount > 0) {
-      return `${pendingSalaryClaimsCount}`;
+    if (mod.id === 'billetage' && pendingCashValidationCount > 0) {
+      return { label: `${pendingCashValidationCount}`, tone: 'warning' };
     }
-    if (mod.id === 'operations-management' && metrics.activeOps > 0) {
-      return `${metrics.activeOps}`;
+    if (mod.id === 'reports-center') {
+      const pendingRepTotal = metrics.pendingReports + metrics.returnedReports;
+      if (pendingRepTotal > 0) {
+        return { label: `${pendingRepTotal}`, tone: 'warning' };
+      }
+      return mod.badge ? { label: mod.badge, tone: 'neutral' } : undefined;
+    }
+    if (mod.id === 'salaries-management') {
+      if (pendingSalaryClaimsCount > 0) {
+        return { label: `${pendingSalaryClaimsCount}`, tone: 'warning' };
+      }
+      return mod.badge ? { label: mod.badge, tone: 'neutral' } : undefined;
     }
     if (mod.id === 'client-orders' && pendingClientOrdersCount > 0) {
-      return `${pendingClientOrdersCount}`;
+      return { label: `${pendingClientOrdersCount}`, tone: 'warning' };
+    }
+    if (mod.id === 'operations-management' && metrics.activeOps > 0) {
+      return { label: `${metrics.activeOps}`, tone: 'neutral' };
     }
     if (mod.id === 'users-database' && users.length > 0) {
-      return `${users.length}`;
+      return { label: `${users.length}`, tone: 'neutral' };
     }
-    return mod.badge;
+    if (mod.id === 'agencies' && agencies.length > 0) {
+      return { label: `${agencies.length}`, tone: 'neutral' };
+    }
+    return mod.badge ? { label: mod.badge, tone: 'neutral' } : undefined;
   };
 
   const renderModuleItems = (items: DgModuleItem[]) => {
@@ -387,19 +409,23 @@ export default function DirecteurGeneralDashboard() {
         columns={4}
         layout={viewMode === 'list' ? 'list' : 'grid'}
       >
-        {items.map((item) => (
-          <DashboardModuleCard
-            key={item.id}
-            title={item.title}
-            shortTitle={item.shortTitle}
-            description={item.description}
-            icon={item.icon}
-            variant={item.variant}
-            badge={getModuleBadge(item)}
-            layout={viewMode === 'list' ? 'list' : 'tile'}
-            onClick={() => handleOpenModule(item.id)}
-          />
-        ))}
+        {items.map((item) => {
+          const badgeMeta = getModuleBadgeMeta(item);
+          return (
+            <DashboardModuleCard
+              key={item.id}
+              title={item.title}
+              shortTitle={item.shortTitle}
+              description={item.description}
+              icon={item.icon}
+              variant={item.variant}
+              badge={badgeMeta?.label}
+              badgeTone={badgeMeta?.tone}
+              layout={viewMode === 'list' ? 'list' : 'tile'}
+              onClick={() => handleOpenModule(item.id)}
+            />
+          );
+        })}
       </DashboardModuleGrid>
     );
   };
@@ -562,12 +588,20 @@ export default function DirecteurGeneralDashboard() {
                     <button
                       type="button"
                       onClick={() => handleOpenModule('billetage')}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200/80 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/40 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/50 transition tabular-nums whitespace-nowrap"
+                      className={[
+                        'inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition tabular-nums whitespace-nowrap',
+                        pendingCashValidationCount > 0
+                          ? 'border-amber-300/90 dark:border-amber-700/80 bg-amber-50/80 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 hover:bg-amber-100/80'
+                          : 'border-emerald-200/80 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/50',
+                      ].join(' ')}
                       title="Ouvrir les sessions de caisse et billetage"
                     >
                       <Wallet className="h-3 w-3 shrink-0" />
                       <span>
-                        Caisse ${totalBilletageUSD.toLocaleString('fr-FR')} · {totalBilletageCDF.toLocaleString('fr-FR')} CDF ({openCashSessionsCount})
+                        {openCashSessionsCount} session{openCashSessionsCount > 1 ? 's' : ''} ouverte{openCashSessionsCount > 1 ? 's' : ''}
+                        {pendingCashValidationCount > 0
+                          ? ` · ${pendingCashValidationCount} à valider`
+                          : ''}
                       </span>
                     </button>
                   </div>
@@ -646,109 +680,172 @@ export default function DirecteurGeneralDashboard() {
               </section>
             )}
 
-            {/* NIVEAU 1 : Situation générale (KPIs unifiés et non redondants) */}
-            <section aria-label="Situation générale" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-              <button
-                type="button"
-                onClick={() => handleOpenModule('billetage')}
-                className="text-left rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 hover:border-[#C58B39]/60 transition"
-              >
-                <div className="flex items-center justify-between text-slate-400">
-                  <span className="text-[10px] font-bold uppercase tracking-wider">Caisse USD</span>
-                  <DollarSign className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                </div>
-                <p className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white truncate">
-                  ${totalBilletageUSD.toLocaleString('fr-FR')}
-                </p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
-                  {totalBilletageCDF.toLocaleString('fr-FR')} CDF · Virtuel ${virtualCreditUSD.toLocaleString('fr-FR')} ({openCashSessionsCount} caisse{openCashSessionsCount > 1 ? 's' : ''})
-                </p>
-              </button>
+            {/* NIVEAU 1 : Binôme financier calibré (Cash Physique USD/CDF & Crédit Virtuel USD/CDF) */}
+            <section aria-label="Situation financière multi-devises" className="space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleOpenModule('billetage')}
+                  className="text-left rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 hover:border-[#C58B39]/60 transition"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
+                        <Banknote className="h-3.5 w-3.5" />
+                      </span>
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 truncate">
+                        Cash Physique
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                      USD | CDF · {openCashSessionsCount} ouverte{openCashSessionsCount > 1 ? 's' : ''}
+                    </span>
+                  </div>
+                  <div className="mt-2.5 space-y-1.5 border-t border-slate-100 dark:border-slate-800 pt-2">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 shrink-0">
+                        USD
+                      </span>
+                      <span className="text-base sm:text-lg font-black tabular-nums text-emerald-700 dark:text-emerald-400">
+                        {totalBilletageUSD.toLocaleString('fr-FR')} $
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 shrink-0">
+                        CDF
+                      </span>
+                      <span className="text-base sm:text-lg font-black tabular-nums text-slate-900 dark:text-white">
+                        {Math.round(totalBilletageCDF).toLocaleString('fr-FR')} CDF
+                      </span>
+                    </div>
+                  </div>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => handleOpenModule('agencies')}
-                className="text-left rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 hover:border-[#C58B39]/60 transition"
-              >
-                <div className="flex items-center justify-between text-slate-400">
-                  <span className="text-[10px] font-bold uppercase tracking-wider">Agences</span>
-                  <Building2 className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                </div>
-                <p className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white">
-                  {metrics.activeAgenciesCount}
-                </p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
-                  {metrics.agencyAdmins} admin(s) actifs
-                </p>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenModule('financial-supervision')}
+                  className="text-left rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 hover:border-[#C58B39]/60 transition"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400">
+                        <Wallet className="h-3.5 w-3.5" />
+                      </span>
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200 truncate">
+                        Crédit Virtuel
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                      USD | CDF{smsReconciliationRate !== null ? ` · SMS ${smsReconciliationRate}%` : ''}
+                    </span>
+                  </div>
+                  <div className="mt-2.5 space-y-1.5 border-t border-slate-100 dark:border-slate-800 pt-2">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 shrink-0">
+                        USD
+                      </span>
+                      <span className="text-base sm:text-lg font-black tabular-nums text-blue-700 dark:text-blue-400">
+                        {virtualCreditUSD.toLocaleString('fr-FR')} $
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 shrink-0">
+                        CDF
+                      </span>
+                      <span className="text-base sm:text-lg font-black tabular-nums text-slate-900 dark:text-white">
+                        {Math.round(virtualCreditCDF).toLocaleString('fr-FR')} CDF
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              </div>
 
-              <button
-                type="button"
-                onClick={() => handleOpenModule('agents-management')}
-                className="text-left rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 hover:border-[#C58B39]/60 transition"
-              >
-                <div className="flex items-center justify-between text-slate-400">
-                  <span className="text-[10px] font-bold uppercase tracking-wider">Agents</span>
-                  <Users className="h-3.5 w-3.5 text-slate-600 dark:text-slate-300" />
-                </div>
-                <p className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white">
-                  {metrics.activeAgents}
-                </p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
-                  {metrics.clientsAndSubscribers} clients/abonnés
-                </p>
-              </button>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleOpenModule('agencies')}
+                  className="text-left rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 hover:border-[#C58B39]/60 transition"
+                >
+                  <div className="flex items-center justify-between text-slate-400">
+                    <span className="text-[10px] font-bold uppercase tracking-wider">Agences</span>
+                    <Building2 className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                  </div>
+                  <p className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white">
+                    {metrics.activeAgenciesCount}
+                  </p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                    {metrics.agencyAdmins} admin(s) actifs
+                  </p>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => handleOpenModule('operations-management')}
-                className="text-left rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 hover:border-[#C58B39]/60 transition"
-              >
-                <div className="flex items-center justify-between text-slate-400">
-                  <span className="text-[10px] font-bold uppercase tracking-wider">Missions</span>
-                  <Activity className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-                </div>
-                <p className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white">
-                  {metrics.activeOps}
-                </p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
-                  {metrics.completedOps} terminée(s)
-                </p>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenModule('agents-management')}
+                  className="text-left rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 hover:border-[#C58B39]/60 transition"
+                >
+                  <div className="flex items-center justify-between text-slate-400">
+                    <span className="text-[10px] font-bold uppercase tracking-wider">Agents</span>
+                    <Users className="h-3.5 w-3.5 text-slate-600 dark:text-slate-300" />
+                  </div>
+                  <p className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white">
+                    {metrics.activeAgents}
+                  </p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                    {metrics.clientsAndSubscribers} clients/abonnés
+                  </p>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => handleOpenModule('inter-agency-transfers')}
-                className="text-left rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 hover:border-[#C58B39]/60 transition"
-              >
-                <div className="flex items-center justify-between text-slate-400">
-                  <span className="text-[10px] font-bold uppercase tracking-wider">Transferts</span>
-                  <ArrowLeftRight className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
-                </div>
-                <p className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white">
-                  {metrics.pendingTransfers}
-                </p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
-                  {metrics.totalTransfers} au total
-                </p>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenModule('operations-management')}
+                  className="text-left rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 hover:border-[#C58B39]/60 transition"
+                >
+                  <div className="flex items-center justify-between text-slate-400">
+                    <span className="text-[10px] font-bold uppercase tracking-wider">Missions</span>
+                    <Activity className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                  </div>
+                  <p className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white">
+                    {metrics.activeOps}
+                  </p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                    {metrics.completedOps} terminée(s)
+                  </p>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => handleOpenModule('reports-center')}
-                className="text-left rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 hover:border-[#C58B39]/60 transition"
-              >
-                <div className="flex items-center justify-between text-slate-400">
-                  <span className="text-[10px] font-bold uppercase tracking-wider">Rapports</span>
-                  <FileText className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                </div>
-                <p className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white">
-                  {reports.length}
-                </p>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
-                  {metrics.pendingReports} à valider
-                </p>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenModule('inter-agency-transfers')}
+                  className="text-left rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 hover:border-[#C58B39]/60 transition"
+                >
+                  <div className="flex items-center justify-between text-slate-400">
+                    <span className="text-[10px] font-bold uppercase tracking-wider">Transferts</span>
+                    <ArrowLeftRight className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                  </div>
+                  <p className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white">
+                    {metrics.pendingTransfers}
+                  </p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                    {metrics.totalTransfers} au total
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleOpenModule('reports-center')}
+                  className="col-span-2 sm:col-span-1 text-left rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 hover:border-[#C58B39]/60 transition"
+                >
+                  <div className="flex items-center justify-between text-slate-400">
+                    <span className="text-[10px] font-bold uppercase tracking-wider">Rapports</span>
+                    <FileText className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                  </div>
+                  <p className="mt-1 text-lg font-black tabular-nums text-slate-900 dark:text-white">
+                    {reports.length}
+                  </p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                    {metrics.pendingReports} à valider
+                  </p>
+                </button>
+              </div>
             </section>
 
             {/* Grille unifiée de modules (sans titres de groupes) */}
