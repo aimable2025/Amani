@@ -20,6 +20,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { getDashboardRoute } from '../../utils/roleRedirect';
 import BiometricAuthModal from '../../components/auth/BiometricAuthModal';
+import OfficialLogo from '../../components/common/OfficialLogo';
 import {
   getEnrolledBiometricAgents,
   verifyBiometricIdentity,
@@ -249,14 +250,8 @@ export default function LoginPage() {
         />
 
         <div className="relative z-10 mx-auto flex max-w-sm flex-col items-center">
-          {/* Conteneur du logo officiel à contraste élevé */}
-          <div className="mb-3.5 flex h-20 w-20 items-center justify-center rounded-2xl bg-slate-900/90 p-2.5 shadow-2xl ring-1 ring-white/15 backdrop-blur-md">
-            <img
-              src="/logo.png"
-              alt="Logo officiel Ets AMANI"
-              className="h-full w-full object-contain drop-shadow-md"
-            />
-          </div>
+          {/* Conteneur du logo officiel unique Ets AMANI */}
+          <OfficialLogo size="xl" className="mb-3.5 h-20 w-20 shadow-2xl ring-1 ring-white/20" />
 
           <h1 className="text-2xl font-black tracking-tight text-white">
             Ets AMANI

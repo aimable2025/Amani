@@ -25,6 +25,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import ActorBadge from '../../../components/common/ActorBadge';
+import OfficialLogo from '../../../components/common/OfficialLogo';
 import { useAuth } from '../../../contexts/AuthContext';
 import type {
   LocalSalaryAdvance,
@@ -651,11 +652,7 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
       <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm space-y-4">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-3.5">
-            <img
-              src="/logo.png"
-              alt="Ets AMANI"
-              className="h-11 w-11 shrink-0 object-contain rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1 shadow-xs"
-            />
+            <OfficialLogo size="md" className="h-11 w-11" />
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">

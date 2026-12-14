@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronUp,
   ClipboardCheck,
-  Coins,
   Copy,
   Download,
   Eye,
@@ -32,6 +31,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { CashSessionStepper } from '../../../components/common/InternalControlStepper';
 import ActorBadge from '../../../components/common/ActorBadge';
+import OfficialLogo from '../../../components/common/OfficialLogo';
 import UserAvatar from '../../../components/common/UserAvatar';
 import type { LocalCashSession } from '../../../lib/db';
 import { formatCompactUserName } from '../../../utils/userNameFormat';
@@ -126,7 +126,6 @@ const DEFAULT_CDF_DENOMINATIONS: number[] = [
 
 const ADJUSTMENT_STORAGE_KEY = 'ets-amani-billetage-quick-adjustment';
 const GAP_HISTORY_STORAGE_KEY = 'ets-amani-billetage-gap-history';
-const ETS_AMANI_LOGO_SRC = '/logo.png';
 
 function generateLocalId(value: number): string {
   return `denomination_${value}`;
@@ -853,9 +852,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
       <div className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-4 sm:px-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
-              <Coins className="h-5 w-5 text-slate-600 dark:text-slate-300" />
-            </div>
+            <OfficialLogo size="md" />
             <div className="min-w-0">
               <h2 className="truncate text-lg font-bold text-slate-900 dark:text-white">
                 Billetage & Caisse
@@ -2206,11 +2203,7 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
           <div className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div className="flex items-center gap-3 min-w-0">
-                <img
-                  src="/logo.png"
-                  alt="Ets AMANI"
-                  className="h-10 w-10 object-contain rounded-lg border border-slate-200 dark:border-slate-700 bg-white p-1 shrink-0"
-                />
+                <OfficialLogo size="md" />
                 <div className="min-w-0">
                   <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
                     Fiche Officielle de Billetage ({detailBilletage.currency})

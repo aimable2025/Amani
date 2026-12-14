@@ -17,6 +17,7 @@ import { useViewportMode } from '../common/FramePhone';
 import UserAvatar from '../common/UserAvatar';
 import { formatCompactUserName } from '../../utils/userNameFormat';
 import HeaderChatSearch, { type ChatNavigationTarget } from '../common/HeaderChatSearch';
+import OfficialLogo from '../common/OfficialLogo';
 
 interface HeaderProps {
   title?: string;
@@ -89,9 +90,7 @@ export default function Header({
           )}
 
           <div className="flex items-center gap-2 min-w-0">
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#C58B39] text-[#0B192C] font-black text-xs lg:hidden">
-              EA
-            </div>
+            <OfficialLogo size="xs" className="lg:hidden" />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 min-w-0">
                 <h1 className="truncate text-sm font-bold tracking-tight text-slate-900 dark:text-white">

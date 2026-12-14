@@ -38,6 +38,7 @@ import {
   OperationWorkflowStepper,
 } from '../../../components/common/InternalControlStepper';
 import ActorBadge from '../../../components/common/ActorBadge';
+import OfficialLogo from '../../../components/common/OfficialLogo';
 import type { AppUser } from '../../../types/auth';
 import type { Bordereau, BordereauType, Operation } from '../../../types/operation';
 import {
@@ -800,18 +801,21 @@ export function BordereauxSection({
       {printingBordereau && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4">
           <div className="w-full max-w-2xl rounded-2xl bg-white text-slate-900 p-6 shadow-2xl space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-3">
-              <div>
-                <p className="text-xs font-extrabold tracking-widest uppercase text-amber-700">
-                  Ets AMANI · BORDEREAU OFFICIEL
-                </p>
-                <h3 className="font-mono text-lg font-black tabular-nums">{printingBordereau.bordereauNumber}</h3>
-                <p className="text-xs text-slate-600">
-                  Agence : {printingBordereau.agencyName} · Date :{' '}
-                  <span className="font-mono tabular-nums">
-                    {new Date(printingBordereau.createdAt).toLocaleString('fr-FR')}
-                  </span>
-                </p>
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <OfficialLogo size="lg" />
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold tracking-widest uppercase text-amber-700">
+                    Ets AMANI · BORDEREAU OFFICIEL
+                  </p>
+                  <h3 className="font-mono text-lg font-black tabular-nums">{printingBordereau.bordereauNumber}</h3>
+                  <p className="text-xs text-slate-600">
+                    Agence : {printingBordereau.agencyName} · Date :{' '}
+                    <span className="font-mono tabular-nums">
+                      {new Date(printingBordereau.createdAt).toLocaleString('fr-FR')}
+                    </span>
+                  </p>
+                </div>
               </div>
               <div className="flex items-center gap-2 print:hidden">
                 <button

@@ -32,6 +32,7 @@ import {
 import { Capacitor } from '@capacitor/core';
 import { useAuth } from '../../../contexts/AuthContext';
 import UserAvatar from '../../../components/common/UserAvatar';
+import OfficialLogo from '../../../components/common/OfficialLogo';
 import { getAllSystemUsers, type ManagedUser } from '../../../services/SystemUserService';
 import {
   getAgencies,
@@ -679,11 +680,7 @@ export default function InternalNumbersModule({
       {/* En-tête Principal */}
       <div className="flex flex-col gap-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-4 sm:p-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
-          <img
-            src="/logo.png"
-            alt="Ets AMANI"
-            className="h-11 w-11 shrink-0 object-contain rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1 shadow-xs"
-          />
+          <OfficialLogo size="md" className="h-11 w-11" />
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">

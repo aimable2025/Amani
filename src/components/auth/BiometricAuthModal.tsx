@@ -27,6 +27,7 @@ import {
   type EnrolledBiometricAgent,
 } from '../../services/BiometricAuthService';
 import type { AppUser } from '../../types/auth';
+import OfficialLogo from '../common/OfficialLogo';
 
 interface BiometricAuthModalProps {
   isOpen: boolean;
@@ -346,11 +347,7 @@ export default function BiometricAuthModal({
         {/* En-tête avec logo officiel Ets AMANI */}
         <div className="relative z-10 px-6 pt-6 pb-4 border-b border-slate-800/80">
           <div className="flex items-center gap-3">
-            <img
-              src="/logo.png"
-              alt="Ets AMANI"
-              className="h-11 w-11 shrink-0 object-contain rounded-xl border border-slate-700 bg-white p-1 shadow-md"
-            />
+            <OfficialLogo size="md" className="h-11 w-11 shadow-md border-slate-700" />
             <div className="pr-8">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-base font-extrabold tracking-tight text-white">

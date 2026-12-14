@@ -6,7 +6,6 @@ import {
   Save,
   ShieldAlert,
   Sliders,
-  Sparkles,
   ToggleLeft,
   ToggleRight,
   X,
@@ -15,6 +14,7 @@ import { useEffect, useState } from 'react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db as firestoreDb } from '../../../lib/firebase';
 import { useAuth } from '../../../contexts/AuthContext';
+import OfficialLogo from '../../../components/common/OfficialLogo';
 import {
   DG_FEATURE_DEFINITIONS,
   DEFAULT_DG_FEATURES,
@@ -430,12 +430,12 @@ export default function SystemConfigModule({ onClose }: SystemConfigModuleProps)
       {activeTab === 'branding' && (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm space-y-5">
           <div className="flex items-center gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400">
-              <Sparkles className="h-4 w-4" />
-            </div>
+            <OfficialLogo size="md" />
             <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Identité institutionnelle & Support</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Personnalisation des coordonnées de l entreprise</p>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Identité institutionnelle &amp; Support</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Logo officiel unique Ets AMANI appliqué à l&apos;interface et à tous les documents
+              </p>
             </div>
           </div>
 

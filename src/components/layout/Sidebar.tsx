@@ -25,6 +25,7 @@ import {
 import { useAuth } from '../../contexts/AuthContext';
 import UserAvatar from '../common/UserAvatar';
 import { formatCompactUserName } from '../../utils/userNameFormat';
+import OfficialLogo from '../common/OfficialLogo';
 
 interface SidebarProps {
   activeItem?: string;
@@ -186,9 +187,7 @@ export default function Sidebar({
       {/* Brand Header */}
       <div className="flex h-14 shrink-0 items-center justify-between px-4 border-b border-[#162A45]">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#C58B39] text-[#0B192C] font-black text-xs">
-            EA
-          </div>
+          <OfficialLogo size="sm" className="border-white/15" />
           <div className="min-w-0">
             <div className="text-sm font-extrabold tracking-wider text-white leading-none">
               Ets AMANI

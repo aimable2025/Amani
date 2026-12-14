@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import UserAvatar from '../../components/common/UserAvatar';
+import OfficialLogo from '../../components/common/OfficialLogo';
 import { compressImageToDataUrl } from '../../services/UserProfileService';
 
 export default function ApprovalPendingPage() {
@@ -94,11 +95,7 @@ export default function ApprovalPendingPage() {
     <div className="flex min-h-full flex-1 items-center justify-center bg-slate-50 dark:bg-slate-950 p-4">
       <div className="w-full max-w-md rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 text-center shadow-xl">
         <div className="mx-auto mb-3 flex items-center justify-center">
-          <img
-            src="/logo.png"
-            alt="Logo Ets AMANI"
-            className="h-14 w-14 rounded-xl object-contain bg-slate-950 p-2 shadow-md ring-1 ring-slate-800"
-          />
+          <OfficialLogo size="lg" className="h-14 w-14 p-1.5 shadow-md" />
         </div>
         <div
           className={`mx-auto flex h-12 w-12 items-center justify-center rounded-xl ${

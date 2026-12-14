@@ -23,6 +23,7 @@ import {
 import type { Operation } from '../../../types/operation';
 import UserAvatar from '../../../components/common/UserAvatar';
 import ActorBadge from '../../../components/common/ActorBadge';
+import OfficialLogo from '../../../components/common/OfficialLogo';
 import { formatCompactUserName } from '../../../utils/userNameFormat';
 import type { CommandeSectionId } from './CommandeModule';
 
@@ -633,13 +634,16 @@ export default function ExternalClientPortal({
         >
           <div className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-2xl space-y-4 text-slate-900 dark:text-slate-100">
             <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#C58B39]">
-                  Ets AMANI · Reçu &amp; Référence
-                </p>
-                <h4 className="mt-0.5 font-mono text-base font-bold tabular-nums">
-                  {selectedReceipt.reference}
-                </h4>
+              <div className="flex items-center gap-3 min-w-0">
+                <OfficialLogo size="md" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#C58B39]">
+                    Ets AMANI · Reçu &amp; Référence
+                  </p>
+                  <h4 className="mt-0.5 font-mono text-base font-bold tabular-nums truncate">
+                    {selectedReceipt.reference}
+                  </h4>
+                </div>
               </div>
               <button
                 type="button"

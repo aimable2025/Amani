@@ -40,6 +40,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import ActorBadge from '../../../components/common/ActorBadge';
+import OfficialLogo from '../../../components/common/OfficialLogo';
 import { useAuth } from '../../../contexts/AuthContext';
 import { db, type LocalReport, type Billetage } from '../../../lib/db';
 import { getAgencies, type Agency } from '../../../services/AgencyService';
@@ -2270,19 +2271,22 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
       {!showEditor && activeTab === 'accounting' && canViewAccounting && (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-xs space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <Calculator className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Comptabilité Opérationnelle &amp; États Financiers (USD / CDF)
-                </h3>
+            <div className="flex items-start gap-3">
+              <OfficialLogo size="lg" />
+              <div>
+                <div className="flex items-center gap-2">
+                  <Calculator className="h-4 w-4 text-emerald-600 dark:text-emerald-400 print:hidden" />
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                    Ets AMANI — Comptabilité Opérationnelle &amp; États Financiers (USD / CDF)
+                  </h3>
+                </div>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  Consolidation du grand livre, résultat d&apos;exploitation (commissions, FX, ajustements), liquidités par agence et créances en cours.
+                </p>
               </div>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Consolidation du grand livre, résultat d&apos;exploitation (commissions, FX, ajustements), liquidités par agence et créances en cours.
-              </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="no-print flex flex-wrap items-center gap-2 text-xs">
               <select
                 value={accountingPeriod}
                 onChange={(e) => setAccountingPeriod(e.target.value as 'aujourd_hui' | '7_jours' | '30_jours')}
@@ -2752,11 +2756,7 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
           <div className="border-b-2 border-slate-900 dark:border-slate-700 pb-4 space-y-2">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div className="flex items-center gap-3">
-                <img
-                  src="/logo.png"
-                  alt="Ets AMANI"
-                  className="h-12 w-12 object-contain rounded-xl bg-white p-1 border border-slate-200 dark:border-slate-700 shadow-xs"
-                />
+                <OfficialLogo size="lg" />
                 <div>
                   <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
                     ETS AMANI — RAPPORT OFFICIEL

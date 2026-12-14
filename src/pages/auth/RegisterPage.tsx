@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import UserAvatar from '../../components/common/UserAvatar';
+import OfficialLogo from '../../components/common/OfficialLogo';
 import { getAgencies, type Agency } from '../../services/AgencyService';
 import { compressImageToDataUrl } from '../../services/UserProfileService';
 import type { PublicRegistrationRole } from '../../types/auth';
@@ -146,11 +147,7 @@ export default function RegisterPage() {
               <ArrowLeft className="h-4 w-4" />
               Retour à la connexion
             </Link>
-            <img
-              src="/logo.png"
-              alt="Logo Ets AMANI"
-              className="h-10 w-10 rounded-xl object-contain bg-slate-950 p-1.5 shadow-sm ring-1 ring-slate-800"
-            />
+            <OfficialLogo size="md" />
           </div>
 
           <div>

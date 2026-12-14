@@ -17,6 +17,7 @@ import { startSmsListener } from './services/SmsListenerService';
 import { registerNotificationServiceWorker } from './services/LocalNotificationService';
 import { testConnection } from './lib/firestoreErrorHandler';
 import FramePhone from './components/common/FramePhone';
+import OfficialLogo from './components/common/OfficialLogo';
 import { ThemeProvider } from './contexts/ThemeContext';
 
 const AdministrateurSystemeDashboard = lazy(() => import('./pages/dashboard/AdministrateurSystemeDashboard'));
@@ -31,11 +32,7 @@ function PageLoader() {
   return (
     <div className="min-h-screen flex-1 flex items-center justify-center bg-[var(--app-bg)] text-[var(--app-text)]">
       <div className="flex flex-col items-center space-y-3">
-        <img
-          src="/logo.png"
-          alt="Logo Ets AMANI"
-          className="h-14 w-14 rounded-xl object-contain bg-[#0B192C] p-2 shadow-sm border border-slate-200 dark:border-slate-800"
-        />
+        <OfficialLogo size="lg" className="h-14 w-14 p-1.5" />
         <div className="w-7 h-7 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin" />
         <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Chargement du module...</p>
       </div>
@@ -50,11 +47,7 @@ function HomeRedirect() {
     return (
       <div className="min-h-screen flex-1 flex items-center justify-center bg-[var(--app-bg)] text-[var(--app-text)]">
         <div className="flex flex-col items-center space-y-3">
-          <img
-            src="/logo.png"
-            alt="Logo Ets AMANI"
-            className="h-14 w-14 rounded-xl object-contain bg-[#0B192C] p-2 shadow-sm border border-slate-200 dark:border-slate-800"
-          />
+          <OfficialLogo size="lg" className="h-14 w-14 p-1.5" />
           <div className="w-7 h-7 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin" />
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Initialisation d'Ets AMANI...</p>
         </div>
