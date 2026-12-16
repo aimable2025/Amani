@@ -21,7 +21,9 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import ActorBadge from '../../../components/common/ActorBadge';
+import { RadioGroupWithOther, SelectWithOther } from '../../../components/common/FormChoiceControls';
 import { useAuth } from '../../../contexts/AuthContext';
+import { appendCustomPrecision } from '../../../utils/customFormChoices';
 import { db } from '../../../lib/db';
 import { getAgencies, type Agency } from '../../../services/AgencyService';
 import { getAgencyUsersByRole, type AgencyUser } from '../../../services/AgencyUserService';
@@ -152,6 +154,8 @@ export default function CommandeModule({
   // Formulaire adaptatif partagé par catégorie
   const [transactionType, setTransactionType] =
     useState<ClientOrderTransactionType>('depot_mobile_money');
+  const [transactionTypeCustomActive, setTransactionTypeCustomActive] = useState(false);
+  const [transactionTypeCustom, setTransactionTypeCustom] = useState('');
   const [operatorName, setOperatorName] = useState<string>(MOBILE_MONEY_OPERATORS[0]);
   const [concernedPhone, setConcernedPhone] = useState('');
   const [beneficiaryPhone, setBeneficiaryPhone] = useState('');
@@ -162,8 +166,14 @@ export default function CommandeModule({
   const [transactionReference, setTransactionReference] = useState('');
   const [relatedOrderId, setRelatedOrderId] = useState('');
   const [agencyId, setAgencyId] = useState<string>(user?.agencyId || '');
+  const [agencyCustomActive, setAgencyCustomActive] = useState(false);
+  const [agencyCustom, setAgencyCustom] = useState('');
   const [targetAgentId, setTargetAgentId] = useState<string>('');
+  const [targetAgentCustomActive, setTargetAgentCustomActive] = useState(false);
+  const [targetAgentCustom, setTargetAgentCustom] = useState('');
   const [priority, setPriority] = useState<ClientOrderPriority>('normale');
+  const [priorityCustomActive, setPriorityCustomActive] = useState(false);
+  const [priorityCustom, setPriorityCustom] = useState('');
   const [description, setDescription] = useState('');
   const [additionalInfo, setAdditionalInfo] = useState('');
   const [attachment, setAttachment] = useState<ClientOrderAttachment | null>(null);
@@ -272,7 +282,15 @@ export default function CommandeModule({
     setTransactionReference('');
     setRelatedOrderId('');
     setTargetAgentId('');
+    setTargetAgentCustomActive(false);
+    setTargetAgentCustom('');
+    setAgencyCustomActive(false);
+    setAgencyCustom('');
+    setTransactionTypeCustomActive(false);
+    setTransactionTypeCustom('');
     setPriority('normale');
+    setPriorityCustomActive(false);
+    setPriorityCustom('');
     setDescription('');
     setAdditionalInfo('');
     setAttachment(null);
@@ -376,11 +394,44 @@ export default function CommandeModule({
     setFormError(null);
     try {
       const parsedAmount = Number(amountInput);
+      let enrichedAdditional = additionalInfo.trim();
+      if (transactionTypeCustomActive && transactionTypeCustom.trim()) {
+        enrichedAdditional = appendCustomPrecision(
+          enrichedAdditional,
+          'Service demandé',
+          transactionTypeCustom,
+        );
+      }
+      if (agencyCustomActive && agencyCustom.trim()) {
+        enrichedAdditional = appendCustomPrecision(
+          enrichedAdditional,
+          'Lieu / Agence souhaitée',
+          agencyCustom,
+        );
+      }
+      if (targetAgentCustomActive && targetAgentCustom.trim()) {
+        enrichedAdditional = appendCustomPrecision(
+          enrichedAdditional,
+          'Agent demandé',
+          targetAgentCustom,
+        );
+      }
+      if (priorityCustomActive && priorityCustom.trim()) {
+        enrichedAdditional = appendCustomPrecision(
+          enrichedAdditional,
+          'Délai souhaité',
+          priorityCustom,
+        );
+      }
+
       const created = await createClientOrder(
         {
           category,
-          transactionType,
-          operatorName: isMobileMoneyOp || category !== 'nouvelle_commande' ? operatorName : undefined,
+          transactionType: transactionTypeCustomActive ? 'autre' : transactionType,
+          operatorName:
+            isMobileMoneyOp || category !== 'nouvelle_commande'
+              ? operatorName.trim() || undefined
+              : undefined,
           concernedPhone: concernedPhone.trim() || undefined,
           beneficiaryPhone: beneficiaryPhone.trim() || undefined,
           beneficiaryName: beneficiaryName.trim() || undefined,
@@ -388,13 +439,19 @@ export default function CommandeModule({
           currency,
           approxDate: approxDate || undefined,
           transactionReference: transactionReference.trim() || undefined,
-          relatedOrderId: relatedOrderId || undefined,
+          relatedOrderId: relatedOrderId.trim() || undefined,
           agencyId: agencyId || user.agencyId || null,
-          agencyName: selectedAgencyObj?.name || (agencyId ? `Agence ${agencyId}` : 'Réseau Ets AMANI'),
-          targetAgentId: targetAgentId || null,
-          targetAgentName: selectedAgentObj?.displayName || null,
+          agencyName:
+            agencyCustomActive && agencyCustom.trim()
+              ? agencyCustom.trim()
+              : selectedAgencyObj?.name || (agencyId ? `Agence ${agencyId}` : 'Réseau Ets AMANI'),
+          targetAgentId: targetAgentCustomActive ? null : targetAgentId || null,
+          targetAgentName:
+            targetAgentCustomActive && targetAgentCustom.trim()
+              ? targetAgentCustom.trim()
+              : selectedAgentObj?.displayName || null,
           description: description.trim(),
-          additionalInfo: additionalInfo.trim() || undefined,
+          additionalInfo: enrichedAdditional || undefined,
           attachment,
           priority:
             category === 'nouvelle_commande'
@@ -756,69 +813,73 @@ export default function CommandeModule({
               {/* Lier une commande/opération existante pour Réclamation */}
               {activeSection === 'reclamation_service' && (
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Commande ou opération concernée (optionnel)
-                  </label>
-                  <select
+                  <SelectWithOther
+                    label="Commande ou opération concernée (optionnel)"
                     value={relatedOrderId}
-                    onChange={(e) => setRelatedOrderId(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-3 text-slate-900 dark:text-white outline-none focus:border-slate-400"
-                  >
-                    <option value="">Aucune / Réclamation générale</option>
-                    {orders.map((o) => (
-                      <option key={o.id} value={o.reference}>
-                        {o.reference} — {CLIENT_ORDER_CATEGORY_LABELS[o.category]} (
-                        {CLIENT_ORDER_STATUS_LABELS[o.status]})
-                      </option>
-                    ))}
-                    {userOperations.map((op) => (
-                      <option key={op.id} value={op.operationNumber}>
-                        {op.operationNumber} — {op.title}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setRelatedOrderId}
+                    options={[
+                      ...orders.map((o) => ({
+                        value: o.reference,
+                        label: `${o.reference} — ${CLIENT_ORDER_CATEGORY_LABELS[o.category]} (${CLIENT_ORDER_STATUS_LABELS[o.status]})`,
+                      })),
+                      ...userOperations.map((op) => ({
+                        value: op.operationNumber,
+                        label: `${op.operationNumber} — ${op.title}`,
+                      })),
+                    ]}
+                    emptyOptionLabel="Aucune / Réclamation générale"
+                    mode="free"
+                    otherButtonLabel="Autre (+)"
+                    otherPlaceholder="Saisissez manuellement la référence d'opération ou de reçu..."
+                    helperText="Choisissez dans votre historique ou cliquez sur Autre (+) pour entrer une référence manuelle."
+                  />
                 </div>
               )}
 
               {/* Type de transaction / service */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    {activeSection === 'restitution_argent'
-                      ? 'Service initial concerné *'
-                      : 'Type de transaction / service *'}
-                  </label>
-                  <select
+                  <SelectWithOther
+                    label={
+                      activeSection === 'restitution_argent'
+                        ? 'Service initial concerné'
+                        : 'Type de transaction / service'
+                    }
+                    required
                     value={transactionType}
-                    onChange={(e) => setTransactionType(e.target.value as ClientOrderTransactionType)}
-                    className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-3 text-slate-900 dark:text-white outline-none focus:border-slate-400"
-                  >
-                    {(Object.keys(CLIENT_ORDER_TRANSACTION_LABELS) as ClientOrderTransactionType[]).map(
-                      (key) => (
-                        <option key={key} value={key}>
-                          {CLIENT_ORDER_TRANSACTION_LABELS[key]}
-                        </option>
-                      ),
-                    )}
-                  </select>
+                    onChange={(val) => setTransactionType(val as ClientOrderTransactionType)}
+                    options={(
+                      Object.keys(CLIENT_ORDER_TRANSACTION_LABELS) as ClientOrderTransactionType[]
+                    )
+                      .filter((k) => k !== 'autre')
+                      .map((key) => ({
+                        value: key,
+                        label: CLIENT_ORDER_TRANSACTION_LABELS[key],
+                      }))}
+                    mode="enum"
+                    customActive={transactionTypeCustomActive}
+                    onCustomActiveChange={(active) => {
+                      setTransactionTypeCustomActive(active);
+                      if (active) setTransactionType('autre');
+                    }}
+                    customValue={transactionTypeCustom}
+                    onCustomValueChange={setTransactionTypeCustom}
+                    otherButtonLabel="Autre (+)"
+                    otherPlaceholder="Ex. Paiement facture, transfert bancaire, retrait spécial..."
+                  />
                 </div>
 
                 {(isMobileMoneyOp || activeSection !== 'nouvelle_commande') && (
                   <div>
-                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Opérateur / Canal {isMobileMoneyOp ? '*' : '(optionnel)'}
-                    </label>
-                    <select
+                    <SelectWithOther
+                      label={`Opérateur / Canal ${isMobileMoneyOp ? '*' : '(optionnel)'}`}
                       value={operatorName}
-                      onChange={(e) => setOperatorName(e.target.value)}
-                      className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-3 text-slate-900 dark:text-white outline-none focus:border-slate-400"
-                    >
-                      {MOBILE_MONEY_OPERATORS.map((op) => (
-                        <option key={op} value={op}>
-                          {op}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setOperatorName}
+                      options={MOBILE_MONEY_OPERATORS.map((op) => ({ value: op, label: op }))}
+                      mode="free"
+                      otherButtonLabel="Autre (+)"
+                      otherPlaceholder="Ex. Banque, Western Union, IllicoCash, autre réseau..."
+                    />
                   </div>
                 )}
               </div>
@@ -826,7 +887,7 @@ export default function CommandeModule({
               {/* Montant + Devise + Agence */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                     Montant{' '}
                     {activeSection === 'nouvelle_commande' || activeSection === 'restitution_argent'
                       ? '*'
@@ -839,18 +900,18 @@ export default function CommandeModule({
                     value={amountInput}
                     onChange={(e) => setAmountInput(e.target.value)}
                     placeholder="Ex: 150"
-                    className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-3 text-slate-900 dark:text-white tabular-nums outline-none focus:border-slate-400"
+                    className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-3 py-2 text-slate-900 dark:text-white tabular-nums outline-none focus:border-slate-400"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                     Devise
                   </label>
                   <select
                     value={currency}
                     onChange={(e) => setCurrency(e.target.value as 'USD' | 'CDF')}
-                    className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-3 text-slate-900 dark:text-white outline-none focus:border-slate-400"
+                    className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-3 py-2 text-slate-900 dark:text-white outline-none focus:border-slate-400"
                   >
                     <option value="USD">USD ($)</option>
                     <option value="CDF">CDF (FC)</option>
@@ -858,28 +919,32 @@ export default function CommandeModule({
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Agence Ets AMANI *
-                  </label>
-                  <select
+                  <SelectWithOther
+                    label="Agence Ets AMANI"
+                    required
                     value={agencyId}
-                    onChange={(e) => {
-                      setAgencyId(e.target.value);
+                    onChange={(val) => {
+                      setAgencyId(val);
                       setTargetAgentId('');
                     }}
-                    className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-3 text-slate-900 dark:text-white outline-none focus:border-slate-400"
-                  >
-                    <option value="">Sélectionner une agence</option>
-                    {agencies.map((ag) => (
-                      <option key={ag.id} value={ag.id}>
-                        {ag.name}
-                        {ag.city ? ` (${ag.city})` : ''}
-                      </option>
-                    ))}
-                    {user?.agencyId && !agencies.some((a) => a.id === user.agencyId) && (
-                      <option value={user.agencyId}>Mon agence ({user.agencyId})</option>
-                    )}
-                  </select>
+                    emptyOptionLabel="Sélectionner une agence"
+                    options={[
+                      ...agencies.map((ag) => ({
+                        value: ag.id,
+                        label: `${ag.name}${ag.city ? ` (${ag.city})` : ''}`,
+                      })),
+                      ...(user?.agencyId && !agencies.some((a) => a.id === user.agencyId)
+                        ? [{ value: user.agencyId, label: `Mon agence (${user.agencyId})` }]
+                        : []),
+                    ]}
+                    mode="enum"
+                    customActive={agencyCustomActive}
+                    onCustomActiveChange={setAgencyCustomActive}
+                    customValue={agencyCustom}
+                    onCustomValueChange={setAgencyCustom}
+                    otherButtonLabel="+"
+                    otherPlaceholder="Nom de l'agence ou point de service souhaité..."
+                  />
                 </div>
               </div>
 
@@ -962,39 +1027,49 @@ export default function CommandeModule({
                 )}
 
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    {activeSection === 'nouvelle_commande'
-                      ? 'Agent souhaité (optionnel)'
-                      : 'Agent connu (optionnel)'}
-                  </label>
-                  <select
+                  <SelectWithOther
+                    label={
+                      activeSection === 'nouvelle_commande'
+                        ? 'Agent souhaité (optionnel)'
+                        : 'Agent connu (optionnel)'
+                    }
                     value={targetAgentId}
-                    onChange={(e) => setTargetAgentId(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-3 text-slate-900 dark:text-white outline-none focus:border-slate-400"
-                  >
-                    <option value="">Attribution par l’agence / Non précisé</option>
-                    {agencyAgents.map((ag) => (
-                      <option key={ag.uid} value={ag.uid}>
-                        {ag.displayName}
-                        {ag.function ? ` (${ag.function.replace(/_/g, ' ')})` : ''}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setTargetAgentId}
+                    emptyOptionLabel="Attribution par l’agence / Non précisé"
+                    options={agencyAgents.map((ag) => ({
+                      value: ag.uid,
+                      label: `${ag.displayName}${ag.function ? ` (${ag.function.replace(/_/g, ' ')})` : ''}`,
+                    }))}
+                    mode="enum"
+                    customActive={targetAgentCustomActive}
+                    onCustomActiveChange={setTargetAgentCustomActive}
+                    customValue={targetAgentCustom}
+                    onCustomValueChange={setTargetAgentCustom}
+                    otherButtonLabel="+"
+                    otherPlaceholder="Nom ou numéro de l'agent à qui confier la demande..."
+                  />
                 </div>
 
                 {activeSection === 'nouvelle_commande' && (
-                  <div>
-                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Priorité de traitement
-                    </label>
-                    <select
+                  <div className="sm:col-span-2">
+                    <RadioGroupWithOther
+                      name="client-order-priority"
+                      label="Priorité de traitement"
                       value={priority}
-                      onChange={(e) => setPriority(e.target.value as ClientOrderPriority)}
-                      className="h-9 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-3 text-slate-900 dark:text-white outline-none focus:border-slate-400"
-                    >
-                      <option value="normale">Normale</option>
-                      <option value="urgente">Urgente</option>
-                    </select>
+                      onChange={(val) => setPriority(val as ClientOrderPriority)}
+                      options={[
+                        { value: 'normale', label: 'Normale', description: 'Traitement standard en file' },
+                        { value: 'urgente', label: 'Urgente', description: 'Traitement prioritaire immédiat' },
+                      ]}
+                      mode="enum"
+                      customActive={priorityCustomActive}
+                      onCustomActiveChange={setPriorityCustomActive}
+                      customValue={priorityCustom}
+                      onCustomValueChange={setPriorityCustom}
+                      otherLabel="Autre (+)"
+                      otherPlaceholder="Ex. Avant 15h00 aujourd'hui, rendez-vous demain matin..."
+                      columnsClassName="grid grid-cols-1 sm:grid-cols-3 gap-2"
+                    />
                   </div>
                 )}
               </div>

@@ -38,6 +38,7 @@ import {
   OperationWorkflowStepper,
 } from '../../../components/common/InternalControlStepper';
 import ActorBadge from '../../../components/common/ActorBadge';
+import { CheckboxOtherOption, SelectWithOther } from '../../../components/common/FormChoiceControls';
 import OfficialLogo from '../../../components/common/OfficialLogo';
 import type { AppUser } from '../../../types/auth';
 import type { Bordereau, BordereauType, Operation } from '../../../types/operation';
@@ -46,6 +47,7 @@ import {
   evaluateBordereauControlState,
   evaluateOperationControlState,
 } from '../../../utils/internalControlVisuals';
+import { appendCustomPrecision } from '../../../utils/customFormChoices';
 
 /* -------------------------------------------------------------------------- */
 /* Modal Chaîne de Traçabilité Complète + Actions Contextuelles               */
@@ -499,6 +501,10 @@ export function BordereauxSection({
 
   const [selectedOpIds, setSelectedOpIds] = useState<string[]>([]);
   const [bordereauType, setBordereauType] = useState<BordereauType>('mixte');
+  const [bordereauTypeCustomActive, setBordereauTypeCustomActive] = useState(false);
+  const [bordereauTypeCustom, setBordereauTypeCustom] = useState('');
+  const [otherOpEnabled, setOtherOpEnabled] = useState(false);
+  const [otherOpLabel, setOtherOpLabel] = useState('');
   const [notes, setNotes] = useState('');
   const [recipientById, setRecipientById] = useState<Record<string, string>>({});
   const [printingBordereau, setPrintingBordereau] = useState<Bordereau | null>(null);
@@ -526,18 +532,38 @@ export function BordereauxSection({
     if (!currentUser) return;
     setBusy(true);
     try {
+      let enrichedNotes = notes.trim();
+      if (bordereauTypeCustomActive && bordereauTypeCustom.trim()) {
+        enrichedNotes = appendCustomPrecision(
+          enrichedNotes,
+          'Catégorie bordereau',
+          bordereauTypeCustom,
+        );
+      }
+      if (otherOpEnabled && otherOpLabel.trim()) {
+        enrichedNotes = appendCustomPrecision(
+          enrichedNotes,
+          'Référence additionnelle',
+          otherOpLabel,
+        );
+      }
+
       const brd = await createBordereau(
         {
           agencyId: agencyId || currentUser.agencyId || 'siege',
           agencyName: agencyName || 'Agence',
           type: bordereauType,
           operationIds: selectedOpIds,
-          notes,
+          notes: enrichedNotes,
         },
         currentUser,
       );
       setSelectedOpIds([]);
       setNotes('');
+      setBordereauTypeCustomActive(false);
+      setBordereauTypeCustom('');
+      setOtherOpEnabled(false);
+      setOtherOpLabel('');
       await onReload();
       onNotify('success', `Bordereau ${brd.bordereauNumber} préparé (${brd.operationIds.length} op.).`);
     } catch (err) {
@@ -591,7 +617,7 @@ export function BordereauxSection({
     <div className="space-y-4">
       {canPrepare && (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
+          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Préparer un nouveau bordereau ({eligibleOps.length} opération(s) éligible(s))
@@ -600,17 +626,26 @@ export function BordereauxSection({
                 Regroupez les opérations non encore rattachées dans un bordereau numéroté.
               </p>
             </div>
-            <select
-              value={bordereauType}
-              onChange={(e) => setBordereauType(e.target.value as BordereauType)}
-              className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 sm:py-1.5 text-xs font-semibold text-slate-900 dark:text-white"
-            >
-              <option value="mixte">Mixte (toutes catégories)</option>
-              <option value="depot_physique">Dépôt physique</option>
-              <option value="retrait_physique">Retrait physique</option>
-              <option value="change_virtuel">Change virtuel</option>
-              <option value="change_cash">Change Cash</option>
-            </select>
+            <div className="w-full sm:w-72">
+              <SelectWithOther
+                value={bordereauType}
+                onChange={(val) => setBordereauType(val as BordereauType)}
+                options={[
+                  { value: 'mixte', label: 'Mixte (toutes catégories)' },
+                  { value: 'depot_physique', label: 'Dépôt physique' },
+                  { value: 'retrait_physique', label: 'Retrait physique' },
+                  { value: 'change_virtuel', label: 'Change virtuel' },
+                  { value: 'change_cash', label: 'Change Cash' },
+                ]}
+                mode="enum"
+                customActive={bordereauTypeCustomActive}
+                onCustomActiveChange={setBordereauTypeCustomActive}
+                customValue={bordereauTypeCustom}
+                onCustomValueChange={setBordereauTypeCustom}
+                otherButtonLabel="+"
+                otherPlaceholder="Précisez le type ou lot du bordereau..."
+              />
+            </div>
           </div>
 
           {eligibleOps.length === 0 ? (
@@ -618,37 +653,52 @@ export function BordereauxSection({
               Toutes les opérations actives sont déjà rattachées à un bordereau.
             </p>
           ) : (
-            <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg">
-              {eligibleOps.slice(0, 30).map((op) => {
-                const checked = selectedOpIds.includes(op.id);
-                return (
-                  <label
-                    key={op.id}
-                    className="flex min-h-[44px] sm:min-h-0 items-center justify-between gap-3 px-3 py-2.5 sm:py-2 text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => handleToggleOp(op.id)}
-                        className="h-4 w-4 rounded border-slate-300"
-                      />
-                      <div className="min-w-0">
-                        <span className="font-mono font-bold text-slate-900 dark:text-white">
-                          {op.operationNumber}
-                        </span>{' '}
-                        <span className="text-slate-600 dark:text-slate-300">
-                          · {op.title}
-                        </span>
+            <div className="space-y-2">
+              <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg">
+                {eligibleOps.slice(0, 30).map((op) => {
+                  const checked = selectedOpIds.includes(op.id);
+                  return (
+                    <label
+                      key={op.id}
+                      className="flex min-h-[44px] sm:min-h-0 items-center justify-between gap-3 px-3 py-2.5 sm:py-2 text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => handleToggleOp(op.id)}
+                          className="h-4 w-4 rounded border-slate-300"
+                        />
+                        <div className="min-w-0">
+                          <span className="font-mono font-bold text-slate-900 dark:text-white">
+                            {op.operationNumber}
+                          </span>{' '}
+                          <span className="text-slate-600 dark:text-slate-300">
+                            · {op.title}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                    <span className="font-bold tabular-nums shrink-0 text-slate-900 dark:text-white">
-                      {(op.amountSent ?? op.amount ?? 0).toLocaleString('fr-FR')}{' '}
-                      {op.sentCurrency ?? op.currency ?? 'USD'}
-                    </span>
-                  </label>
-                );
-              })}
+                      <span className="font-bold tabular-nums shrink-0 text-slate-900 dark:text-white">
+                        {(op.amountSent ?? op.amount ?? 0).toLocaleString('fr-FR')}{' '}
+                        {op.sentCurrency ?? op.currency ?? 'USD'}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+
+              <CheckboxOtherOption
+                checked={otherOpEnabled}
+                onToggle={(checked) => {
+                  setOtherOpEnabled(checked);
+                  if (!checked) setOtherOpLabel('');
+                }}
+                customValue={otherOpLabel}
+                onCustomValueChange={setOtherOpLabel}
+                label="Autre pièce ou référence manuelle à joindre (+)"
+                description="Ajoutez un numéro de dossier papier, reçu ou pièce annexe au bordereau."
+                placeholder="Ex. Reçu manuel N°452, pli scellé banque..."
+              />
             </div>
           )}
 
@@ -925,6 +975,7 @@ export function RapprochementControlSection({
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selectedSmsByOp, setSelectedSmsByOp] = useState<Record<string, string>>({});
+  const [manualSmsRefByOp, setManualSmsRefByOp] = useState<Record<string, string>>({});
   const [discrepancyByOp, setDiscrepancyByOp] = useState<Record<string, string>>({});
   const [filterMode, setFilterMode] = useState<'a_controler' | 'litiges' | 'toutes'>('a_controler');
 
@@ -947,18 +998,25 @@ export function RapprochementControlSection({
     if (!currentUser) return;
     setBusyId(op.id);
     try {
-      const smsId = selectedSmsByOp[op.id] || null;
+      const rawChoice = selectedSmsByOp[op.id] || op.linkedSmsOperationId || '';
+      const isOtherSms = rawChoice === '__autre__';
+      const smsId = isOtherSms || !rawChoice ? null : rawChoice;
+      const manualRef = (manualSmsRefByOp[op.id] || '').trim();
       const discrepancy = Number(discrepancyByOp[op.id] || 0);
+      let baseNote =
+        status === 'rapproche'
+          ? `Rapprochement validé${smsId ? ` avec SMS ${smsId}` : ''}`
+          : `Écart signalé (${discrepancy})`;
+      if (isOtherSms && manualRef) {
+        baseNote = appendCustomPrecision(baseNote, 'Preuve / SMS manuel', manualRef);
+      }
       await reconcileServiceOperation(
         op.id,
         {
           reconciliationStatus: status,
           linkedSmsOperationId: smsId,
           discrepancyAmount: Number.isFinite(discrepancy) ? discrepancy : 0,
-          notes:
-            status === 'rapproche'
-              ? `Rapprochement validé${smsId ? ` avec SMS ${smsId}` : ''}`
-              : `Écart signalé (${discrepancy})`,
+          notes: baseNote,
         },
         currentUser,
       );
@@ -1115,11 +1173,11 @@ export function RapprochementControlSection({
                   {canReconcile && (
                     <>
                       <select
-                        value={selectedSmsByOp[op.id] || op.linkedSmsOperationId || ''}
+                        value={selectedSmsByOp[op.id] ?? op.linkedSmsOperationId ?? ''}
                         onChange={(e) =>
                           setSelectedSmsByOp((p) => ({ ...p, [op.id]: e.target.value }))
                         }
-                        className="min-h-[42px] sm:min-h-0 flex-1 sm:flex-none sm:max-w-[180px] rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 sm:py-1 text-xs sm:text-[11px]"
+                        className="min-h-[42px] sm:min-h-0 flex-1 sm:flex-none sm:max-w-[190px] rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 sm:py-1 text-xs sm:text-[11px]"
                       >
                         <option value="">Lier un SMS opérateur...</option>
                         {smsOperations.slice(0, 25).map((s) => (
@@ -1127,7 +1185,19 @@ export function RapprochementControlSection({
                             {s.operator.toUpperCase()} {s.amount} {s.currency} ({s.transactionReference || s.id.slice(-5)})
                           </option>
                         ))}
+                        <option value="__autre__">+ Autre référence / preuve manuelle...</option>
                       </select>
+                      {selectedSmsByOp[op.id] === '__autre__' && (
+                        <input
+                          type="text"
+                          value={manualSmsRefByOp[op.id] || ''}
+                          onChange={(e) =>
+                            setManualSmsRefByOp((p) => ({ ...p, [op.id]: e.target.value }))
+                          }
+                          placeholder="Saisir réf. SMS / bordereau..."
+                          className="min-h-[42px] sm:min-h-0 w-44 rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 px-2.5 py-2 sm:py-1 text-xs sm:text-[11px] text-slate-900 dark:text-white"
+                        />
+                      )}
                       <input
                         type="number"
                         step="0.01"

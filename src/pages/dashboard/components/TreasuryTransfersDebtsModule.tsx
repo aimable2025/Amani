@@ -12,7 +12,9 @@ import {
   XCircle,
 } from 'lucide-react';
 import ActorBadge from '../../../components/common/ActorBadge';
+import { SelectWithOther } from '../../../components/common/FormChoiceControls';
 import { useAuth } from '../../../contexts/AuthContext';
+import { appendCustomPrecision } from '../../../utils/customFormChoices';
 import type { LocalDebt, LocalInterAgencyTransfer } from '../../../lib/db';
 import { getAgencies, type Agency } from '../../../services/AgencyService';
 import {
@@ -60,6 +62,8 @@ export default function TreasuryTransfersDebtsModule({
   const [showTransferForm, setShowTransferForm] = useState(false);
   const [transferType, setTransferType] =
     useState<LocalInterAgencyTransfer['transferType']>('argent_physique');
+  const [transferTypeCustomActive, setTransferTypeCustomActive] = useState(false);
+  const [transferTypeCustom, setTransferTypeCustom] = useState('');
   const [sourceAgencyId, setSourceAgencyId] = useState<string>(user?.agencyId || '');
   const [targetAgencyId, setTargetAgencyId] = useState<string>('');
   const [trfAmount, setTrfAmount] = useState<string>('');
@@ -70,6 +74,8 @@ export default function TreasuryTransfersDebtsModule({
   // Formulaire Nouvelle Dette
   const [showDebtForm, setShowDebtForm] = useState(false);
   const [debtCategory, setDebtCategory] = useState<LocalDebt['category']>('client');
+  const [debtCategoryCustomActive, setDebtCategoryCustomActive] = useState(false);
+  const [debtCategoryCustom, setDebtCategoryCustom] = useState('');
   const [debtorName, setDebtorName] = useState<string>('');
   const [debtorPhone, setDebtorPhone] = useState<string>('');
   const [debtAgencyId, setDebtAgencyId] = useState<string>(user?.agencyId || '');
@@ -136,6 +142,11 @@ export default function TreasuryTransfersDebtsModule({
         actionDescription: `Autorisation de transfert de ${Number(trfAmount).toLocaleString('fr-FR')} ${trfCurrency} vers ${resolveAgencyName(targetAgencyId)}`,
       });
 
+      const enrichedTrfReason =
+        transferTypeCustomActive && transferTypeCustom.trim()
+          ? appendCustomPrecision(trfReason, 'Nature transfert', transferTypeCustom)
+          : trfReason;
+
       const created = await initiateInterAgencyTransfer(
         {
           transferType,
@@ -145,13 +156,15 @@ export default function TreasuryTransfersDebtsModule({
           targetAgencyName: resolveAgencyName(targetAgencyId),
           amount: Number(trfAmount),
           currency: trfCurrency,
-          operatorOrChannel: trfChannel,
-          reason: trfReason,
+          operatorOrChannel: trfChannel.trim() || 'Convoyage Coffre / Guichet',
+          reason: enrichedTrfReason,
         },
         user
       );
       setTrfAmount('');
       setTrfReason('');
+      setTransferTypeCustomActive(false);
+      setTransferTypeCustom('');
       setShowTransferForm(false);
       setFeedback(`Transfert ${created.reference} enregistré.`);
       setTimeout(() => setFeedback(null), 3500);
@@ -184,6 +197,11 @@ export default function TreasuryTransfersDebtsModule({
     setErrorMsg(null);
     try {
       const agId = isGlobalRole ? debtAgencyId : user.agencyId || debtAgencyId;
+      const enrichedDebtReason =
+        debtCategoryCustomActive && debtCategoryCustom.trim()
+          ? appendCustomPrecision(debtReason, 'Catégorie débiteur', debtCategoryCustom)
+          : debtReason;
+
       const created = await createDebtRecord(
         {
           category: debtCategory,
@@ -193,7 +211,7 @@ export default function TreasuryTransfersDebtsModule({
           agencyName: resolveAgencyName(agId),
           currency: debtCurrency,
           initialAmount: Number(debtAmount),
-          reason: debtReason,
+          reason: enrichedDebtReason,
           dueDate: new Date(debtDueDate).getTime(),
         },
         user
@@ -202,6 +220,8 @@ export default function TreasuryTransfersDebtsModule({
       setDebtorPhone('');
       setDebtAmount('');
       setDebtReason('');
+      setDebtCategoryCustomActive(false);
+      setDebtCategoryCustom('');
       setShowDebtForm(false);
       setFeedback(`Dette ${created.reference} enregistrée.`);
       setTimeout(() => setFeedback(null), 3500);
@@ -369,22 +389,25 @@ export default function TreasuryTransfersDebtsModule({
             >
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Nature du transfert
-                  </label>
-                  <select
+                  <SelectWithOther
+                    label="Nature du transfert"
                     value={transferType}
-                    onChange={(e) =>
-                      setTransferType(
-                        e.target.value as LocalInterAgencyTransfer['transferType']
-                      )
+                    onChange={(val) =>
+                      setTransferType(val as LocalInterAgencyTransfer['transferType'])
                     }
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white"
-                  >
-                    <option value="argent_physique">Argent Physique (Caisse/Coffre)</option>
-                    <option value="argent_virtuel">Argent Virtuel (Flotte Mobile Money)</option>
-                    <option value="ravitaillement">Ravitaillement Trésorerie</option>
-                  </select>
+                    options={[
+                      { value: 'argent_physique', label: 'Argent Physique (Caisse/Coffre)' },
+                      { value: 'argent_virtuel', label: 'Argent Virtuel (Flotte Mobile Money)' },
+                      { value: 'ravitaillement', label: 'Ravitaillement Trésorerie' },
+                    ]}
+                    mode="enum"
+                    customActive={transferTypeCustomActive}
+                    onCustomActiveChange={setTransferTypeCustomActive}
+                    customValue={transferTypeCustom}
+                    onCustomValueChange={setTransferTypeCustom}
+                    otherButtonLabel="+"
+                    otherPlaceholder="Précisez la nature du transfert (ex: Dépôt bancaire, avance)..."
+                  />
                 </div>
 
                 <div>
@@ -456,15 +479,20 @@ export default function TreasuryTransfersDebtsModule({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Canal / Opérateur
-                  </label>
-                  <input
-                    type="text"
+                  <SelectWithOther
+                    label="Canal / Opérateur"
                     value={trfChannel}
-                    onChange={(e) => setTrfChannel(e.target.value)}
-                    placeholder="Ex: M-Pesa, Airtel Money, Convoyeur..."
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-900 dark:text-white"
+                    onChange={setTrfChannel}
+                    options={[
+                      { value: 'Convoyage Coffre / Guichet', label: 'Convoyage Coffre / Guichet' },
+                      { value: 'Vodacom M-Pesa', label: 'Vodacom M-Pesa' },
+                      { value: 'Airtel Money', label: 'Airtel Money' },
+                      { value: 'Orange Money', label: 'Orange Money' },
+                      { value: 'Virement / Dépôt Bancaire', label: 'Virement / Dépôt Bancaire' },
+                    ]}
+                    mode="free"
+                    otherButtonLabel="Autre (+)"
+                    otherPlaceholder="Ex: Coursier interne, EquityBCDC, Rawbank..."
                   />
                 </div>
               </div>
@@ -649,18 +677,23 @@ export default function TreasuryTransfersDebtsModule({
             >
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Catégorie de débiteur
-                  </label>
-                  <select
+                  <SelectWithOther
+                    label="Catégorie de débiteur"
                     value={debtCategory}
-                    onChange={(e) => setDebtCategory(e.target.value as LocalDebt['category'])}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white"
-                  >
-                    <option value="client">Client / Abonné</option>
-                    <option value="agent">Agent (Manquant caisse / Avance)</option>
-                    <option value="entreprise">Partenaire / Entreprise</option>
-                  </select>
+                    onChange={(val) => setDebtCategory(val as LocalDebt['category'])}
+                    options={[
+                      { value: 'client', label: 'Client / Abonné' },
+                      { value: 'agent', label: 'Agent (Manquant caisse / Avance)' },
+                      { value: 'entreprise', label: 'Partenaire / Entreprise' },
+                    ]}
+                    mode="enum"
+                    customActive={debtCategoryCustomActive}
+                    onCustomActiveChange={setDebtCategoryCustomActive}
+                    customValue={debtCategoryCustom}
+                    onCustomValueChange={setDebtCategoryCustom}
+                    otherButtonLabel="+"
+                    otherPlaceholder="Précisez la catégorie (ex: Fournisseur, prestataire, tiers)..."
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">

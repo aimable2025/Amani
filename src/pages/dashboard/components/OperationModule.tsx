@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import ActorBadge from '../../../components/common/ActorBadge';
+import { CheckboxOtherOption, SelectWithOther } from '../../../components/common/FormChoiceControls';
 import UserAvatar from '../../../components/common/UserAvatar';
 import { OperationWorkflowStepper } from '../../../components/common/InternalControlStepper';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -47,6 +48,10 @@ import {
   CONTROL_SEVERITY_STYLES,
   evaluateOperationControlState,
 } from '../../../utils/internalControlVisuals';
+import {
+  appendCustomPrecision,
+  mergeCheckedItemsWithCustom,
+} from '../../../utils/customFormChoices';
 import {
   BordereauxSection,
   OperationCustodyModal,
@@ -281,8 +286,12 @@ export default function OperationModule({
   const [feeMode, setFeeMode] = useState<'cash_encaisse' | 'deduit_du_montant' | 'exonere'>(
     'cash_encaisse',
   );
+  const [feeModeCustomActive, setFeeModeCustomActive] = useState(false);
+  const [feeModeCustom, setFeeModeCustom] = useState('');
   const [externalOperatorRef, setExternalOperatorRef] = useState('');
   const [proofType, setProofType] = useState<OperationProofType>('sms_operateur');
+  const [proofTypeCustomActive, setProofTypeCustomActive] = useState(false);
+  const [proofTypeCustom, setProofTypeCustom] = useState('');
   const [proofReference, setProofReference] = useState('');
   const [proofNotes, setProofNotes] = useState('');
   const [locationLabel, setLocationLabel] = useState('');
@@ -292,6 +301,8 @@ export default function OperationModule({
   const [executeNow, setExecuteNow] = useState(false);
   const [confirmHandoverNow, setConfirmHandoverNow] = useState(false);
   const [recordInStockLedger, setRecordInStockLedger] = useState(false);
+  const [otherStepEnabled, setOtherStepEnabled] = useState(false);
+  const [otherStepLabel, setOtherStepLabel] = useState('');
 
   // Filtres Historique & Suivi
   const [historySearch, setHistorySearch] = useState('');
@@ -301,10 +312,16 @@ export default function OperationModule({
   // État Ordres de mission (préservé pour DG / Admin Agence / Admin Système)
   const [agents, setAgents] = useState<AgencyUser[]>([]);
   const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>([]);
+  const [otherAgentEnabled, setOtherAgentEnabled] = useState(false);
+  const [otherAgentName, setOtherAgentName] = useState('');
   const [missionType, setMissionType] = useState<OperationType>('mission');
+  const [missionTypeCustomActive, setMissionTypeCustomActive] = useState(false);
+  const [missionTypeCustom, setMissionTypeCustom] = useState('');
   const [missionTitle, setMissionTitle] = useState('');
   const [missionDesc, setMissionDesc] = useState('');
   const [missionPriority, setMissionPriority] = useState<OperationPriority>('normal');
+  const [missionPriorityCustomActive, setMissionPriorityCustomActive] = useState(false);
+  const [missionPriorityCustom, setMissionPriorityCustom] = useState('');
   const [missionAmount, setMissionAmount] = useState('');
   const [missionCurrency, setMissionCurrency] = useState<'USD' | 'CDF'>('USD');
 
@@ -399,6 +416,23 @@ export default function OperationModule({
       const parsedRate = exchangeRate.trim() ? Number(exchangeRate) : null;
       const parsedComm = commissionAmount.trim() ? Number(commissionAmount) : 0;
 
+      let combinedProofNotes = proofNotes.trim();
+      if (feeModeCustomActive && feeModeCustom.trim()) {
+        combinedProofNotes = appendCustomPrecision(combinedProofNotes, 'Mode frais', feeModeCustom);
+      }
+      if (proofTypeCustomActive && proofTypeCustom.trim()) {
+        combinedProofNotes = appendCustomPrecision(combinedProofNotes, 'Type de preuve', proofTypeCustom);
+      }
+      if (otherStepEnabled && otherStepLabel.trim()) {
+        combinedProofNotes = appendCustomPrecision(
+          combinedProofNotes,
+          'Vérification / Étape',
+          otherStepLabel,
+        );
+      }
+
+      const hasCustomProof = proofTypeCustomActive && proofTypeCustom.trim().length > 0;
+
       const outcome = await createServiceOperation(
         {
           serviceCategory: activeSection,
@@ -408,10 +442,14 @@ export default function OperationModule({
           requestedByName,
           beneficiaryPhone: beneficiaryPhone.trim() || accountNumber.trim() || null,
           operatorName:
-            activeSection === 'change_cash' ? 'Caisse Physique Ets AMANI' : operatorName,
+            activeSection === 'change_cash'
+              ? 'Caisse Physique Ets AMANI'
+              : operatorName.trim() || 'Vodacom M-Pesa',
           accountNumber: accountNumber.trim() || undefined,
           targetOperatorName:
-            activeSection === 'change_virtuel' ? targetOperatorName : null,
+            activeSection === 'change_virtuel'
+              ? targetOperatorName.trim() || 'Airtel Money'
+              : null,
           targetAccountNumber:
             activeSection === 'change_virtuel' ? targetAccountNumber.trim() || null : null,
           amountSent: parsedSent,
@@ -423,9 +461,9 @@ export default function OperationModule({
           commissionCurrency: sentCurrency,
           feeMode,
           externalOperatorRef: externalOperatorRef.trim() || null,
-          proofType: proofReference.trim() ? proofType : null,
+          proofType: proofReference.trim() || hasCustomProof ? (proofTypeCustomActive ? 'autre' : proofType) : null,
           proofReference: proofReference.trim() || null,
-          proofNotes: proofNotes.trim() || null,
+          proofNotes: combinedProofNotes || null,
           markCashReceived: canReceiveCash && markCashReceived,
           markCashCounted: canCountCash && markCashCounted,
           countedDenominationsSummary: countedSummary.trim() || null,
@@ -450,6 +488,12 @@ export default function OperationModule({
       setProofReference('');
       setProofNotes('');
       setCountedSummary('');
+      setFeeModeCustomActive(false);
+      setFeeModeCustom('');
+      setProofTypeCustomActive(false);
+      setProofTypeCustom('');
+      setOtherStepEnabled(false);
+      setOtherStepLabel('');
 
       const warningSuffix = outcome.stockWarning ? ` (${outcome.stockWarning})` : '';
       setFeedback({
@@ -472,10 +516,14 @@ export default function OperationModule({
     e.preventDefault();
     if (!currentUser) return;
     setFeedback(null);
-    if (!missionTitle.trim() || !missionDesc.trim() || selectedAgentIds.length === 0) {
+    if (
+      !missionTitle.trim() ||
+      !missionDesc.trim() ||
+      (selectedAgentIds.length === 0 && !(otherAgentEnabled && otherAgentName.trim()))
+    ) {
       setFeedback({
         type: 'error',
-        text: 'Renseignez le titre, les instructions et sélectionnez au moins un agent.',
+        text: 'Renseignez le titre, les instructions et sélectionnez au moins un agent ou précisez un intervenant.',
       });
       return;
     }
@@ -487,21 +535,36 @@ export default function OperationModule({
       const opNum = generateMissionNumber();
       const chosenAgents = agents.filter((a) => selectedAgentIds.includes(a.uid));
       const parsedAmt = missionAmount.trim() ? Number(missionAmount) : undefined;
+      let enrichedDesc = missionDesc.trim();
+      if (missionTypeCustomActive && missionTypeCustom.trim()) {
+        enrichedDesc = appendCustomPrecision(enrichedDesc, 'Type de mission', missionTypeCustom);
+      }
+      if (missionPriorityCustomActive && missionPriorityCustom.trim()) {
+        enrichedDesc = appendCustomPrecision(enrichedDesc, 'Priorité', missionPriorityCustom);
+      }
+      if (otherAgentEnabled && otherAgentName.trim()) {
+        enrichedDesc = appendCustomPrecision(enrichedDesc, 'Intervenant externe', otherAgentName);
+      }
+      const allAssignedNames = mergeCheckedItemsWithCustom(
+        chosenAgents.map((a) => a.displayName),
+        otherAgentEnabled,
+        otherAgentName,
+      );
 
       const op: Operation = {
         id: opId,
         operationNumber: opNum,
-        type: missionType,
+        type: missionTypeCustomActive ? 'autre' : missionType,
         serviceCategory: 'mission_interne',
         workflowState: 'en_attente',
         title: missionTitle.trim(),
-        description: missionDesc.trim(),
+        description: enrichedDesc,
         priority: missionPriority,
         status: 'cree',
         agencyId: selectedAgencyId || currentUser.agencyId || 'siege',
         agencyName: currentAgencyName,
         assignedAgentIds: chosenAgents.map((a) => a.uid),
-        assignedAgentNames: chosenAgents.map((a) => a.displayName),
+        assignedAgentNames: allAssignedNames,
         createdBy: currentUser.uid,
         createdByName: currentUser.displayName,
         createdByRole:
@@ -565,6 +628,12 @@ export default function OperationModule({
       setMissionDesc('');
       setMissionAmount('');
       setSelectedAgentIds([]);
+      setMissionTypeCustomActive(false);
+      setMissionTypeCustom('');
+      setMissionPriorityCustomActive(false);
+      setMissionPriorityCustom('');
+      setOtherAgentEnabled(false);
+      setOtherAgentName('');
       setFeedback({ type: 'success', text: `Ordre de mission ${opNum} affecté.` });
     } catch (err) {
       setFeedback({
@@ -776,24 +845,20 @@ export default function OperationModule({
               {activeSection !== 'change_cash' && (
                 <>
                   <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
-                      Réseau / Compte utilisé
-                    </label>
-                    <select
+                    <SelectWithOther
+                      label="Réseau / Compte utilisé"
                       value={operatorName}
-                      onChange={(e) => setOperatorName(e.target.value)}
-                      className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white"
-                    >
-                      {SERVICE_OPERATORS.map((op) => (
-                        <option key={op} value={op}>
-                          {op}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setOperatorName}
+                      options={SERVICE_OPERATORS.map((op) => ({ value: op, label: op }))}
+                      mode="free"
+                      otherButtonLabel="+"
+                      otherPlaceholder="Ex. Banque commerciale, Western Union, caisse partenaire..."
+                      helperText="Choisissez un opérateur ou cliquez sur + pour saisir un autre réseau."
+                    />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                       N° Compte / Téléphone opérateur
                     </label>
                     <input
@@ -801,7 +866,7 @@ export default function OperationModule({
                       value={accountNumber}
                       onChange={(e) => setAccountNumber(e.target.value)}
                       placeholder="Ex. 081XXXXXXX"
-                      className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-white"
+                      className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-white"
                     />
                   </div>
                 </>
@@ -810,20 +875,15 @@ export default function OperationModule({
               {activeSection === 'change_virtuel' && (
                 <>
                   <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
-                      Réseau / Compte destination
-                    </label>
-                    <select
+                    <SelectWithOther
+                      label="Réseau / Compte destination"
                       value={targetOperatorName}
-                      onChange={(e) => setTargetOperatorName(e.target.value)}
-                      className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white"
-                    >
-                      {SERVICE_OPERATORS.map((op) => (
-                        <option key={op} value={op}>
-                          {op}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setTargetOperatorName}
+                      options={SERVICE_OPERATORS.map((op) => ({ value: op, label: op }))}
+                      mode="free"
+                      otherButtonLabel="+"
+                      otherPlaceholder="Nom du réseau ou compte destination..."
+                    />
                   </div>
                   <div>
                     <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
@@ -892,37 +952,43 @@ export default function OperationModule({
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
-                  Commission ({sentCurrency}) &amp; Mode
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Commission ({sentCurrency}) &amp; Mode de perception
                 </label>
-                <div className="flex gap-1.5">
+                <div className="space-y-1.5">
                   <input
                     type="number"
                     step="0.01"
                     min="0"
                     value={commissionAmount}
                     onChange={(e) => setCommissionAmount(e.target.value)}
-                    className="w-1/2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs tabular-nums text-slate-900 dark:text-white"
+                    placeholder="Montant commission"
+                    className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs tabular-nums text-slate-900 dark:text-white"
                   />
-                  <select
+                  <SelectWithOther
                     value={feeMode}
-                    onChange={(e) =>
-                      setFeeMode(
-                        e.target.value as 'cash_encaisse' | 'deduit_du_montant' | 'exonere',
-                      )
+                    onChange={(val) =>
+                      setFeeMode(val as 'cash_encaisse' | 'deduit_du_montant' | 'exonere')
                     }
-                    className="w-1/2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-2 text-[11px] font-semibold text-slate-900 dark:text-white"
-                  >
-                    <option value="cash_encaisse">Cash encaissé</option>
-                    <option value="deduit_du_montant">Déduit</option>
-                    <option value="exonere">Exonéré</option>
-                  </select>
+                    options={[
+                      { value: 'cash_encaisse', label: 'Cash encaissé' },
+                      { value: 'deduit_du_montant', label: 'Déduit du montant' },
+                      { value: 'exonere', label: 'Exonéré' },
+                    ]}
+                    mode="enum"
+                    customActive={feeModeCustomActive}
+                    onCustomActiveChange={setFeeModeCustomActive}
+                    customValue={feeModeCustom}
+                    onCustomValueChange={setFeeModeCustom}
+                    otherButtonLabel="+"
+                    otherPlaceholder="Précisez un autre mode de frais (ex: différé fin de mois)..."
+                  />
                 </div>
               </div>
 
               {(activeSection === 'change_virtuel' || activeSection === 'change_cash') && (
                 <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                     Taux appliqué
                   </label>
                   <input
@@ -931,33 +997,43 @@ export default function OperationModule({
                     value={exchangeRate}
                     onChange={(e) => setExchangeRate(e.target.value)}
                     placeholder="Ex. 2850"
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs tabular-nums text-slate-900 dark:text-white"
+                    className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs tabular-nums text-slate-900 dark:text-white"
                   />
                 </div>
               )}
 
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                   Type &amp; Référence de preuve
                 </label>
-                <div className="flex gap-1.5">
-                  <select
+                <div className="space-y-1.5">
+                  <SelectWithOther
                     value={proofType}
-                    onChange={(e) => setProofType(e.target.value as OperationProofType)}
-                    className="w-1/2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-2 text-[11px] text-slate-900 dark:text-white"
-                  >
-                    <option value="sms_operateur">SMS opérateur</option>
-                    <option value="recu_caisse">Reçu caisse</option>
-                    <option value="bordereau">Bordereau</option>
-                    <option value="capture_transfert">Capture transfert</option>
-                    <option value="signature_client">Signature client</option>
-                  </select>
+                    onChange={(val) => setProofType(val as OperationProofType)}
+                    options={[
+                      { value: 'sms_operateur', label: 'SMS opérateur' },
+                      { value: 'recu_caisse', label: 'Reçu caisse' },
+                      { value: 'bordereau', label: 'Bordereau' },
+                      { value: 'capture_transfert', label: 'Capture transfert' },
+                      { value: 'signature_client', label: 'Signature client' },
+                    ]}
+                    mode="enum"
+                    customActive={proofTypeCustomActive}
+                    onCustomActiveChange={(active) => {
+                      setProofTypeCustomActive(active);
+                      if (active) setProofType('autre');
+                    }}
+                    customValue={proofTypeCustom}
+                    onCustomValueChange={setProofTypeCustom}
+                    otherButtonLabel="+"
+                    otherPlaceholder="Autre type de justificatif (ex: décharge signée, vidéo)..."
+                  />
                   <input
                     type="text"
                     value={proofReference}
                     onChange={(e) => setProofReference(e.target.value)}
-                    placeholder="ID SMS / Reçu"
-                    className="w-1/2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs text-slate-900 dark:text-white"
+                    placeholder="Référence ID SMS / Reçu"
+                    className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs text-slate-900 dark:text-white"
                   />
                 </div>
               </div>
@@ -1048,6 +1124,19 @@ export default function OperationModule({
                   className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 sm:py-1.5 text-xs"
                 />
               )}
+
+              <CheckboxOtherOption
+                checked={otherStepEnabled}
+                onToggle={(checked) => {
+                  setOtherStepEnabled(checked);
+                  if (!checked) setOtherStepLabel('');
+                }}
+                customValue={otherStepLabel}
+                onCustomValueChange={setOtherStepLabel}
+                label="Autre vérification ou étape (+ Préciser)"
+                description="Cochez pour ajouter une étape ou remarque spécifique à cette opération."
+                placeholder="Ex. Contrôle pièce d'identité client, double signature..."
+              />
             </div>
 
             <div className="flex justify-end">
@@ -1278,66 +1367,65 @@ export default function OperationModule({
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-semibold uppercase text-slate-500 mb-1">
-                  Type de mission
-                </label>
-                <select
+                <SelectWithOther
+                  label="Type de mission"
                   value={missionType}
-                  onChange={(e) => setMissionType(e.target.value as OperationType)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
-                >
-                  {MISSION_TYPES.map((t) => (
-                    <option key={t.value} value={t.value}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setMissionType(val as OperationType)}
+                  options={MISSION_TYPES.filter((t) => t.value !== 'autre')}
+                  mode="enum"
+                  customActive={missionTypeCustomActive}
+                  onCustomActiveChange={(active) => {
+                    setMissionTypeCustomActive(active);
+                    if (active) setMissionType('autre');
+                  }}
+                  customValue={missionTypeCustom}
+                  onCustomValueChange={setMissionTypeCustom}
+                  otherButtonLabel="Autre (+)"
+                  otherPlaceholder="Précisez un autre type de mission (ex: Audit caisse, convoyage)..."
+                />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold uppercase text-slate-500 mb-1">
-                  Titre *
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Titre de la mission *
                 </label>
                 <input
                   type="text"
                   value={missionTitle}
                   onChange={(e) => setMissionTitle(e.target.value)}
                   placeholder="Ex. Contrôle coffre ou dépôt banque"
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-white"
                 />
               </div>
-              <div className="flex gap-2">
-                <div className="flex-1">
-                  <label className="block text-[11px] font-semibold uppercase text-slate-500 mb-1">
-                    Priorité
+              <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <SelectWithOther
+                  label="Priorité d'exécution"
+                  value={missionPriority}
+                  onChange={(val) => setMissionPriority(val as OperationPriority)}
+                  options={PRIORITIES}
+                  mode="enum"
+                  customActive={missionPriorityCustomActive}
+                  onCustomActiveChange={setMissionPriorityCustomActive}
+                  customValue={missionPriorityCustom}
+                  onCustomValueChange={setMissionPriorityCustom}
+                  otherButtonLabel="+"
+                  otherPlaceholder="Précisez l'échéance ou priorité (ex: Avant 16h30)..."
+                />
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Montant associé (optionnel)
                   </label>
-                  <select
-                    value={missionPriority}
-                    onChange={(e) => setMissionPriority(e.target.value as OperationPriority)}
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
-                  >
-                    {PRIORITIES.map((p) => (
-                      <option key={p.value} value={p.value}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="flex-1">
-                  <label className="block text-[11px] font-semibold uppercase text-slate-500 mb-1">
-                    Montant
-                  </label>
-                  <div className="flex gap-1">
+                  <div className="flex gap-1.5">
                     <input
                       type="number"
                       value={missionAmount}
                       onChange={(e) => setMissionAmount(e.target.value)}
                       placeholder="0"
-                      className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-2 text-xs tabular-nums"
+                      className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs tabular-nums text-slate-900 dark:text-white"
                     />
                     <select
                       value={missionCurrency}
                       onChange={(e) => setMissionCurrency(e.target.value as 'USD' | 'CDF')}
-                      className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-1.5 text-xs font-bold"
+                      className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 text-xs font-bold text-slate-900 dark:text-white"
                     >
                       <option value="USD">USD</option>
                       <option value="CDF">CDF</option>
@@ -1346,20 +1434,21 @@ export default function OperationModule({
                 </div>
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-[11px] font-semibold uppercase text-slate-500 mb-1">
-                  Instructions *
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                  Instructions détaillées *
                 </label>
                 <textarea
                   rows={2}
                   value={missionDesc}
                   onChange={(e) => setMissionDesc(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
+                  placeholder="Expliquez clairement la tâche à accomplir..."
+                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-white"
                 />
               </div>
             </div>
 
-            <div>
-              <p className="text-[11px] font-bold uppercase text-slate-500 mb-2">
+            <div className="space-y-2.5">
+              <p className="text-[11px] font-bold uppercase text-slate-500">
                 Agents affectés ({selectedAgentIds.length})
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -1391,6 +1480,18 @@ export default function OperationModule({
                   );
                 })}
               </div>
+              <CheckboxOtherOption
+                checked={otherAgentEnabled}
+                onToggle={(checked) => {
+                  setOtherAgentEnabled(checked);
+                  if (!checked) setOtherAgentName('');
+                }}
+                customValue={otherAgentName}
+                onCustomValueChange={setOtherAgentName}
+                label="Autre intervenant / prestataire externe (+)"
+                description="Si l'intervenant n'est pas dans la liste des agents de l'agence, activez cette case."
+                placeholder="Nom et rôle de l'intervenant externe..."
+              />
             </div>
 
             <div className="flex justify-end">

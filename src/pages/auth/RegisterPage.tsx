@@ -19,6 +19,29 @@ import OfficialLogo from '../../components/common/OfficialLogo';
 import { getAgencies, type Agency } from '../../services/AgencyService';
 import { compressImageToDataUrl } from '../../services/UserProfileService';
 import type { PublicRegistrationRole } from '../../types/auth';
+import { RadioGroupWithOther, SelectWithOther } from '../../components/common/FormChoiceControls';
+import { appendCustomPrecision } from '../../utils/customFormChoices';
+
+const PROVINCE_OPTIONS = [
+  { value: 'Nord-Kivu', label: 'Nord-Kivu (Goma)' },
+  { value: 'Sud-Kivu', label: 'Sud-Kivu (Bukavu)' },
+  { value: 'Kinshasa', label: 'Kinshasa' },
+  { value: 'Haut-Katanga', label: 'Haut-Katanga (Lubumbashi)' },
+  { value: 'Ituri', label: 'Ituri (Bunia)' },
+];
+
+const REGISTRATION_ROLE_OPTIONS = [
+  {
+    value: 'client',
+    label: 'Compte Client',
+    description: 'Commandes ponctuelles, suivi et réclamations',
+  },
+  {
+    value: 'abonne',
+    label: 'Compte Abonné VIP',
+    description: 'Rattaché à une agence avec traitement prioritaire',
+  },
+];
 
 export default function RegisterPage() {
   const { registerPublicUser } = useAuth();
@@ -36,6 +59,10 @@ export default function RegisterPage() {
   const [province, setProvince] = useState('Nord-Kivu');
   const [profession, setProfession] = useState('');
   const [agencyId, setAgencyId] = useState('agence-goma-centre');
+  const [customRoleActive, setCustomRoleActive] = useState(false);
+  const [customRoleDetail, setCustomRoleDetail] = useState('');
+  const [customAgencyActive, setCustomAgencyActive] = useState(false);
+  const [customAgencyDetail, setCustomAgencyDetail] = useState('');
   const [agencies, setAgencies] = useState<Agency[]>([]);
   const [photoURL, setPhotoURL] = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
@@ -89,6 +116,22 @@ export default function RegisterPage() {
     setLoading(true);
     setError(null);
     try {
+      let finalProfession = profession.trim();
+      if (customRoleActive && customRoleDetail.trim()) {
+        finalProfession = appendCustomPrecision(
+          finalProfession,
+          'Profil souhaité',
+          customRoleDetail,
+        );
+      }
+      if (requestedRole === 'abonne' && customAgencyActive && customAgencyDetail.trim()) {
+        finalProfession = appendCustomPrecision(
+          finalProfession,
+          'Agence / Ville souhaitée',
+          customAgencyDetail,
+        );
+      }
+
       await registerPublicUser({
         email: email.trim(),
         password,
@@ -96,8 +139,8 @@ export default function RegisterPage() {
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         requestedRole,
-        province,
-        profession: profession.trim() || undefined,
+        province: province.trim() || 'Nord-Kivu',
+        profession: finalProfession || undefined,
         agencyId: requestedRole === 'abonne' ? agencyId : undefined,
         photoURL: photoURL || undefined,
       });
@@ -157,31 +200,22 @@ export default function RegisterPage() {
             </p>
           </div>
 
-          {/* Sélecteur de rôle demandé */}
-          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
-            <button
-              type="button"
-              onClick={() => setRequestedRole('client')}
-              className={`rounded-lg py-2 text-xs font-bold transition ${
-                requestedRole === 'client'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Compte Client
-            </button>
-            <button
-              type="button"
-              onClick={() => setRequestedRole('abonne')}
-              className={`rounded-lg py-2 text-xs font-bold transition ${
-                requestedRole === 'abonne'
-                  ? 'bg-white dark:bg-slate-900 text-purple-900 dark:text-purple-300 shadow-sm'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Compte Abonné VIP
-            </button>
-          </div>
+          {/* Sélecteur de rôle demandé avec option Autre (+) */}
+          <RadioGroupWithOther
+            name="requestedRole"
+            label="Type de compte demandé"
+            helperText="Choisissez votre profil ou activez Autre (+) pour préciser un besoin particulier (entreprise, ONG, partenaire...)."
+            value={requestedRole}
+            options={REGISTRATION_ROLE_OPTIONS}
+            onChange={(val) => setRequestedRole(val as PublicRegistrationRole)}
+            mode="enum"
+            customActive={customRoleActive}
+            onCustomActiveChange={setCustomRoleActive}
+            customValue={customRoleDetail}
+            onCustomValueChange={setCustomRoleDetail}
+            otherLabel="Autre (+)"
+            otherPlaceholder="Précisez votre type de profil ou besoin (ex: Compte Entreprise / Partenaire)..."
+          />
 
           {error && (
             <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/40 p-3.5 text-xs font-semibold text-red-700 dark:text-red-300">
@@ -281,61 +315,57 @@ export default function RegisterPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <SelectWithOther
+                label="Province / Ville"
+                helperText="Sélectionnez une province ou cliquez sur + Autre pour saisir la vôtre."
+                value={province}
+                options={PROVINCE_OPTIONS}
+                onChange={setProvince}
+                mode="free"
+                otherButtonLabel="Autre"
+                otherPlaceholder="Saisissez votre province, ville ou pays..."
+              />
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
-                  Province
-                </label>
-                <select
-                  value={province}
-                  onChange={(e) => setProvince(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2.5 text-sm font-semibold text-slate-900 dark:text-white outline-none focus:border-blue-600 dark:focus:border-blue-500"
-                >
-                  <option value="Nord-Kivu">Nord-Kivu (Goma)</option>
-                  <option value="Sud-Kivu">Sud-Kivu (Bukavu)</option>
-                  <option value="Kinshasa">Kinshasa</option>
-                  <option value="Haut-Katanga">Haut-Katanga (Lubumbashi)</option>
-                  <option value="Ituri">Ituri (Bunia)</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                   Profession / Activité
                 </label>
                 <input
                   type="text"
                   value={profession}
                   onChange={(e) => setProfession(e.target.value)}
-                  placeholder="Commerçant, Agent..."
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-blue-600 dark:focus:border-blue-500"
+                  placeholder="Commerçant, Agent, Entreprise..."
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-medium text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-blue-600 dark:focus:border-blue-500"
                 />
               </div>
             </div>
 
             {requestedRole === 'abonne' && (
-              <div>
-                <label className="block text-xs font-bold uppercase text-slate-600 dark:text-slate-400 mb-1">
-                  Agence de rattachement *
-                </label>
-                <select
-                  value={agencyId}
-                  onChange={(e) => setAgencyId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2.5 text-sm font-semibold text-slate-900 dark:text-white outline-none focus:border-blue-600 dark:focus:border-blue-500"
-                >
-                  {agencies.length > 0 ? (
-                    agencies.map((ag) => (
-                      <option key={ag.id} value={ag.id}>
-                        {ag.name} {ag.city ? `(${ag.city})` : ''}
-                      </option>
-                    ))
-                  ) : (
-                    <>
-                      <option value="agence-goma-centre">Agence Goma Centre (Nord-Kivu)</option>
-                      <option value="agence-bukavu-ville">Agence Bukavu Ville (Sud-Kivu)</option>
-                      <option value="agence-kinshasa-gombe">Agence Kinshasa Gombe</option>
-                    </>
-                  )}
-                </select>
-              </div>
+              <SelectWithOther
+                label="Agence de rattachement"
+                required
+                helperText="Agence la plus proche de vous, ou + Autre pour préciser une localité."
+                value={agencyId}
+                options={
+                  agencies.length > 0
+                    ? agencies.map((ag) => ({
+                        value: ag.id,
+                        label: `${ag.name}${ag.city ? ` (${ag.city})` : ''}`,
+                      }))
+                    : [
+                        { value: 'agence-goma-centre', label: 'Agence Goma Centre (Nord-Kivu)' },
+                        { value: 'agence-bukavu-ville', label: 'Agence Bukavu Ville (Sud-Kivu)' },
+                        { value: 'agence-kinshasa-gombe', label: 'Agence Kinshasa Gombe' },
+                      ]
+                }
+                onChange={setAgencyId}
+                mode="enum"
+                customActive={customAgencyActive}
+                onCustomActiveChange={setCustomAgencyActive}
+                customValue={customAgencyDetail}
+                onCustomValueChange={setCustomAgencyDetail}
+                otherButtonLabel="Autre"
+                otherPlaceholder="Précisez la ville ou le point souhaité..."
+              />
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

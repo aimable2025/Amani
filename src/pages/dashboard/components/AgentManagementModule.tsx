@@ -60,6 +60,8 @@ import {
   saveUserOperationPermissions,
 } from '../../../services/OperationPermissionService';
 import { saveUserRecordChanges } from '../../../services/UserDatabaseService';
+import { CheckboxOtherOption, SelectWithOther } from '../../../components/common/FormChoiceControls';
+import { appendCustomPrecision } from '../../../utils/customFormChoices';
 
 interface Props {
   users?: AppUser[];
@@ -98,6 +100,12 @@ export default function AgentManagementModule({
   const [search, setSearch] = useState('');
   const [filterAgency, setFilterAgency] = useState<string>('all');
   const [filterService, setFilterService] = useState<string>('all');
+  const [customServiceChecked, setCustomServiceChecked] = useState(false);
+  const [customServiceLabel, setCustomServiceLabel] = useState('');
+  const [customPermChecked, setCustomPermChecked] = useState(false);
+  const [customPermLabel, setCustomPermLabel] = useState('');
+  const [customMobilityChecked, setCustomMobilityChecked] = useState(false);
+  const [customMobilityLabel, setCustomMobilityLabel] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -979,23 +987,20 @@ export default function AgentManagementModule({
                 />
               </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Affectation à une agence
-                </label>
-                <select
-                  value={newAdminAgencyId}
-                  onChange={(e) => setNewAdminAgencyId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2.5 text-slate-900 dark:text-white outline-none focus:border-slate-400 dark:focus:border-slate-500"
-                >
-                  <option value="">Sélectionner une agence (optionnel)</option>
-                  {agencies.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} ({a.city})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <SelectWithOther
+                label="Affectation à une agence"
+                helperText="Choisissez une agence ou cliquez sur + Autre pour préciser une nouvelle antenne."
+                value={newAdminAgencyId}
+                emptyOptionLabel="Sélectionner une agence (optionnel)"
+                options={agencies.map((a) => ({
+                  value: a.id,
+                  label: `${a.name} (${a.city})`,
+                }))}
+                onChange={setNewAdminAgencyId}
+                mode="free"
+                otherButtonLabel="Autre"
+                otherPlaceholder="Nom ou identifiant d'agence personnalisé..."
+              />
 
               <div>
                 <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -1077,23 +1082,19 @@ export default function AgentManagementModule({
                 />
               </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Agence assignée
-                </label>
-                <select
-                  value={editAdminAgencyId}
-                  onChange={(e) => setEditAdminAgencyId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2.5 text-slate-900 dark:text-white outline-none focus:border-slate-400 dark:focus:border-slate-500"
-                >
-                  <option value="">Non assigné</option>
-                  {agencies.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} ({a.city})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <SelectWithOther
+                label="Agence assignée"
+                value={editAdminAgencyId}
+                emptyOptionLabel="Non assigné"
+                options={agencies.map((a) => ({
+                  value: a.id,
+                  label: `${a.name} (${a.city})`,
+                }))}
+                onChange={setEditAdminAgencyId}
+                mode="free"
+                otherButtonLabel="Autre"
+                otherPlaceholder="Nom ou identifiant d'agence personnalisé..."
+              />
 
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
@@ -1436,33 +1437,44 @@ export default function AgentManagementModule({
                 </div>
 
                 {editingAgent.mobilityScope === 'multi_agency' && (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
-                    {agencies.map((ag) => {
-                      const selected = (editingAgent.authorizedAgencyIds || []).includes(ag.id);
-                      return (
-                        <button
-                          key={ag.id}
-                          type="button"
-                          onClick={() => {
-                            const current = new Set(editingAgent.authorizedAgencyIds || []);
-                            if (selected) current.delete(ag.id);
-                            else current.add(ag.id);
-                            void handleChangeMobilityScope(
-                              editingAgent,
-                              'multi_agency',
-                              Array.from(current),
-                            );
-                          }}
-                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
-                            selected
-                              ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-200'
-                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400'
-                          }`}
-                        >
-                          {ag.name}
-                        </button>
-                      );
-                    })}
+                  <div className="space-y-2 pt-1">
+                    <div className="flex flex-wrap gap-1.5">
+                      {agencies.map((ag) => {
+                        const selected = (editingAgent.authorizedAgencyIds || []).includes(ag.id);
+                        return (
+                          <button
+                            key={ag.id}
+                            type="button"
+                            onClick={() => {
+                              const current = new Set(editingAgent.authorizedAgencyIds || []);
+                              if (selected) current.delete(ag.id);
+                              else current.add(ag.id);
+                              void handleChangeMobilityScope(
+                                editingAgent,
+                                'multi_agency',
+                                Array.from(current),
+                              );
+                            }}
+                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                              selected
+                                ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-200'
+                                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400'
+                            }`}
+                          >
+                            {ag.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <CheckboxOtherOption
+                      checked={customMobilityChecked}
+                      onToggle={setCustomMobilityChecked}
+                      customValue={customMobilityLabel}
+                      onCustomValueChange={setCustomMobilityLabel}
+                      label="Autre zone / antenne mobile (+)"
+                      description="Ajoutez une zone d'affectation hors liste standard."
+                      placeholder="Ex: Guichet mobile frontalier, Point relais..."
+                    />
                   </div>
                 )}
               </div>
@@ -1500,6 +1512,18 @@ export default function AgentManagementModule({
                   </button>
                 );
               })}
+            </div>
+
+            <div className="mt-3">
+              <CheckboxOtherOption
+                checked={customServiceChecked}
+                onToggle={setCustomServiceChecked}
+                customValue={customServiceLabel}
+                onCustomValueChange={setCustomServiceLabel}
+                label="Autre service ou attribution personnalisée (+)"
+                description="Activez cette case pour préciser une mission/fonction qui ne figure pas ci-dessus."
+                placeholder="Ex: Recouvrement créances, Convoyage inter-villes..."
+              />
             </div>
 
             {/* Permissions Opérationnelles (17 droits granulaires configurables par la hiérarchie) */}
@@ -1582,13 +1606,59 @@ export default function AgentManagementModule({
                     </div>
                   );
                 })}
+                <div className="pt-2">
+                  <CheckboxOtherOption
+                    checked={customPermChecked}
+                    onToggle={setCustomPermChecked}
+                    customValue={customPermLabel}
+                    onCustomValueChange={setCustomPermLabel}
+                    label="Autre autorisation ou consigne spécifique (+)"
+                    description="Ajoutez une règle ou autorisation particulière applicable à cet agent."
+                    placeholder="Ex: Plafond temporaire validé par la DG..."
+                  />
+                </div>
               </div>
             )}
 
             <div className="mt-5 flex justify-end">
               <button
                 type="button"
-                onClick={() => setEditingAgent(null)}
+                onClick={() => {
+                  if (editingAgent && currentLoggedUser) {
+                    let customNote = (editingAgent as ManagedUser & { notes?: string }).notes || '';
+                    if (customMobilityChecked && customMobilityLabel.trim()) {
+                      customNote = appendCustomPrecision(customNote, 'Zone mobilité', customMobilityLabel);
+                    }
+                    if (customServiceChecked && customServiceLabel.trim()) {
+                      customNote = appendCustomPrecision(customNote, 'Service personnalisé', customServiceLabel);
+                    }
+                    if (customPermChecked && customPermLabel.trim()) {
+                      customNote = appendCustomPrecision(customNote, 'Autorisation spécifique', customPermLabel);
+                    }
+                    if (
+                      (customMobilityChecked && customMobilityLabel.trim()) ||
+                      (customServiceChecked && customServiceLabel.trim()) ||
+                      (customPermChecked && customPermLabel.trim())
+                    ) {
+                      void saveUserRecordChanges(
+                        editingAgent.uid,
+                        { notes: customNote },
+                        {
+                          uid: currentLoggedUser.uid,
+                          name: currentLoggedUser.displayName,
+                          role: currentLoggedUser.role,
+                        },
+                      ).catch(() => {});
+                    }
+                  }
+                  setCustomMobilityChecked(false);
+                  setCustomMobilityLabel('');
+                  setCustomServiceChecked(false);
+                  setCustomServiceLabel('');
+                  setCustomPermChecked(false);
+                  setCustomPermLabel('');
+                  setEditingAgent(null);
+                }}
                 className="rounded-lg bg-slate-900 dark:bg-emerald-600 px-5 py-2 text-xs font-bold text-white hover:bg-slate-800 dark:hover:bg-emerald-500"
               >
                 Terminé

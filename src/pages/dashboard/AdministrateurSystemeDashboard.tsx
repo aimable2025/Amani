@@ -63,6 +63,25 @@ import {
   reconcileLegacyUserUid,
   type ManagedUser,
 } from '../../services/SystemUserService';
+import { saveUserRecordChanges } from '../../services/UserDatabaseService';
+import { SelectWithOther } from '../../components/common/FormChoiceControls';
+import { appendCustomPrecision } from '../../utils/customFormChoices';
+
+const CREATE_USER_ROLE_OPTIONS = [
+  { value: 'directeur_general', label: 'Directeur Général (DG)' },
+  { value: 'administrateur_agence', label: "Administrateur d'Agence" },
+  { value: 'agent:guichetier', label: 'Agent — Guichetier / Caissier' },
+  { value: 'agent:comptable', label: 'Agent — Comptable' },
+  { value: 'agent:agent_change', label: 'Agent — Agent de Change (USD / CDF)' },
+  { value: 'agent:agent_virtuel', label: 'Agent — Agent Virtuel' },
+  { value: 'agent:agent_vodae', label: 'Agent — Agent Vodacom / M-Pesa' },
+  { value: 'agent:agent_operateur_mobile', label: 'Agent — Agent Opérateur Mobile' },
+  { value: 'agent:agent_terrain', label: 'Agent — Agent de Terrain' },
+  { value: 'agent:chauffeur', label: 'Agent — Chauffeur' },
+  { value: 'agent:cleaner', label: "Agent — Agent d'Entretien (Cleaner)" },
+  { value: 'abonne', label: 'Abonné Privilégié' },
+  { value: 'client', label: 'Client Certifié' },
+];
 import type { UserCategory, UserFunction, UserRole } from '../../types/auth';
 
 type ActiveView =
@@ -382,6 +401,8 @@ export default function AdministrateurSystemeDashboard() {
   const [newUserCategory, setNewUserCategory] = useState<UserCategory>('administrateur_agence');
   const [newUserFunction, setNewUserFunction] = useState<UserFunction>('guichetier');
   const [newUserRoleOption, setNewUserRoleOption] = useState<string>('administrateur_agence');
+  const [customRoleActive, setCustomRoleActive] = useState(false);
+  const [customRoleNote, setCustomRoleNote] = useState('');
   const [newUserAgencyId, setNewUserAgencyId] = useState('');
   const [newUserPassword, setNewUserPassword] = useState('');
   const [showNewUserPassword, setShowNewUserPassword] = useState(false);
@@ -489,7 +510,7 @@ export default function AdministrateurSystemeDashboard() {
     setIsCreatingUser(true);
     setErrorFeedback(null);
     try {
-      await createAdministrativeUser(
+      const created = await createAdministrativeUser(
         {
           displayName: newUserName.trim(),
           email: newUserEmail.trim(),
@@ -505,11 +526,26 @@ export default function AdministrateurSystemeDashboard() {
         },
         { uid: user.uid, name: user.displayName, role: user.role }
       );
+      if (customRoleActive && customRoleNote.trim()) {
+        await saveUserRecordChanges(
+          created.uid,
+          {
+            notes: appendCustomPrecision(
+              '',
+              'Fonction / Précision attribuée',
+              customRoleNote,
+            ),
+          },
+          { uid: user.uid, name: user.displayName, role: user.role },
+        ).catch(() => {});
+      }
       setShowAddUserModal(false);
       setNewUserName('');
       setNewUserEmail('');
       setNewUserPhone('');
       setNewUserPassword('');
+      setCustomRoleActive(false);
+      setCustomRoleNote('');
       setFeedback('Nouvel utilisateur créé avec succès.');
       setTimeout(() => setFeedback(null), 3500);
       await fetchUsers();
@@ -1058,89 +1094,67 @@ export default function AdministrateurSystemeDashboard() {
                     />
                   </div>
                 </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Rôle *
-                  </label>
-                  <select
-                    value={newUserRoleOption}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setNewUserRoleOption(val);
-                      if (val === 'directeur_general') {
-                        setNewUserRole('directeur_general');
-                        setNewUserCategory('direction');
-                      } else if (val === 'administrateur_agence') {
-                        setNewUserRole('administrateur_agence');
-                        setNewUserCategory('administrateur_agence');
-                      } else if (val.startsWith('agent:')) {
-                        const fn = val.replace('agent:', '') as UserFunction;
-                        setNewUserRole('agent');
-                        setNewUserCategory('agent');
-                        setNewUserFunction(fn);
-                      } else if (val === 'agent') {
-                        setNewUserRole('agent');
-                        setNewUserCategory('agent');
-                        setNewUserFunction('guichetier');
-                      } else if (val === 'abonne') {
-                        setNewUserRole('abonne');
-                        setNewUserCategory('abonne');
-                      } else if (val === 'client') {
-                        setNewUserRole('client');
-                        setNewUserCategory('client');
-                      }
-                    }}
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-2.5 text-slate-900 dark:text-white outline-none font-bold"
-                  >
-                    <optgroup label="Direction & Gouvernance">
-                      <option value="directeur_general">Directeur Général (DG)</option>
-                      <option value="administrateur_agence">Administrateur d&apos;Agence</option>
-                    </optgroup>
-                    <optgroup label="Agents Opérationnels & Services">
-                      <option value="agent:guichetier">Agent — Guichetier / Caissier</option>
-                      <option value="agent:comptable">Agent — Comptable</option>
-                      <option value="agent:agent_change">Agent — Agent de Change (USD / CDF)</option>
-                      <option value="agent:agent_virtuel">Agent — Agent Virtuel</option>
-                      <option value="agent:agent_vodae">Agent — Agent Vodacom / M-Pesa</option>
-                      <option value="agent:agent_operateur_mobile">Agent — Agent Opérateur Mobile</option>
-                      <option value="agent:agent_terrain">Agent — Agent de Terrain</option>
-                      <option value="agent:chauffeur">Agent — Chauffeur</option>
-                      <option value="agent:cleaner">Agent — Agent d&apos;Entretien (Cleaner)</option>
-                    </optgroup>
-                    <optgroup label="Membres Externes">
-                      <option value="abonne">Abonné Privilégié</option>
-                      <option value="client">Client Certifié</option>
-                    </optgroup>
-                  </select>
-                </div>
+                <SelectWithOther
+                  label="Rôle / Fonction"
+                  required
+                  helperText="Choisissez un profil ou cliquez sur + Autre pour préciser une fonction spécifique."
+                  value={newUserRoleOption}
+                  options={CREATE_USER_ROLE_OPTIONS}
+                  onChange={(val) => {
+                    setNewUserRoleOption(val);
+                    if (val === 'directeur_general') {
+                      setNewUserRole('directeur_general');
+                      setNewUserCategory('direction');
+                    } else if (val === 'administrateur_agence') {
+                      setNewUserRole('administrateur_agence');
+                      setNewUserCategory('administrateur_agence');
+                    } else if (val.startsWith('agent:')) {
+                      const fn = val.replace('agent:', '') as UserFunction;
+                      setNewUserRole('agent');
+                      setNewUserCategory('agent');
+                      setNewUserFunction(fn);
+                    } else if (val === 'agent') {
+                      setNewUserRole('agent');
+                      setNewUserCategory('agent');
+                      setNewUserFunction('guichetier');
+                    } else if (val === 'abonne') {
+                      setNewUserRole('abonne');
+                      setNewUserCategory('abonne');
+                    } else if (val === 'client') {
+                      setNewUserRole('client');
+                      setNewUserCategory('client');
+                    }
+                  }}
+                  mode="enum"
+                  customActive={customRoleActive}
+                  onCustomActiveChange={(active) => {
+                    setCustomRoleActive(active);
+                    if (active && newUserRole !== 'agent' && newUserRole !== 'administrateur_agence') {
+                      setNewUserRole('agent');
+                      setNewUserCategory('agent');
+                      setNewUserFunction('guichetier');
+                    }
+                  }}
+                  customValue={customRoleNote}
+                  onCustomValueChange={setCustomRoleNote}
+                  otherButtonLabel="Autre"
+                  otherPlaceholder="Précisez la fonction ou spécialité (ex: Superviseur coffre, Coursier)..."
+                />
                 {newUserRole !== 'directeur_general' && (
-                  <div>
-                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Agence de rattachement
-                    </label>
-                    {agencies.length > 0 ? (
-                      <select
-                        value={newUserAgencyId}
-                        onChange={(e) => setNewUserAgencyId(e.target.value)}
-                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-2.5 text-slate-900 dark:text-white outline-none"
-                      >
-                        <option value="">Aucune agence (Global)</option>
-                        {agencies.map((ag) => (
-                          <option key={ag.id} value={ag.id}>
-                            {ag.name} ({ag.id})
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        type="text"
-                        value={newUserAgencyId}
-                        onChange={(e) => setNewUserAgencyId(e.target.value)}
-                        placeholder="Identifiant agence (facultatif)"
-                        className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-2.5 text-slate-900 dark:text-white outline-none"
-                      />
-                    )}
-                  </div>
+                  <SelectWithOther
+                    label="Agence de rattachement"
+                    helperText="Choisissez une agence existante ou cliquez sur + Autre pour saisir un code/nom libre."
+                    value={newUserAgencyId}
+                    emptyOptionLabel="Aucune agence (Global)"
+                    options={agencies.map((ag) => ({
+                      value: ag.id,
+                      label: `${ag.name} (${ag.id})`,
+                    }))}
+                    onChange={setNewUserAgencyId}
+                    mode="free"
+                    otherButtonLabel="Autre"
+                    otherPlaceholder="Nom ou identifiant d'agence personnalisé..."
+                  />
                 )}
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">

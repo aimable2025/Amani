@@ -206,8 +206,11 @@ export interface AgentCategorySpecificData {
   fieldRecommendations?: string;
   fieldProofDocumentName?: string;
 
-  // Polyvalent
+  // Polyvalent & Profil personnalisé (« Autre »)
   activeSelectedCategories?: string[];
+  otherPolyvalentActivity?: string;
+  customCategoryLabel?: string;
+  customCategoryNotes?: string;
 }
 
 export interface AgentSpecificMetrics {

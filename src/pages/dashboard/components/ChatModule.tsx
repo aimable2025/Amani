@@ -60,6 +60,14 @@ import {
 } from '../../../services/EnterpriseOperationsService';
 import { triggerSyncNow } from '../../../services/SyncWorker';
 import ChatEmojiPicker from '../../../components/common/ChatEmojiPicker';
+import {
+  CheckboxOtherOption,
+  SelectWithOther,
+} from '../../../components/common/FormChoiceControls';
+import {
+  appendCustomPrecision,
+  mergeCheckedItemsWithCustom,
+} from '../../../utils/customFormChoices';
 
 interface ChatModuleProps {
   onClose?: () => void;
@@ -268,6 +276,8 @@ export default function ChatModule({
   const [showNewChatModal, setShowNewChatModal] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
   const [newGroupMemberIds, setNewGroupMemberIds] = useState<string[]>([]);
+  const [newGroupOtherEnabled, setNewGroupOtherEnabled] = useState(false);
+  const [newGroupOtherParticipant, setNewGroupOtherParticipant] = useState('');
 
   // Rédaction et message
   const [messageText, setMessageText] = useState('');
@@ -293,6 +303,8 @@ export default function ChatModule({
   const [shareServiceTag, setShareServiceTag] = useState<string>('guichetier');
   const [shareGroupId, setShareGroupId] = useState<string>('grp-coordination');
   const [shareNote, setShareNote] = useState<string>('');
+  const [shareCustomTargetActive, setShareCustomTargetActive] = useState(false);
+  const [shareCustomTargetText, setShareCustomTargetText] = useState('');
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
 
   // Diffusions
@@ -305,6 +317,12 @@ export default function ChatModule({
   );
   const [bcAgencyId, setBcAgencyId] = useState<string>(user?.agencyId || '');
   const [bcRequiresAck, setBcRequiresAck] = useState(true);
+  const [bcCustomSeverityActive, setBcCustomSeverityActive] = useState(false);
+  const [bcCustomSeverityLabel, setBcCustomSeverityLabel] = useState('');
+  const [bcCustomScopeActive, setBcCustomScopeActive] = useState(false);
+  const [bcCustomScopeLabel, setBcCustomScopeLabel] = useState('');
+  const [bcCustomRuleEnabled, setBcCustomRuleEnabled] = useState(false);
+  const [bcCustomRuleText, setBcCustomRuleText] = useState('');
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const messageInputRef = useRef<HTMLInputElement | null>(null);
@@ -741,10 +759,14 @@ export default function ChatModule({
     if (!newGroupName.trim() || !user) return;
     const selectedUsers = usersList.filter((u) => newGroupMemberIds.includes(u.uid));
     const participantIds = Array.from(new Set([user.uid, ...selectedUsers.map((u) => u.uid)]));
-    const participantNames = [
-      user.displayName || 'Moi',
-      ...selectedUsers.map((u) => u.displayName || u.email || 'Membre'),
-    ];
+    const participantNames = mergeCheckedItemsWithCustom(
+      [
+        user.displayName || 'Moi',
+        ...selectedUsers.map((u) => u.displayName || u.email || 'Membre'),
+      ],
+      newGroupOtherEnabled,
+      newGroupOtherParticipant
+    );
     const customGroup: CustomChatGroup = {
       id: `grp-${Date.now()}`,
       name: newGroupName.trim(),
@@ -766,6 +788,8 @@ export default function ChatModule({
     setChannelType('groupe');
     setNewGroupName('');
     setNewGroupMemberIds([]);
+    setNewGroupOtherEnabled(false);
+    setNewGroupOtherParticipant('');
     setShowCreateGroupModal(false);
     setMobilePane('conversation');
     showToast(`Groupe « ${customGroup.name} » créé.`);
@@ -984,8 +1008,12 @@ export default function ChatModule({
       targetChannelName = `Destinataire : ${recipient?.displayName || 'Collaborateur'}`;
     }
 
-    const forwardedContent = shareNote.trim()
-      ? `${shareNote.trim()}\n\n— Transféré de ${sharingMessage.senderName} :\n« ${sharingMessage.content} »`
+    const resolvedShareNote = shareCustomTargetActive && shareCustomTargetText.trim()
+      ? appendCustomPrecision(shareNote.trim(), 'Destination personnalisée', shareCustomTargetText)
+      : shareNote.trim();
+
+    const forwardedContent = resolvedShareNote
+      ? `${resolvedShareNote}\n\n— Transféré de ${sharingMessage.senderName} :\n« ${sharingMessage.content} »`
       : sharingMessage.content;
 
     const forwardedMsg = await sendChatMessage(
@@ -1013,6 +1041,8 @@ export default function ChatModule({
 
     setSharingMessage(null);
     setShareNote('');
+    setShareCustomTargetActive(false);
+    setShareCustomTargetText('');
     await loadAll();
     if (forwardedMsg.syncStatus === 'synced') {
       showToast(`Transféré vers ${targetChannelName}.`);
@@ -1025,17 +1055,27 @@ export default function ChatModule({
     e.preventDefault();
     if (!user || !bcTitle.trim() || !bcMessage.trim()) return;
     const targetAg = agencies.find((a) => a.id === bcAgencyId);
+    let finalBcMessage = bcMessage.trim();
+    if (bcCustomSeverityActive && bcCustomSeverityLabel.trim()) {
+      finalBcMessage = appendCustomPrecision(finalBcMessage, 'Urgence / Niveau', bcCustomSeverityLabel);
+    }
+    if (bcCustomScopeActive && bcCustomScopeLabel.trim()) {
+      finalBcMessage = appendCustomPrecision(finalBcMessage, 'Cible de diffusion', bcCustomScopeLabel);
+    }
+    if (bcCustomRuleEnabled && bcCustomRuleText.trim()) {
+      finalBcMessage = appendCustomPrecision(finalBcMessage, 'Instruction de diffusion', bcCustomRuleText);
+    }
     await createBroadcast(
       {
         title: bcTitle,
-        message: bcMessage,
+        message: finalBcMessage,
         severity: bcSeverity,
         scope: bcScope,
         agencyId: bcScope === 'global' ? null : bcAgencyId || user.agencyId || null,
         agencyName:
           bcScope === 'global'
-            ? 'Réseau Global Ets AMANI'
-            : targetAg?.name || user.agencyId || 'Agence Locale',
+            ? (bcCustomScopeActive && bcCustomScopeLabel.trim() ? bcCustomScopeLabel.trim() : 'Réseau Global Ets AMANI')
+            : targetAg?.name || (bcCustomScopeActive && bcCustomScopeLabel.trim() ? bcCustomScopeLabel.trim() : user.agencyId || 'Agence Locale'),
         requiresAck: bcRequiresAck,
         requiresReadConfirmation: true,
         blockingUntilAck: bcSeverity === 'critique',
@@ -1044,6 +1084,12 @@ export default function ChatModule({
     );
     setBcTitle('');
     setBcMessage('');
+    setBcCustomSeverityActive(false);
+    setBcCustomSeverityLabel('');
+    setBcCustomScopeActive(false);
+    setBcCustomScopeLabel('');
+    setBcCustomRuleEnabled(false);
+    setBcCustomRuleText('');
     setShowBroadcastForm(false);
     await loadAll();
     void triggerSyncNow();
@@ -2185,7 +2231,7 @@ export default function ChatModule({
                   return (
                     <label
                       key={u.uid}
-                      className="flex items-center gap-2 p-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer text-xs"
+                      className="flex min-h-[38px] sm:min-h-0 items-center gap-2 p-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer text-xs"
                     >
                       <input
                         type="checkbox"
@@ -2207,19 +2253,30 @@ export default function ChatModule({
                   );
                 })}
               </div>
+
+              <CheckboxOtherOption
+                checked={newGroupOtherEnabled}
+                onToggle={setNewGroupOtherEnabled}
+                customValue={newGroupOtherParticipant}
+                onCustomValueChange={setNewGroupOtherParticipant}
+                label="Autre (+) participant ou service invité"
+                description="Activez pour ajouter le nom d'un collaborateur, poste ou service externe à la liste."
+                placeholder="Ex: Service Audit Externe, Poste Guichet B..."
+                requiredWhenChecked
+              />
             </div>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => setShowCreateGroupModal(false)}
-                className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 Annuler
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-[#008069] dark:bg-[#00a884] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#006a57] dark:hover:bg-[#008f72]"
+                className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#008069] dark:bg-[#00a884] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#006a57] dark:hover:bg-[#008f72]"
               >
                 Créer le groupe
               </button>
@@ -2262,24 +2319,27 @@ export default function ChatModule({
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Destinataire du transfert :
-                </label>
-                <select
+                <SelectWithOther
+                  label="Destinataire du transfert :"
+                  mode="enum"
                   value={shareTargetType}
-                  onChange={(e) =>
-                    setShareTargetType(
-                      e.target.value as LocalChatMessage['channelType']
-                    )
+                  options={[
+                    { value: 'prive', label: 'Collaborateur (Message Privé)' },
+                    { value: 'groupe', label: 'Groupe de travail' },
+                    { value: 'service', label: 'Service spécifique' },
+                    { value: 'agence', label: 'Canal Agence locale' },
+                    { value: 'global', label: 'Réseau Général Ets AMANI' },
+                  ]}
+                  onChange={(val) =>
+                    setShareTargetType(val as LocalChatMessage['channelType'])
                   }
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 p-2 font-semibold text-slate-900 dark:text-slate-100 outline-none"
-                >
-                  <option value="prive">Collaborateur (Message Privé)</option>
-                  <option value="groupe">Groupe de travail</option>
-                  <option value="service">Service spécifique</option>
-                  <option value="agence">Canal Agence locale</option>
-                  <option value="global">Réseau Général Ets AMANI</option>
-                </select>
+                  customActive={shareCustomTargetActive}
+                  onCustomActiveChange={setShareCustomTargetActive}
+                  customValue={shareCustomTargetText}
+                  onCustomValueChange={setShareCustomTargetText}
+                  otherButtonLabel="Autre (+)"
+                  otherPlaceholder="Précisez une destination ou référence externe..."
+                />
               </div>
 
               {shareTargetType === 'prive' && (
@@ -2409,39 +2469,65 @@ export default function ChatModule({
                 Publier une annonce officielle
               </h4>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <input
-                  type="text"
-                  required
-                  value={bcTitle}
-                  onChange={(e) => setBcTitle(e.target.value)}
-                  placeholder="Titre de la note de service"
-                  className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 p-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none"
-                />
-                <select
-                  value={bcSeverity}
-                  onChange={(e) => setBcSeverity(e.target.value as LocalBroadcast['severity'])}
-                  className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 p-2 text-xs font-semibold text-slate-900 dark:text-slate-100 outline-none"
-                >
-                  <option value="info">Information Standard</option>
-                  <option value="important">Important</option>
-                  <option value="critique">Critique (Accusé obligatoire)</option>
-                </select>
-                {isGlobalRole ? (
-                  <select
-                    value={bcScope}
-                    onChange={(e) => setBcScope(e.target.value as LocalBroadcast['scope'])}
-                    className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 p-2 text-xs font-semibold text-slate-900 dark:text-slate-100 outline-none"
-                  >
-                    <option value="global">Tout le Réseau Ets AMANI</option>
-                    <option value="agence">Agence Spécifique</option>
-                  </select>
-                ) : (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Objet / Titre *
+                  </label>
                   <input
                     type="text"
-                    disabled
-                    value={`Agence : ${user?.agencyId || 'Locale'}`}
-                    className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/60 p-2 text-xs text-slate-600 dark:text-slate-400"
+                    required
+                    value={bcTitle}
+                    onChange={(e) => setBcTitle(e.target.value)}
+                    placeholder="Titre de la note de service"
+                    className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 p-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none"
                   />
+                </div>
+                <SelectWithOther
+                  label="Niveau d'importance"
+                  mode="enum"
+                  value={bcSeverity}
+                  options={[
+                    { value: 'info', label: 'Information Standard' },
+                    { value: 'important', label: 'Important' },
+                    { value: 'critique', label: 'Critique (Accusé obligatoire)' },
+                  ]}
+                  onChange={(val) => setBcSeverity(val as LocalBroadcast['severity'])}
+                  customActive={bcCustomSeverityActive}
+                  onCustomActiveChange={setBcCustomSeverityActive}
+                  customValue={bcCustomSeverityLabel}
+                  onCustomValueChange={setBcCustomSeverityLabel}
+                  otherButtonLabel="Autre (+)"
+                  otherPlaceholder="Ex: Rappel urgent, Directive caisse, Alerte sécurité..."
+                />
+                {isGlobalRole ? (
+                  <SelectWithOther
+                    label="Portée de diffusion"
+                    mode="enum"
+                    value={bcScope}
+                    options={[
+                      { value: 'global', label: 'Tout le Réseau Ets AMANI' },
+                      { value: 'agence', label: 'Agence Spécifique' },
+                    ]}
+                    onChange={(val) => setBcScope(val as LocalBroadcast['scope'])}
+                    customActive={bcCustomScopeActive}
+                    onCustomActiveChange={setBcCustomScopeActive}
+                    customValue={bcCustomScopeLabel}
+                    onCustomValueChange={setBcCustomScopeLabel}
+                    otherButtonLabel="Autre (+)"
+                    otherPlaceholder="Ex: Caissiers uniquement, Tous les chefs d'agence..."
+                  />
+                ) : (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Portée de diffusion
+                    </label>
+                    <input
+                      type="text"
+                      disabled
+                      value={`Agence : ${user?.agencyId || 'Locale'}`}
+                      className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/60 p-2 text-xs text-slate-600 dark:text-slate-400"
+                    />
+                  </div>
                 )}
               </div>
 
@@ -2449,7 +2535,7 @@ export default function ChatModule({
                 <select
                   value={bcAgencyId}
                   onChange={(e) => setBcAgencyId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 p-2 text-xs text-slate-900 dark:text-slate-100 outline-none"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 p-2 text-xs text-slate-900 dark:text-slate-100 outline-none"
                 >
                   <option value="">Sélectionner l'agence concernée</option>
                   {agencies.map((a) => (
@@ -2469,18 +2555,29 @@ export default function ChatModule({
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 p-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none"
               />
 
+              <CheckboxOtherOption
+                checked={bcCustomRuleEnabled}
+                onToggle={setBcCustomRuleEnabled}
+                customValue={bcCustomRuleText}
+                onCustomValueChange={setBcCustomRuleText}
+                label="Autre (+) instruction ou condition d'application"
+                description="Cochez pour ajouter une consigne personnalisée à cette note de service."
+                placeholder="Ex: Applicable dès demain 08h00, copie à afficher au guichet..."
+              />
+
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <label className="flex min-h-[38px] sm:min-h-0 cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
                   <input
                     type="checkbox"
                     checked={bcRequiresAck}
                     onChange={(e) => setBcRequiresAck(e.target.checked)}
+                    className="h-4 w-4 accent-[#008069]"
                   />
                   Exiger un accusé de réception nominatif
                 </label>
                 <button
                   type="submit"
-                  className="rounded-lg bg-[#008069] dark:bg-[#00a884] px-4 py-2 text-xs font-bold text-white hover:bg-[#006a57] dark:hover:bg-[#008f72]"
+                  className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#008069] dark:bg-[#00a884] px-4 py-2 text-xs font-bold text-white hover:bg-[#006a57] dark:hover:bg-[#008f72]"
                 >
                   Diffuser
                 </button>

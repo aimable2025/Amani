@@ -34,6 +34,8 @@ import {
   syncUsersFromFirestore,
 } from '../../../services/UserDatabaseService';
 import type { AccountStatus, UserFunction, UserRole } from '../../../types/auth';
+import { SelectWithOther } from '../../../components/common/FormChoiceControls';
+import { appendCustomPrecision } from '../../../utils/customFormChoices';
 
 export interface UserDatabaseModuleProps {
   canEdit?: boolean;
@@ -148,6 +150,10 @@ export default function UserDatabaseModule({
   const [editAgencyId, setEditAgencyId] = useState('');
   const [editStatus, setEditStatus] = useState<AccountStatus>('active');
   const [editNotes, setEditNotes] = useState('');
+  const [customStatusActive, setCustomStatusActive] = useState(false);
+  const [customStatusReason, setCustomStatusReason] = useState('');
+  const [customFunctionActive, setCustomFunctionActive] = useState(false);
+  const [customFunctionLabel, setCustomFunctionLabel] = useState('');
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   const loadDatabase = useCallback(async () => {
@@ -330,11 +336,19 @@ export default function UserDatabaseModule({
     setFeedback(null);
 
     try {
+      let mergedNotes = editNotes.trim();
+      if (customStatusActive && customStatusReason.trim()) {
+        mergedNotes = appendCustomPrecision(mergedNotes, 'Précision statut', customStatusReason);
+      }
+      if (editRole === 'agent' && customFunctionActive && customFunctionLabel.trim()) {
+        mergedNotes = appendCustomPrecision(mergedNotes, 'Fonction personnalisée', customFunctionLabel);
+      }
+
       const protectedAdmin = isProtectedSystemAdmin(selectedUser);
       const updates: Partial<LocalUserRecord> = {
         displayName: editDisplayName.trim(),
         phone: editPhone.trim() || null,
-        notes: editNotes.trim(),
+        notes: mergedNotes,
       };
 
       if (!protectedAdmin) {
@@ -1058,24 +1072,27 @@ export default function UserDatabaseModule({
                   </select>
                 </div>
 
-                <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Statut du compte
-                  </label>
-                  <select
-                    disabled={!canEdit || isProtectedSystemAdmin(selectedUser)}
-                    value={editStatus}
-                    onChange={(e) => setEditStatus(e.target.value as AccountStatus)}
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-2.5 text-slate-900 dark:text-white outline-none disabled:opacity-60"
-                  >
-                    <option value="active">Actif</option>
-                    <option value="approved">Approuvé</option>
-                    <option value="pending">En attente</option>
-                    <option value="suspended">Suspendu</option>
-                    <option value="disabled">Désactivé</option>
-                    <option value="rejected">Rejeté</option>
-                  </select>
-                </div>
+                <SelectWithOther
+                  label="Statut du compte"
+                  disabled={!canEdit || isProtectedSystemAdmin(selectedUser)}
+                  value={editStatus}
+                  options={[
+                    { value: 'active', label: 'Actif' },
+                    { value: 'approved', label: 'Approuvé' },
+                    { value: 'pending', label: 'En attente' },
+                    { value: 'suspended', label: 'Suspendu' },
+                    { value: 'disabled', label: 'Désactivé' },
+                    { value: 'rejected', label: 'Rejeté' },
+                  ]}
+                  onChange={(v) => setEditStatus(v as AccountStatus)}
+                  mode="enum"
+                  customActive={customStatusActive}
+                  onCustomActiveChange={setCustomStatusActive}
+                  customValue={customStatusReason}
+                  onCustomValueChange={setCustomStatusReason}
+                  otherButtonLabel="Autre"
+                  otherPlaceholder="Préciser un motif ou statut particulier (ex: Congé, Mission)..."
+                />
 
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -1102,24 +1119,22 @@ export default function UserDatabaseModule({
               </div>
 
               {editRole === 'agent' && (
-                <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Fonction / Service principal
-                  </label>
-                  <select
-                    disabled={!canEdit}
-                    value={editFunction}
-                    onChange={(e) => setEditFunction(e.target.value as UserFunction)}
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-2.5 text-slate-900 dark:text-white outline-none disabled:opacity-60"
-                  >
-                    <option value="">Non défini</option>
-                    {FUNCTION_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <SelectWithOther
+                  label="Fonction / Service principal"
+                  helperText="Choisissez une fonction prédéfinie ou cliquez sur + Autre pour préciser une spécialité."
+                  disabled={!canEdit}
+                  value={editFunction}
+                  emptyOptionLabel="Non défini"
+                  options={FUNCTION_OPTIONS}
+                  onChange={(v) => setEditFunction(v as UserFunction)}
+                  mode="enum"
+                  customActive={customFunctionActive}
+                  onCustomActiveChange={setCustomFunctionActive}
+                  customValue={customFunctionLabel}
+                  onCustomValueChange={setCustomFunctionLabel}
+                  otherButtonLabel="Autre"
+                  otherPlaceholder="Ex: Contrôleur coffre, Chargé recouvrement..."
+                />
               )}
 
               <div>

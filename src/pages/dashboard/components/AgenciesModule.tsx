@@ -48,6 +48,8 @@ import {
   type AgencyStatus,
 } from '../../../services/AgencyDatabaseService';
 import { getAllSystemUsers, type ManagedUser } from '../../../services/SystemUserService';
+import { SelectWithOther } from '../../../components/common/FormChoiceControls';
+import { appendCustomPrecision } from '../../../utils/customFormChoices';
 
 interface AgenciesModuleProps {
   onClose?: () => void;
@@ -123,6 +125,12 @@ export default function AgenciesModule({ onClose }: AgenciesModuleProps) {
   const [operatingHours, setOperatingHours] = useState('07h30 - 17h30');
   const [securityTier, setSecurityTier] = useState<'standard' | 'high_volume' | 'hub'>('standard');
   const [status, setStatus] = useState<AgencyStatus>('active');
+  const [customStatusActive, setCustomStatusActive] = useState(false);
+  const [customStatusNote, setCustomStatusNote] = useState('');
+  const [customTierActive, setCustomTierActive] = useState(false);
+  const [customTierNote, setCustomTierNote] = useState('');
+  const [customManagerActive, setCustomManagerActive] = useState(false);
+  const [customManagerName, setCustomManagerName] = useState('');
 
   // Delete confirmation state
   const [confirmDeleteAgency, setConfirmDeleteAgency] = useState<Agency | null>(null);
@@ -238,6 +246,12 @@ export default function AgenciesModule({ onClose }: AgenciesModuleProps) {
     setOperatingHours('07h30 - 17h30');
     setSecurityTier('standard');
     setStatus('active');
+    setCustomStatusActive(false);
+    setCustomStatusNote('');
+    setCustomTierActive(false);
+    setCustomTierNote('');
+    setCustomManagerActive(false);
+    setCustomManagerName('');
     setShowForm(false);
   };
 
@@ -292,6 +306,17 @@ export default function AgenciesModule({ onClose }: AgenciesModuleProps) {
     const parsedCapUSD = vaultCapUSD.trim() ? Number(vaultCapUSD) : null;
     const parsedCapCDF = vaultCapCDF.trim() ? Number(vaultCapCDF) : null;
 
+    let finalObservations = observations.trim();
+    if (customStatusActive && customStatusNote.trim()) {
+      finalObservations = appendCustomPrecision(finalObservations, 'Statut personnalisé', customStatusNote);
+    }
+    if (customTierActive && customTierNote.trim()) {
+      finalObservations = appendCustomPrecision(finalObservations, 'Classification site', customTierNote);
+    }
+    if (customManagerActive && customManagerName.trim()) {
+      finalObservations = appendCustomPrecision(finalObservations, 'Responsable désigné', customManagerName);
+    }
+
     try {
       if (editingAgencyId) {
         await updateAgency(
@@ -304,9 +329,9 @@ export default function AgenciesModule({ onClose }: AgenciesModuleProps) {
             address: address.trim(),
             phone: phone.trim(),
             email: email.trim(),
-            observations: observations.trim(),
+            observations: finalObservations,
             managerId: selectedManager?.uid || null,
-            managerName: selectedManager?.displayName || null,
+            managerName: selectedManager?.displayName || (customManagerActive && customManagerName.trim() ? customManagerName.trim() : null),
             vaultCapUSD: parsedCapUSD !== null && Number.isFinite(parsedCapUSD) ? parsedCapUSD : null,
             vaultCapCDF: parsedCapCDF !== null && Number.isFinite(parsedCapCDF) ? parsedCapCDF : null,
             operatingHours: operatingHours.trim() || '07h30 - 17h30',
@@ -325,9 +350,9 @@ export default function AgenciesModule({ onClose }: AgenciesModuleProps) {
           address: address.trim(),
           phone: phone.trim(),
           email: email.trim(),
-          observations: observations.trim(),
+          observations: finalObservations,
           managerId: selectedManager?.uid || null,
-          managerName: selectedManager?.displayName || null,
+          managerName: selectedManager?.displayName || (customManagerActive && customManagerName.trim() ? customManagerName.trim() : null),
           vaultCapUSD: parsedCapUSD !== null && Number.isFinite(parsedCapUSD) ? parsedCapUSD : null,
           vaultCapCDF: parsedCapCDF !== null && Number.isFinite(parsedCapCDF) ? parsedCapCDF : null,
           operatingHours: operatingHours.trim() || '07h30 - 17h30',
@@ -663,20 +688,23 @@ export default function AgenciesModule({ onClose }: AgenciesModuleProps) {
                     className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 font-mono uppercase text-slate-900 outline-none focus:border-[#B45309] focus:ring-1 focus:ring-[#B45309] dark:border-slate-800 dark:bg-slate-800 dark:text-white"
                   />
                 </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Statut
-                  </label>
-                  <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as AgencyStatus)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-900 outline-none focus:border-[#B45309] focus:ring-1 focus:ring-[#B45309] dark:border-slate-800 dark:bg-slate-800 dark:text-white"
-                  >
-                    <option value="active">Active</option>
-                    <option value="suspended">Suspendue</option>
-                    <option value="inactive">Inactive</option>
-                  </select>
-                </div>
+                <SelectWithOther
+                  label="Statut"
+                  value={status}
+                  options={[
+                    { value: 'active', label: 'Active' },
+                    { value: 'suspended', label: 'Suspendue' },
+                    { value: 'inactive', label: 'Inactive' },
+                  ]}
+                  onChange={(v) => setStatus(v as AgencyStatus)}
+                  mode="enum"
+                  customActive={customStatusActive}
+                  onCustomActiveChange={setCustomStatusActive}
+                  customValue={customStatusNote}
+                  onCustomValueChange={setCustomStatusNote}
+                  otherButtonLabel="Autre"
+                  otherPlaceholder="Ex: En ouverture, Travaux, Audit..."
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -735,23 +763,24 @@ export default function AgenciesModule({ onClose }: AgenciesModuleProps) {
                 </div>
               </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Administrateur d'agence
-                </label>
-                <select
-                  value={managerId}
-                  onChange={(e) => setManagerId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-slate-900 outline-none focus:border-[#B45309] focus:ring-1 focus:ring-[#B45309] dark:border-slate-800 dark:bg-slate-800 dark:text-white"
-                >
-                  <option value="">Non attribué</option>
-                  {agencyManagers.map((m) => (
-                    <option key={m.uid} value={m.uid}>
-                      {m.displayName} ({m.role})
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <SelectWithOther
+                label="Administrateur d'agence"
+                helperText="Sélectionnez un responsable ou cliquez sur + Autre pour saisir un intérimaire / nom externe."
+                value={managerId}
+                emptyOptionLabel="Non attribué"
+                options={agencyManagers.map((m) => ({
+                  value: m.uid,
+                  label: `${m.displayName} (${m.role})`,
+                }))}
+                onChange={setManagerId}
+                mode="enum"
+                customActive={customManagerActive}
+                onCustomActiveChange={setCustomManagerActive}
+                customValue={customManagerName}
+                onCustomValueChange={setCustomManagerName}
+                otherButtonLabel="Autre"
+                otherPlaceholder="Nom complet du responsable intérimaire..."
+              />
 
               <div>
                 <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -810,22 +839,25 @@ export default function AgenciesModule({ onClose }: AgenciesModuleProps) {
                     className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-slate-900 outline-none focus:border-[#B45309] focus:ring-1 focus:ring-[#B45309] dark:border-slate-800 dark:bg-slate-800 dark:text-white"
                   />
                 </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Classification site
-                  </label>
-                  <select
-                    value={securityTier}
-                    onChange={(e) =>
-                      setSecurityTier(e.target.value as 'standard' | 'high_volume' | 'hub')
-                    }
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-900 outline-none focus:border-[#B45309] focus:ring-1 focus:ring-[#B45309] dark:border-slate-800 dark:bg-slate-800 dark:text-white"
-                  >
-                    <option value="standard">Guichet Standard</option>
-                    <option value="high_volume">Fort Volume</option>
-                    <option value="hub">Agence Hub / Trésorerie</option>
-                  </select>
-                </div>
+                <SelectWithOther
+                  label="Classification site"
+                  value={securityTier}
+                  options={[
+                    { value: 'standard', label: 'Guichet Standard' },
+                    { value: 'high_volume', label: 'Fort Volume' },
+                    { value: 'hub', label: 'Agence Hub / Trésorerie' },
+                  ]}
+                  onChange={(v) =>
+                    setSecurityTier(v as 'standard' | 'high_volume' | 'hub')
+                  }
+                  mode="enum"
+                  customActive={customTierActive}
+                  onCustomActiveChange={setCustomTierActive}
+                  customValue={customTierNote}
+                  onCustomValueChange={setCustomTierNote}
+                  otherButtonLabel="Autre"
+                  otherPlaceholder="Ex: Guichet mobile, Point relais, Kiosque..."
+                />
               </div>
 
               <div>

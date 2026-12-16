@@ -35,6 +35,11 @@ import UserAvatar from '../../../components/common/UserAvatar';
 import OfficialLogo from '../../../components/common/OfficialLogo';
 import { getAllSystemUsers, type ManagedUser } from '../../../services/SystemUserService';
 import {
+  CheckboxOtherOption,
+  SelectWithOther,
+} from '../../../components/common/FormChoiceControls';
+import { appendCustomPrecision } from '../../../utils/customFormChoices';
+import {
   getAgencies,
   type Agency,
 } from '../../../services/AgencyService';
@@ -202,6 +207,14 @@ export default function InternalNumbersModule({
   const [agencyId, setAgencyId] = useState('');
   const [label, setLabel] = useState('');
   const [description, setDescription] = useState('');
+  const [customOperatorActive, setCustomOperatorActive] = useState(false);
+  const [customOperatorLabel, setCustomOperatorLabel] = useState('');
+  const [customAgencyActive, setCustomAgencyActive] = useState(false);
+  const [customAgencyLabel, setCustomAgencyLabel] = useState('');
+  const [customSimNoteActive, setCustomSimNoteActive] = useState(false);
+  const [customSimNote, setCustomSimNote] = useState('');
+  const [customCollectorNumActive, setCustomCollectorNumActive] = useState(false);
+  const [customCollectorNumText, setCustomCollectorNumText] = useState('');
 
   // Collaboration Chat
   const [activeChannelId, setActiveChannelId] = useState<string>('direction-generale');
@@ -487,6 +500,12 @@ export default function InternalNumbersModule({
     setAgencyId('');
     setLabel('');
     setDescription('');
+    setCustomOperatorActive(false);
+    setCustomOperatorLabel('');
+    setCustomAgencyActive(false);
+    setCustomAgencyLabel('');
+    setCustomSimNoteActive(false);
+    setCustomSimNote('');
     setShowForm(false);
   };
 
@@ -508,12 +527,22 @@ export default function InternalNumbersModule({
     try {
       setSaving(true);
       setError(null);
+      let finalDescription = description.trim();
+      if (customOperatorActive && customOperatorLabel.trim()) {
+        finalDescription = appendCustomPrecision(finalDescription, 'Opérateur personnalisé', customOperatorLabel);
+      }
+      if (customAgencyActive && customAgencyLabel.trim()) {
+        finalDescription = appendCustomPrecision(finalDescription, 'Site / Agence personnalisé(e)', customAgencyLabel);
+      }
+      if (customSimNoteActive && customSimNote.trim()) {
+        finalDescription = appendCustomPrecision(finalDescription, 'Précision SIM / Affectation', customSimNote);
+      }
       await createInternalNumber({
         phoneNumber: normalizedPhone,
         operator,
         agencyId: agencyId.trim() || null,
-        label: label.trim() || undefined,
-        description: description.trim() || undefined,
+        label: label.trim() || (customOperatorActive && customOperatorLabel.trim() ? customOperatorLabel.trim() : undefined),
+        description: finalDescription || undefined,
         createdBy: user?.displayName || 'Directeur Général',
       });
       setSuccessMessage(`Numéro interne ${normalizedPhone} enregistré avec succès.`);
@@ -618,8 +647,14 @@ export default function InternalNumbersModule({
       const selectedNum = numbers.find((n) => n.id === collectorInternalNumberId);
       const config: CollectorDeviceConfig = {
         internalNumberId: collectorInternalNumberId || undefined,
-        phoneNumber: selectedNum?.phoneNumber,
-        deviceName: collectorDeviceLabel.trim() || 'Appareil Collecteur Source',
+        phoneNumber:
+          selectedNum?.phoneNumber ||
+          (customCollectorNumActive && customCollectorNumText.trim()
+            ? customCollectorNumText.trim()
+            : undefined),
+        deviceName: customCollectorNumActive && customCollectorNumText.trim()
+          ? appendCustomPrecision(collectorDeviceLabel.trim() || 'Appareil Collecteur Source', 'Ligne saisie', customCollectorNumText)
+          : collectorDeviceLabel.trim() || 'Appareil Collecteur Source',
         agencyId: selectedNum?.agencyId ?? null,
       };
 
@@ -1254,40 +1289,39 @@ export default function InternalNumbersModule({
                     />
                   </label>
 
-                  <label className="block">
-                    <span className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">
-                      Opérateur Mobile <span className="text-red-500">*</span>
-                    </span>
-                    <select
+                  <div>
+                    <SelectWithOther
+                      label="Opérateur Mobile"
+                      required
+                      mode="enum"
                       value={operator}
-                      onChange={(e) => setOperator(e.target.value as MobileOperator)}
-                      className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs text-slate-900 dark:text-white outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-200 dark:focus:ring-emerald-900/40"
-                    >
-                      {OPERATORS.map((item) => (
-                        <option key={item.value} value={item.value}>
-                          {item.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      options={OPERATORS.map((item) => ({ value: item.value, label: item.label }))}
+                      onChange={(val) => setOperator(val as MobileOperator)}
+                      customActive={customOperatorActive}
+                      onCustomActiveChange={setCustomOperatorActive}
+                      customValue={customOperatorLabel}
+                      onCustomValueChange={setCustomOperatorLabel}
+                      otherButtonLabel="Autre (+)"
+                      otherPlaceholder="Ex: Equity BCDC Mobile, Canal+, Autre opérateur..."
+                    />
+                  </div>
 
-                  <label className="block">
-                    <span className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">
-                      Agence de rattachement
-                    </span>
-                    <select
+                  <div>
+                    <SelectWithOther
+                      label="Agence de rattachement"
+                      mode="enum"
+                      emptyOptionLabel="Sélectionner une agence..."
                       value={agencyId}
-                      onChange={(e) => setAgencyId(e.target.value)}
-                      className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs text-slate-900 dark:text-white outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-200 dark:focus:ring-emerald-900/40"
-                    >
-                      <option value="">Sélectionner une agence...</option>
-                      {agencies.map((agency) => (
-                        <option key={agency.id} value={agency.id}>
-                          {agency.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      options={agencies.map((agency) => ({ value: agency.id, label: agency.name }))}
+                      onChange={setAgencyId}
+                      customActive={customAgencyActive}
+                      onCustomActiveChange={setCustomAgencyActive}
+                      customValue={customAgencyLabel}
+                      onCustomValueChange={setCustomAgencyLabel}
+                      otherButtonLabel="Autre (+)"
+                      otherPlaceholder="Ex: Point mobile, Kiosque marché, Siège annexe..."
+                    />
+                  </div>
 
                   <label className="block">
                     <span className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">
@@ -1298,7 +1332,7 @@ export default function InternalNumbersModule({
                       value={label}
                       onChange={(e) => setLabel(e.target.value)}
                       placeholder="Ex: Numéro Guichet Vodacom M-Pesa"
-                      className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-200 dark:focus:ring-emerald-900/40"
+                      className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-200 dark:focus:ring-emerald-900/40"
                     />
                   </label>
 
@@ -1314,12 +1348,24 @@ export default function InternalNumbersModule({
                       className="w-full resize-none rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-200 dark:focus:ring-emerald-900/40"
                     />
                   </label>
+
+                  <div className="md:col-span-2">
+                    <CheckboxOtherOption
+                      checked={customSimNoteActive}
+                      onToggle={setCustomSimNoteActive}
+                      customValue={customSimNote}
+                      onCustomValueChange={setCustomSimNote}
+                      label="Autre (+) précision SIM / appareil ou affectation"
+                      description="Activez pour préciser un type de SIM, un téléphone cible ou une règle de collecte particulière."
+                      placeholder="Ex: Double SIM Samsung A15, dédiée aux dépôts clients..."
+                    />
+                  </div>
                 </div>
                 <div className="mt-4 flex justify-end gap-2">
                   <button
                     type="button"
                     onClick={resetForm}
-                    className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+                    className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
                   >
                     Annuler
                   </button>
@@ -1327,7 +1373,7 @@ export default function InternalNumbersModule({
                     type="button"
                     onClick={() => void handleCreate()}
                     disabled={saving}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                    className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                   >
                     {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                     Enregistrer le numéro
@@ -1519,23 +1565,25 @@ export default function InternalNumbersModule({
               </div>
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 pt-2">
-                <label className="block">
-                  <span className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">
-                    Numéro interne affecté à ce terminal
-                  </span>
-                  <select
+                <div>
+                  <SelectWithOther
+                    label="Numéro interne affecté à ce terminal"
+                    mode="enum"
+                    emptyOptionLabel="Sélectionner le numéro interne collecté..."
                     value={collectorInternalNumberId}
-                    onChange={(e) => setCollectorInternalNumberId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs text-slate-900 dark:text-white outline-none"
-                  >
-                    <option value="">Sélectionner le numéro interne collecté...</option>
-                    {numbers.map((num) => (
-                      <option key={num.id} value={num.id}>
-                        {num.phoneNumber} — {operatorLabel(num.operator)} {num.label ? `(${num.label})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={numbers.map((num) => ({
+                      value: num.id,
+                      label: `${num.phoneNumber} — ${operatorLabel(num.operator)} ${num.label ? `(${num.label})` : ''}`,
+                    }))}
+                    onChange={setCollectorInternalNumberId}
+                    customActive={customCollectorNumActive}
+                    onCustomActiveChange={setCustomCollectorNumActive}
+                    customValue={customCollectorNumText}
+                    onCustomValueChange={setCustomCollectorNumText}
+                    otherButtonLabel="Autre (+)"
+                    otherPlaceholder="Saisir un numéro de SIM ou libellé temporaire..."
+                  />
+                </div>
 
                 <label className="block">
                   <span className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">
@@ -1546,7 +1594,7 @@ export default function InternalNumbersModule({
                     value={collectorDeviceLabel}
                     onChange={(e) => setCollectorDeviceLabel(e.target.value)}
                     placeholder="Ex: Terminal Collecteur Vodacom (03220590)"
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 outline-none"
+                    className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 outline-none"
                   />
                 </label>
               </div>
@@ -1563,8 +1611,8 @@ export default function InternalNumbersModule({
                 <button
                   type="button"
                   onClick={() => void handleSaveCollectorConfig()}
-                  disabled={saving || !collectorInternalNumberId}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50 shadow-xs"
+                  disabled={saving || (!collectorInternalNumberId && !customCollectorNumText.trim())}
+                  className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50 shadow-xs"
                 >
                   {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   Valider l'association collecteur

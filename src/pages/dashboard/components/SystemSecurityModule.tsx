@@ -22,6 +22,11 @@ import {
   loadSecurityPolicy,
   saveSecurityPolicy,
 } from '../../../services/SecurityPolicyService';
+import {
+  CheckboxOtherOption,
+  RadioGroupWithOther,
+} from '../../../components/common/FormChoiceControls';
+import { appendCustomPrecision } from '../../../utils/customFormChoices';
 
 interface SystemSecurityModuleProps {
   onClose?: () => void;
@@ -34,6 +39,14 @@ export default function SystemSecurityModule({ onClose }: SystemSecurityModulePr
   const [twoFactorEnforced, setTwoFactorEnforced] = useState(initialPolicy.twoFactorEnforced);
   const [sessionTimeoutMin, setSessionTimeoutMin] = useState(initialPolicy.sessionTimeoutMin);
   const [lastForcedAt, setLastForcedAt] = useState<number | null>(initialPolicy.forceReauthIssuedAt);
+  const [customTimeoutActive, setCustomTimeoutActive] = useState(
+    ![15, 30, 60, 120].includes(initialPolicy.sessionTimeoutMin)
+  );
+  const [customTimeoutValue, setCustomTimeoutValue] = useState(
+    String(initialPolicy.sessionTimeoutMin)
+  );
+  const [customDirectiveActive, setCustomDirectiveActive] = useState(false);
+  const [customDirectiveText, setCustomDirectiveText] = useState('');
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -60,10 +73,13 @@ export default function SystemSecurityModule({ onClose }: SystemSecurityModulePr
   const handleApplySecurityPolicy = async () => {
     setSaving(true);
     try {
+      const parsedTimeout = customTimeoutActive
+        ? Math.min(480, Math.max(5, Number(customTimeoutValue) || sessionTimeoutMin))
+        : sessionTimeoutMin;
       const saved = await saveSecurityPolicy({
         forceReauth,
         twoFactorEnforced,
-        sessionTimeoutMin,
+        sessionTimeoutMin: parsedTimeout,
         actorUid: user?.uid,
       });
       setForceReauth(saved.forceReauth);
@@ -71,11 +87,16 @@ export default function SystemSecurityModule({ onClose }: SystemSecurityModulePr
       setSessionTimeoutMin(saved.sessionTimeoutMin);
       setLastForcedAt(saved.forceReauthIssuedAt);
 
+      const baseDetails = `Timeout session: ${saved.sessionTimeoutMin}min, Double vérification: ${saved.twoFactorEnforced ? 'Oui' : 'Non'}, Reconnexion forcée: ${saved.forceReauth ? 'Oui' : 'Non'}.`;
+      const finalDetails = customDirectiveActive
+        ? appendCustomPrecision(baseDetails, 'Directive personnalisée', customDirectiveText)
+        : baseDetails;
+
       await recordAuditLog({
         action: 'Mise à jour politique de sécurité globale',
         category: 'security',
         severity: 'critical',
-        details: `Timeout session: ${saved.sessionTimeoutMin}min, Double vérification: ${saved.twoFactorEnforced ? 'Oui' : 'Non'}, Reconnexion forcée: ${saved.forceReauth ? 'Oui' : 'Non'}.`,
+        details: finalDetails,
         actorName: user?.displayName || 'Administrateur Système',
         actorRole: user?.role || 'administrateur_systeme',
         actorUid: user?.uid,
@@ -198,17 +219,46 @@ export default function SystemSecurityModule({ onClose }: SystemSecurityModulePr
             />
           </label>
 
+          <CheckboxOtherOption
+            checked={customDirectiveActive}
+            onToggle={setCustomDirectiveActive}
+            customValue={customDirectiveText}
+            onCustomValueChange={setCustomDirectiveText}
+            label="Autre (+) directive de sécurité complémentaire"
+            description="Activez pour consigner une règle de contrôle ou restriction spécifique au journal d'audit."
+            placeholder="Ex: Restriction IP agence centrale, double contrôle virements > 5000 USD..."
+          />
+
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-3.5">
-            <label className="block text-sm font-semibold text-slate-900 dark:text-white">
-              Durée maximale de la session inactive (minutes)
-            </label>
-            <input
-              type="number"
-              min="5"
-              max="480"
-              value={sessionTimeoutMin}
-              onChange={(e) => setSessionTimeoutMin(Number(e.target.value))}
-              className="mt-2 w-full max-w-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-2 text-sm tabular-nums text-slate-900 dark:text-white outline-none focus:bg-white dark:focus:bg-slate-900"
+            <RadioGroupWithOther
+              name="session-timeout-preset"
+              label="Durée maximale de la session inactive (minutes)"
+              helperText="Choisissez un délai prédéfini ou activez Autre (+) pour fixer un nombre exact de minutes (5 à 480)."
+              value={String(sessionTimeoutMin)}
+              options={[
+                { value: '15', label: '15 min (Strict)', description: 'Idéal aux guichets' },
+                { value: '30', label: '30 min (Standard)', description: 'Équilibre sécurité' },
+                { value: '60', label: '60 min', description: 'Postes supervision' },
+                { value: '120', label: '120 min', description: 'Sessions étendues' },
+              ]}
+              onChange={(val) => {
+                const n = Number(val);
+                if (!Number.isNaN(n) && n > 0) setSessionTimeoutMin(n);
+              }}
+              mode="free"
+              customActive={customTimeoutActive}
+              onCustomActiveChange={setCustomTimeoutActive}
+              customValue={customTimeoutValue}
+              onCustomValueChange={(val) => {
+                setCustomTimeoutValue(val);
+                const parsed = Number(val);
+                if (!Number.isNaN(parsed) && parsed >= 5 && parsed <= 480) {
+                  setSessionTimeoutMin(parsed);
+                }
+              }}
+              otherLabel="Autre (+)"
+              otherPlaceholder="Durée en minutes (ex: 45, 90, 240)..."
+              columnsClassName="grid grid-cols-2 sm:grid-cols-3 gap-2"
             />
           </div>
         </div>
@@ -218,7 +268,7 @@ export default function SystemSecurityModule({ onClose }: SystemSecurityModulePr
             type="button"
             onClick={handleApplySecurityPolicy}
             disabled={saving}
-            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 dark:bg-emerald-600 px-5 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:hover:bg-emerald-500 disabled:opacity-50"
+            className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-2 rounded-lg bg-slate-900 dark:bg-emerald-600 px-5 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:hover:bg-emerald-500 disabled:opacity-50"
           >
             <Shield className="h-3.5 w-3.5" />
             Appliquer les directives de sécurité

@@ -26,6 +26,12 @@ import {
 } from 'lucide-react';
 import ActorBadge from '../../../components/common/ActorBadge';
 import OfficialLogo from '../../../components/common/OfficialLogo';
+import {
+  CheckboxOtherOption,
+  RadioGroupWithOther,
+  SelectWithOther,
+} from '../../../components/common/FormChoiceControls';
+import { appendCustomPrecision } from '../../../utils/customFormChoices';
 import { useAuth } from '../../../contexts/AuthContext';
 import type {
   LocalSalaryAdvance,
@@ -120,6 +126,8 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
   const [dueDateStr, setDueDateStr] = useState<string>(
     new Date(currentYear, currentMonth - 1, 28).toISOString().slice(0, 10)
   );
+  const [defineCustomCurrencyActive, setDefineCustomCurrencyActive] = useState(false);
+  const [defineCustomCurrencyNote, setDefineCustomCurrencyNote] = useState('');
 
   // Modal DG : Autorisation & Désignation du payeur
   const [authorizingSalary, setAuthorizingSalary] =
@@ -127,6 +135,8 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
   const [payerType, setPayerType] = useState<'service' | 'user'>('service');
   const [payerService, setPayerService] = useState<string>('guichetier');
   const [payerUserId, setPayerUserId] = useState<string>('');
+  const [customPayerModeActive, setCustomPayerModeActive] = useState(false);
+  const [customPayerModeNote, setCustomPayerModeNote] = useState('');
 
   // Modal DG : Traitement d'une réclamation
   const [processingClaim, setProcessingClaim] =
@@ -134,6 +144,10 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
   const [claimNextStatus, setClaimNextStatus] =
     useState<SalaryClaimStatus>('en_examen');
   const [claimDgResponse, setClaimDgResponse] = useState<string>('');
+  const [customClaimStatusActive, setCustomClaimStatusActive] = useState(false);
+  const [customClaimStatusLabel, setCustomClaimStatusLabel] = useState('');
+  const [customClaimActionEnabled, setCustomClaimActionEnabled] = useState(false);
+  const [customClaimActionText, setCustomClaimActionText] = useState('');
 
   // Modal DG : Examen & Décision sur une demande d'avance
   const [examiningAdvance, setExaminingAdvance] =
@@ -147,6 +161,12 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
   const [advPayerType, setAdvPayerType] = useState<'service' | 'user'>('service');
   const [advPayerService, setAdvPayerService] = useState<string>('guichetier');
   const [advPayerUserId, setAdvPayerUserId] = useState<string>('');
+  const [customAdvDecisionActive, setCustomAdvDecisionActive] = useState(false);
+  const [customAdvDecisionText, setCustomAdvDecisionText] = useState('');
+  const [customAdvPayerActive, setCustomAdvPayerActive] = useState(false);
+  const [customAdvPayerText, setCustomAdvPayerText] = useState('');
+  const [customAdvClauseEnabled, setCustomAdvClauseEnabled] = useState(false);
+  const [customAdvClauseText, setCustomAdvClauseText] = useState('');
 
   // Formulaire Agent : Réclamation de salaire en retard
   const [claimingSalary, setClaimingSalary] =
@@ -156,6 +176,8 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
   // Formulaire Agent : Demande d'avance sur salaire + Document écrit obligatoire
   const [reqAdvAmount, setReqAdvAmount] = useState<string>('');
   const [reqAdvCurrency, setReqAdvCurrency] = useState<'USD' | 'CDF'>('USD');
+  const [reqAdvCustomCurrActive, setReqAdvCustomCurrActive] = useState(false);
+  const [reqAdvCustomCurrText, setReqAdvCustomCurrText] = useState('');
   const [reqAdvMonths, setReqAdvMonths] = useState<number>(1);
   const [reqAdvStartYear, setReqAdvStartYear] = useState<number>(currentYear);
   const [reqAdvStartMonth, setReqAdvStartMonth] = useState<number>(currentMonth);
@@ -163,6 +185,8 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
   const [reqAdvWrittenStatement, setReqAdvWrittenStatement] = useState<string>('');
   const [reqAdvDocName, setReqAdvDocName] = useState<string>('');
   const [reqAdvDocDataUrl, setReqAdvDocDataUrl] = useState<string>('');
+  const [reqAdvOtherNoteEnabled, setReqAdvOtherNoteEnabled] = useState(false);
+  const [reqAdvOtherNoteText, setReqAdvOtherNoteText] = useState('');
 
   const loadAll = async () => {
     if (!user) return;
@@ -346,18 +370,27 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
     setErrorMsg(null);
     try {
       const selectedPayer = usersList.find((u) => u.uid === payerUserId);
+      const effectiveService = customPayerModeActive && customPayerModeNote.trim()
+        ? customPayerModeNote.trim()
+        : payerService;
       await authorizeSalaryAndDesignatePayer(
         authorizingSalary.id,
         {
-          designatedPayerType: payerType,
-          designatedPayerId: payerType === 'user' ? payerUserId : null,
+          designatedPayerType: customPayerModeActive ? 'service' : payerType,
+          designatedPayerId: !customPayerModeActive && payerType === 'user' ? payerUserId : null,
           designatedPayerName:
-            payerType === 'user' ? selectedPayer?.displayName || null : null,
-          designatedPayerService: payerType === 'service' ? payerService : null,
+            !customPayerModeActive && payerType === 'user'
+              ? selectedPayer?.displayName || null
+              : customPayerModeActive && customPayerModeNote.trim()
+                ? customPayerModeNote.trim()
+                : null,
+          designatedPayerService: customPayerModeActive || payerType === 'service' ? effectiveService : null,
         },
         user
       );
       setAuthorizingSalary(null);
+      setCustomPayerModeActive(false);
+      setCustomPayerModeNote('');
       setFeedback('Paiement autorisé et payeur désigné avec succès.');
       setTimeout(() => setFeedback(null), 3500);
       await loadAll();
@@ -372,14 +405,25 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
     if (!user || !processingClaim) return;
     setErrorMsg(null);
     try {
+      let finalResponse = claimDgResponse.trim();
+      if (customClaimStatusActive && customClaimStatusLabel.trim()) {
+        finalResponse = appendCustomPrecision(finalResponse, 'Statut / Suite personnalisée', customClaimStatusLabel);
+      }
+      if (customClaimActionEnabled && customClaimActionText.trim()) {
+        finalResponse = appendCustomPrecision(finalResponse, 'Action DG complémentaire', customClaimActionText);
+      }
       await processSalaryClaimByDg(
         processingClaim.id,
         claimNextStatus,
-        claimDgResponse,
+        finalResponse,
         user
       );
       setProcessingClaim(null);
       setClaimDgResponse('');
+      setCustomClaimStatusActive(false);
+      setCustomClaimStatusLabel('');
+      setCustomClaimActionEnabled(false);
+      setCustomClaimActionText('');
       setFeedback('Réclamation traitée et réponse transmise à l’agent.');
       setTimeout(() => setFeedback(null), 3500);
       await loadAll();
@@ -395,6 +439,16 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
     setErrorMsg(null);
     try {
       const selectedPayer = usersList.find((u) => u.uid === advPayerUserId);
+      let finalConditions = advConditions.trim();
+      if (customAdvDecisionActive && customAdvDecisionText.trim()) {
+        finalConditions = appendCustomPrecision(finalConditions, 'Décision / Modalité spéciale', customAdvDecisionText);
+      }
+      if (customAdvPayerActive && customAdvPayerText.trim()) {
+        finalConditions = appendCustomPrecision(finalConditions, 'Payeur personnalisé', customAdvPayerText);
+      }
+      if (customAdvClauseEnabled && customAdvClauseText.trim()) {
+        finalConditions = appendCustomPrecision(finalConditions, 'Clause retenue / remboursement', customAdvClauseText);
+      }
       await decideSalaryAdvanceByDg(
         examiningAdvance.id,
         {
@@ -405,18 +459,30 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
           approvedMonthsCount: Number(advApprovedMonths),
           startYear: Number(advStartYear),
           startMonth: Number(advStartMonth),
-          conditionsOrReason: advConditions,
-          designatedPayerType: advPayerType,
-          designatedPayerId: advPayerType === 'user' ? advPayerUserId : null,
+          conditionsOrReason: finalConditions,
+          designatedPayerType: customAdvPayerActive ? 'service' : advPayerType,
+          designatedPayerId: !customAdvPayerActive && advPayerType === 'user' ? advPayerUserId : null,
           designatedPayerName:
-            advPayerType === 'user' ? selectedPayer?.displayName || null : null,
+            !customAdvPayerActive && advPayerType === 'user'
+              ? selectedPayer?.displayName || null
+              : customAdvPayerActive && customAdvPayerText.trim()
+                ? customAdvPayerText.trim()
+                : null,
           designatedPayerService:
-            advPayerType === 'service' ? advPayerService : null,
+            customAdvPayerActive || advPayerType === 'service'
+              ? (customAdvPayerActive && customAdvPayerText.trim() ? customAdvPayerText.trim() : advPayerService)
+              : null,
         },
         user
       );
       setExaminingAdvance(null);
       setAdvConditions('');
+      setCustomAdvDecisionActive(false);
+      setCustomAdvDecisionText('');
+      setCustomAdvPayerActive(false);
+      setCustomAdvPayerText('');
+      setCustomAdvClauseEnabled(false);
+      setCustomAdvClauseText('');
       setFeedback(
         advDecision === 'acceptee'
           ? 'Avance approuvée, périodes couvertes verrouillées et paiement autorisé.'
@@ -570,6 +636,14 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
         )}`;
       }
 
+      let finalReason = reqAdvReason.trim();
+      if (reqAdvCustomCurrActive && reqAdvCustomCurrText.trim()) {
+        finalReason = appendCustomPrecision(finalReason, 'Modalité devise', reqAdvCustomCurrText);
+      }
+      if (reqAdvOtherNoteEnabled && reqAdvOtherNoteText.trim()) {
+        finalReason = appendCustomPrecision(finalReason, 'Précision échéancier / versement', reqAdvOtherNoteText);
+      }
+
       const created = await submitSalaryAdvanceRequest(
         {
           requestedAmount: Number(reqAdvAmount),
@@ -577,7 +651,7 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
           requestedMonthsCount: Number(reqAdvMonths),
           requestedStartYear: Number(reqAdvStartYear),
           requestedStartMonth: Number(reqAdvStartMonth),
-          reason: reqAdvReason,
+          reason: finalReason,
           writtenStatement: reqAdvWrittenStatement,
           documentName: finalDocName,
           documentDataUrl: finalDocDataUrl,
@@ -591,6 +665,10 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
       setReqAdvWrittenStatement('');
       setReqAdvDocName('');
       setReqAdvDocDataUrl('');
+      setReqAdvCustomCurrActive(false);
+      setReqAdvCustomCurrText('');
+      setReqAdvOtherNoteEnabled(false);
+      setReqAdvOtherNoteText('');
       setFeedback(
         `Demande d'avance ${created.reference} soumise avec votre document écrit pour examen par le Directeur Général.`
       );
@@ -1181,17 +1259,24 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Devise
-                  </label>
-                  <select
+                  <RadioGroupWithOther
+                    name="salary-define-currency"
+                    label="Devise de paiement"
+                    mode="enum"
                     value={currency}
-                    onChange={(e) => setCurrency(e.target.value as 'USD' | 'CDF')}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
-                  >
-                    <option value="USD">USD ($)</option>
-                    <option value="CDF">CDF (Franc Congolais)</option>
-                  </select>
+                    options={[
+                      { value: 'USD', label: 'USD ($)' },
+                      { value: 'CDF', label: 'CDF (Franc Congolais)' },
+                    ]}
+                    onChange={(val) => setCurrency(val as 'USD' | 'CDF')}
+                    customActive={defineCustomCurrencyActive}
+                    onCustomActiveChange={setDefineCustomCurrencyActive}
+                    customValue={defineCustomCurrencyNote}
+                    onCustomValueChange={setDefineCustomCurrencyNote}
+                    otherLabel="Autre (+)"
+                    otherPlaceholder="Ex: Versement mixte USD/CDF ou équivalent..."
+                    columnsClassName="grid grid-cols-1 sm:grid-cols-3 gap-2"
+                  />
                 </div>
 
                 <div>
@@ -1685,20 +1770,25 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                         className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-bold tabular-nums text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:border-purple-500"
                       />
                     </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                        Devise
-                      </label>
-                      <select
+                    <div className="sm:col-span-2">
+                      <RadioGroupWithOther
+                        name="req-adv-currency"
+                        label="Devise souhaitée"
+                        mode="enum"
                         value={reqAdvCurrency}
-                        onChange={(e) =>
-                          setReqAdvCurrency(e.target.value as 'USD' | 'CDF')
-                        }
-                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-purple-500"
-                      >
-                        <option value="USD">USD ($)</option>
-                        <option value="CDF">CDF</option>
-                      </select>
+                        options={[
+                          { value: 'USD', label: 'USD ($)' },
+                          { value: 'CDF', label: 'CDF' },
+                        ]}
+                        onChange={(val) => setReqAdvCurrency(val as 'USD' | 'CDF')}
+                        customActive={reqAdvCustomCurrActive}
+                        onCustomActiveChange={setReqAdvCustomCurrActive}
+                        customValue={reqAdvCustomCurrText}
+                        onCustomValueChange={setReqAdvCustomCurrText}
+                        otherLabel="Autre (+)"
+                        otherPlaceholder="Ex: Paiement Mobile Money, mixte USD/CDF..."
+                        columnsClassName="grid grid-cols-1 sm:grid-cols-3 gap-2"
+                      />
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -1768,8 +1858,18 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                     />
                   </div>
 
+                  <CheckboxOtherOption
+                    checked={reqAdvOtherNoteEnabled}
+                    onToggle={setReqAdvOtherNoteEnabled}
+                    customValue={reqAdvOtherNoteText}
+                    onCustomValueChange={setReqAdvOtherNoteText}
+                    label="Autre (+) précision sur l'échéancier ou mode de remise"
+                    description="Cochez pour ajouter une condition particulière de remboursement ou de versement."
+                    placeholder="Ex: Retenue étalée sur 3 mois, remise via M-Pesa..."
+                  />
+
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700">
+                    <label className="inline-flex min-h-[42px] sm:min-h-0 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700">
                       <Paperclip className="h-4 w-4 text-purple-700 dark:text-purple-400" />
                       <span>
                         {reqAdvDocName
@@ -1786,7 +1886,7 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
 
                     <button
                       type="submit"
-                      className="rounded-lg bg-purple-700 px-5 py-2 text-xs font-bold text-white hover:bg-purple-600"
+                      className="min-h-[42px] sm:min-h-0 rounded-lg bg-purple-700 px-5 py-2 text-xs font-bold text-white hover:bg-purple-600"
                     >
                       Envoyer la demande d'avance au DG
                     </button>
@@ -2039,34 +2139,42 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
               </strong>
             </div>
             <div>
-              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Mode de désignation du payeur
-              </label>
-              <select
+              <RadioGroupWithOther
+                name="auth-salary-payer-type"
+                label="Mode de désignation du payeur"
+                mode="enum"
                 value={payerType}
-                onChange={(e) => setPayerType(e.target.value as 'service' | 'user')}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold text-slate-900 dark:text-white outline-none focus:border-blue-500"
-              >
-                <option value="service">Par Service habilité (Guichet / Caisse / Comptabilité)</option>
-                <option value="user">Par Utilisateur nominatif précis</option>
-              </select>
+                options={[
+                  { value: 'service', label: 'Par Service habilité', description: 'Guichet / Caisse / Comptabilité' },
+                  { value: 'user', label: 'Par Utilisateur nominatif', description: 'Personne précise désignée' },
+                ]}
+                onChange={(val) => setPayerType(val as 'service' | 'user')}
+                customActive={customPayerModeActive}
+                onCustomActiveChange={setCustomPayerModeActive}
+                customValue={customPayerModeNote}
+                onCustomValueChange={setCustomPayerModeNote}
+                otherLabel="Autre (+)"
+                otherPlaceholder="Ex: Trésorerie centrale, Paiement mobile exceptionnel..."
+                columnsClassName="grid grid-cols-1 sm:grid-cols-2 gap-2"
+              />
             </div>
-            {payerType === 'service' ? (
+            {!customPayerModeActive && payerType === 'service' ? (
               <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Service chargé du paiement
-                </label>
-                <select
+                <SelectWithOther
+                  label="Service chargé du paiement"
+                  mode="free"
                   value={payerService}
-                  onChange={(e) => setPayerService(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold text-slate-900 dark:text-white outline-none focus:border-blue-500"
-                >
-                  <option value="guichetier">Guichetier / Caissier d'Agence</option>
-                  <option value="comptable">Service Comptabilité</option>
-                  <option value="agent_change">Caisse Change USD/CDF</option>
-                </select>
+                  options={[
+                    { value: 'guichetier', label: "Guichetier / Caissier d'Agence" },
+                    { value: 'comptable', label: 'Service Comptabilité' },
+                    { value: 'agent_change', label: 'Caisse Change USD/CDF' },
+                  ]}
+                  onChange={setPayerService}
+                  otherButtonLabel="Autre (+)"
+                  otherPlaceholder="Ex: Coffre Direction Générale, Opérateur M-Pesa..."
+                />
               </div>
-            ) : (
+            ) : !customPayerModeActive ? (
               <div>
                 <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Sélectionner l'utilisateur payeur
@@ -2075,7 +2183,7 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                   required
                   value={payerUserId}
                   onChange={(e) => setPayerUserId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold text-slate-900 dark:text-white outline-none focus:border-blue-500"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold text-slate-900 dark:text-white outline-none focus:border-blue-500"
                 >
                   <option value="">Choisir un utilisateur...</option>
                   {usersList.map((u) => (
@@ -2085,18 +2193,18 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                   ))}
                 </select>
               </div>
-            )}
+            ) : null}
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setAuthorizingSalary(null)}
-                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+                className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
               >
                 Annuler
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-blue-600 px-4 py-2 font-bold text-white hover:bg-blue-500"
+                className="min-h-[42px] sm:min-h-0 rounded-lg bg-blue-600 px-4 py-2 font-bold text-white hover:bg-blue-500"
               >
                 Valider l'Autorisation
               </button>
@@ -2143,19 +2251,24 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
             </div>
 
             <div>
-              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Décision finale du DG
-              </label>
-              <select
+              <RadioGroupWithOther
+                name="dg-advance-decision"
+                label="Décision finale du DG"
+                mode="enum"
                 value={advDecision}
-                onChange={(e) =>
-                  setAdvDecision(e.target.value as 'acceptee' | 'refusee')
-                }
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-bold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
-              >
-                <option value="acceptee">ACCEPTER l'avance et verrouiller les mois couverts</option>
-                <option value="refusee">REFUSER la demande d'avance</option>
-              </select>
+                options={[
+                  { value: 'acceptee', label: "ACCEPTER l'avance", description: 'Verrouiller les mois couverts' },
+                  { value: 'refusee', label: 'REFUSER la demande', description: 'Notifier le refus motivé' },
+                ]}
+                onChange={(val) => setAdvDecision(val as 'acceptee' | 'refusee')}
+                customActive={customAdvDecisionActive}
+                onCustomActiveChange={setCustomAdvDecisionActive}
+                customValue={customAdvDecisionText}
+                onCustomValueChange={setCustomAdvDecisionText}
+                otherLabel="Autre (+)"
+                otherPlaceholder="Ex: Accord partiel conditionnel, report au mois prochain..."
+                columnsClassName="grid grid-cols-1 sm:grid-cols-2 gap-2"
+              />
             </div>
 
             {advDecision === 'acceptee' && (
@@ -2172,7 +2285,7 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                       required
                       value={advApprovedAmount}
                       onChange={(e) => setAdvApprovedAmount(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-bold tabular-nums text-slate-900 dark:text-white outline-none focus:border-emerald-500"
+                      className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-bold tabular-nums text-slate-900 dark:text-white outline-none focus:border-emerald-500"
                     />
                   </div>
                   <div>
@@ -2186,7 +2299,7 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                       required
                       value={advApprovedMonths}
                       onChange={(e) => setAdvApprovedMonths(Number(e.target.value))}
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-bold tabular-nums text-slate-900 dark:text-white outline-none focus:border-emerald-500"
+                      className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-bold tabular-nums text-slate-900 dark:text-white outline-none focus:border-emerald-500"
                     />
                   </div>
                 </div>
@@ -2199,7 +2312,7 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                     <select
                       value={advStartMonth}
                       onChange={(e) => setAdvStartMonth(Number(e.target.value))}
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
+                      className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
                     >
                       {MONTH_NAMES_FR.map((m, idx) => (
                         <option key={m} value={idx + 1}>
@@ -2216,43 +2329,49 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                       type="number"
                       value={advStartYear}
                       onChange={(e) => setAdvStartYear(Number(e.target.value))}
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-bold tabular-nums text-slate-900 dark:text-white outline-none focus:border-emerald-500"
+                      className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-bold tabular-nums text-slate-900 dark:text-white outline-none focus:border-emerald-500"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Mode de désignation du payeur de l'avance
-                  </label>
-                  <select
+                  <RadioGroupWithOther
+                    name="dg-advance-payer-type"
+                    label="Mode de désignation du payeur de l'avance"
+                    mode="enum"
                     value={advPayerType}
-                    onChange={(e) =>
-                      setAdvPayerType(e.target.value as 'service' | 'user')
-                    }
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
-                  >
-                    <option value="service">Par Service habilité (Guichet / Comptabilité)</option>
-                    <option value="user">Par Utilisateur nominatif précis</option>
-                  </select>
+                    options={[
+                      { value: 'service', label: 'Par Service habilité' },
+                      { value: 'user', label: 'Par Utilisateur nominatif' },
+                    ]}
+                    onChange={(val) => setAdvPayerType(val as 'service' | 'user')}
+                    customActive={customAdvPayerActive}
+                    onCustomActiveChange={setCustomAdvPayerActive}
+                    customValue={customAdvPayerText}
+                    onCustomValueChange={setCustomAdvPayerText}
+                    otherLabel="Autre (+)"
+                    otherPlaceholder="Ex: Coffre Direction, Mobile Money central..."
+                    columnsClassName="grid grid-cols-1 sm:grid-cols-2 gap-2"
+                  />
                 </div>
 
-                {advPayerType === 'service' ? (
+                {!customAdvPayerActive && advPayerType === 'service' ? (
                   <div>
-                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Service désigné pour décaisser l'avance
-                    </label>
-                    <select
+                    <SelectWithOther
+                      label="Service désigné pour décaisser l'avance"
+                      mode="free"
                       value={advPayerService}
-                      onChange={(e) => setAdvPayerService(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
-                    >
-                      <option value="guichetier">Guichetier / Caissier d'Agence</option>
-                      <option value="comptable">Service Comptabilité</option>
-                      <option value="agent_change">Caisse Change USD/CDF</option>
-                    </select>
+                      options={[
+                        { value: 'guichetier', label: "Guichetier / Caissier d'Agence" },
+                        { value: 'comptable', label: 'Service Comptabilité' },
+                        { value: 'agent_change', label: 'Caisse Change USD/CDF' },
+                      ]}
+                      onChange={setAdvPayerService}
+                      otherButtonLabel="Autre (+)"
+                      otherPlaceholder="Ex: Direction Financière, Caisse Mobile..."
+                    />
                   </div>
-                ) : (
+                ) : !customAdvPayerActive ? (
                   <div>
                     <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
                       Utilisateur désigné pour décaisser l'avance
@@ -2261,7 +2380,7 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                       required
                       value={advPayerUserId}
                       onChange={(e) => setAdvPayerUserId(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
+                      className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-semibold text-slate-900 dark:text-white outline-none focus:border-emerald-500"
                     >
                       <option value="">Choisir un utilisateur...</option>
                       {usersList.map((u) => (
@@ -2271,9 +2390,19 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                       ))}
                     </select>
                   </div>
-                )}
+                ) : null}
               </>
             )}
+
+            <CheckboxOtherOption
+              checked={customAdvClauseEnabled}
+              onToggle={setCustomAdvClauseEnabled}
+              customValue={customAdvClauseText}
+              onCustomValueChange={setCustomAdvClauseText}
+              label="Autre (+) clause ou condition particulière"
+              description="Activez pour ajouter une instruction spécifique de retenue ou de justification."
+              placeholder="Ex: Retenue fractionnée de 50% sur deux mois..."
+            />
 
             <div>
               <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -2337,17 +2466,34 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <select
+            <SelectWithOther
+              label="Statut de la réclamation"
+              mode="enum"
               value={claimNextStatus}
-              onChange={(e) => setClaimNextStatus(e.target.value as SalaryClaimStatus)}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 font-bold text-slate-900 dark:text-white outline-none"
-            >
-              <option value="en_examen">En examen</option>
-              <option value="traitee">Traitée</option>
-              <option value="payee">Payée</option>
-              <option value="rejetee">Rejetée</option>
-              <option value="sans_suite">Sans suite</option>
-            </select>
+              options={[
+                { value: 'en_examen', label: 'En examen' },
+                { value: 'traitee', label: 'Traitée' },
+                { value: 'payee', label: 'Payée' },
+                { value: 'rejetee', label: 'Rejetée' },
+                { value: 'sans_suite', label: 'Sans suite' },
+              ]}
+              onChange={(val) => setClaimNextStatus(val as SalaryClaimStatus)}
+              customActive={customClaimStatusActive}
+              onCustomActiveChange={setCustomClaimStatusActive}
+              customValue={customClaimStatusLabel}
+              onCustomValueChange={setCustomClaimStatusLabel}
+              otherButtonLabel="Autre (+)"
+              otherPlaceholder="Ex: Régularisation programmée le..., Paiement fractionné..."
+            />
+            <CheckboxOtherOption
+              checked={customClaimActionEnabled}
+              onToggle={setCustomClaimActionEnabled}
+              customValue={customClaimActionText}
+              onCustomValueChange={setCustomClaimActionText}
+              label="Autre (+) consigne ou suite à donner"
+              description="Cochez pour ajouter une instruction personnalisée à l'attention du guichet ou de l'agent."
+              placeholder="Ex: Prioriser la régularisation lors de la prochaine clôture..."
+            />
             <textarea
               rows={3}
               required
@@ -2360,13 +2506,13 @@ export default function SalaryModule({ mode, onClose }: SalaryModuleProps) {
               <button
                 type="button"
                 onClick={() => setProcessingClaim(null)}
-                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+                className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 py-2 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
               >
                 Annuler
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-slate-900 dark:bg-emerald-600 px-4 py-2 font-bold text-white hover:bg-slate-800 dark:hover:bg-emerald-500"
+                className="min-h-[42px] sm:min-h-0 rounded-lg bg-slate-900 dark:bg-emerald-600 px-4 py-2 font-bold text-white hover:bg-slate-800 dark:hover:bg-emerald-500"
               >
                 Valider
               </button>

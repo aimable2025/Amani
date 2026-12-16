@@ -23,6 +23,14 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  RadioGroupWithOther,
+  SelectWithOther,
+} from '../../../components/common/FormChoiceControls';
+import {
+  appendCustomPrecision,
+  type ChoiceOption,
+} from '../../../utils/customFormChoices';
 import { useAuth } from '../../../contexts/AuthContext';
 import ActorBadge from '../../../components/common/ActorBadge';
 import { db } from '../../../lib/db';
@@ -91,6 +99,27 @@ type SupervisionTab =
   | 'anomalies'
   | 'governance';
 
+const ALLOC_MODE_OPTIONS: ChoiceOption[] = [
+  { value: 'credit', label: 'Crédit virtuel', description: 'Recharge de solde flotte opérateur' },
+  { value: 'dotation', label: 'Dotation initiale', description: 'Mise en place de caisse + virtuel' },
+];
+
+const ALLOC_SOURCE_OPTIONS: ChoiceOption[] = [
+  { value: 'Trésorerie Centrale DG', label: 'Trésorerie Centrale DG' },
+  { value: 'Caisse Principale Siège', label: 'Caisse Principale Siège' },
+  { value: 'Compte Opérateur Vodacom M-Pesa', label: 'Compte Opérateur Vodacom M-Pesa' },
+  { value: 'Compte Opérateur Airtel Money', label: 'Compte Opérateur Airtel Money' },
+  { value: 'Compte Opérateur Orange Money', label: 'Compte Opérateur Orange Money' },
+  { value: 'Compte Bancaire EquityBCDC', label: 'Compte Bancaire EquityBCDC' },
+  { value: 'Compte Bancaire Rawbank', label: 'Compte Bancaire Rawbank' },
+];
+
+const INVENTORY_CONTROL_OPTIONS: ChoiceOption[] = [
+  { value: 'inopine', label: 'Contrôle inopiné (surprise)' },
+  { value: 'cloture_journee', label: 'Clôture de journée' },
+  { value: 'periodique', label: 'Audit périodique' },
+];
+
 export default function FinancialSupervisionModule({
   mode,
   onClose,
@@ -132,6 +161,8 @@ export default function FinancialSupervisionModule({
 
   // Formulaire dotation initiale / attribution crédit
   const [allocMode, setAllocMode] = useState<'dotation' | 'credit'>('credit');
+  const [allocModeCustomActive, setAllocModeCustomActive] = useState(false);
+  const [allocModeCustom, setAllocModeCustom] = useState('');
   const [targetAgentUid, setTargetAgentUid] = useState<string>('');
   const [allocCurrency, setAllocCurrency] = useState<CurrencyCode>('USD');
   const [allocCashAmount, setAllocCashAmount] = useState<string>('0');
@@ -148,6 +179,8 @@ export default function FinancialSupervisionModule({
   // Formulaire déclenchement inventaire
   const [invAgentUid, setInvAgentUid] = useState<string>('');
   const [invType, setInvType] = useState<PhysicalInventory['controlType']>('inopine');
+  const [invTypeCustomActive, setInvTypeCustomActive] = useState(false);
+  const [invTypeCustom, setInvTypeCustom] = useState('');
 
   // Formulaire délégation (DG / Admin Sys)
   const [delAdminUid, setDelAdminUid] = useState<string>('');
@@ -323,14 +356,19 @@ export default function FinancialSupervisionModule({
         agencyId: target.agencyId ?? null,
         agencyName: getAgencyName(target.agencyId),
       };
+      const resolvedAllocReason = appendCustomPrecision(
+        allocReason || (allocMode === 'dotation' ? 'Dotation initiale agent' : 'Attribution crédit virtuel'),
+        'Type opération',
+        allocModeCustomActive ? allocModeCustom : ''
+      );
       if (allocMode === 'dotation') {
         const res = await allocateInitialEndowment({
           targetAgent: descriptor,
           currency: allocCurrency,
           initialPhysicalCash: Number(allocCashAmount || 0),
           initialVirtualCredit: Number(allocVirtualAmount || 0),
-          centralFundingSource: allocSource,
-          reason: allocReason || 'Dotation initiale agent',
+          centralFundingSource: allocSource || 'Trésorerie Centrale DG',
+          reason: resolvedAllocReason,
           actor: user,
         });
         notify('success', `Dotation ${res.entry.reference} enregistrée pour ${target.displayName}.`);
@@ -339,8 +377,8 @@ export default function FinancialSupervisionModule({
           targetAgent: descriptor,
           currency: allocCurrency,
           amount: Number(allocVirtualAmount || 0),
-          centralFundingSource: allocSource,
-          reason: allocReason || 'Attribution crédit virtuel',
+          centralFundingSource: allocSource || 'Trésorerie Centrale DG',
+          reason: resolvedAllocReason,
           actor: user,
         });
         notify('success', `Crédit virtuel ${res.entry.reference} alloué à ${target.displayName}.`);
@@ -348,6 +386,8 @@ export default function FinancialSupervisionModule({
       setAllocCashAmount('0');
       setAllocVirtualAmount('');
       setAllocReason('');
+      setAllocModeCustomActive(false);
+      setAllocModeCustom('');
       await loadAll();
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Erreur attribution fonds.');
@@ -442,7 +482,13 @@ export default function FinancialSupervisionModule({
         controlType: invType,
         supervisor: user,
       });
-      notify('success', `Inventaire ${inv.reference} (${invType}) envoyé à ${target.displayName}.`);
+      const detailLabel =
+        invTypeCustomActive && invTypeCustom.trim()
+          ? `${invType} · ${invTypeCustom.trim()}`
+          : invType;
+      setInvTypeCustomActive(false);
+      setInvTypeCustom('');
+      notify('success', `Inventaire ${inv.reference} (${detailLabel}) envoyé à ${target.displayName}.`);
       await loadAll();
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Erreur déclenchement inventaire.');
@@ -948,47 +994,39 @@ export default function FinancialSupervisionModule({
             onSubmit={handleAllocateSubmit}
             className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3"
           >
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
+            <div className="border-b border-slate-100 dark:border-slate-800 pb-2">
               <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
                 Dotation initiale & Attribution crédit virtuel
               </h4>
-              {isGlobal && (
-                <div className="flex gap-1 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => setAllocMode('credit')}
-                    className={`rounded-md px-2 py-0.5 font-bold ${
-                      allocMode === 'credit'
-                        ? 'bg-[#0B192C] text-white dark:bg-[#C58B39] dark:text-[#0B192C]'
-                        : 'text-slate-500'
-                    }`}
-                  >
-                    Crédit virtuel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAllocMode('dotation')}
-                    className={`rounded-md px-2 py-0.5 font-bold ${
-                      allocMode === 'dotation'
-                        ? 'bg-[#0B192C] text-white dark:bg-[#C58B39] dark:text-[#0B192C]'
-                        : 'text-slate-500'
-                    }`}
-                  >
-                    Dotation initiale
-                  </button>
-                </div>
-              )}
             </div>
 
+            {isGlobal && (
+              <RadioGroupWithOther
+                name="allocMode"
+                label="Nature de l'attribution"
+                value={allocMode}
+                options={ALLOC_MODE_OPTIONS}
+                onChange={(val) => setAllocMode(val as 'dotation' | 'credit')}
+                mode="enum"
+                customActive={allocModeCustomActive}
+                onCustomActiveChange={setAllocModeCustomActive}
+                customValue={allocModeCustom}
+                onCustomValueChange={setAllocModeCustom}
+                otherLabel="Autre (+)"
+                otherPlaceholder="Ex. Avance exceptionnelle, rééquilibrage temporaire..."
+                columnsClassName="grid grid-cols-1 sm:grid-cols-2 gap-2"
+              />
+            )}
+
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Agent bénéficiaire *
               </label>
               <select
                 required
                 value={targetAgentUid}
                 onChange={(e) => setTargetAgentUid(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-white"
+                className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-white"
               >
                 <option value="">Sélectionner un agent...</option>
                 {activeAgents.map((a) => (
@@ -1001,20 +1039,20 @@ export default function FinancialSupervisionModule({
 
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Devise
                 </label>
                 <select
                   value={allocCurrency}
                   onChange={(e) => setAllocCurrency(e.target.value as CurrencyCode)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-bold text-slate-900 dark:text-white"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-xs font-bold text-slate-900 dark:text-white"
                 >
                   <option value="USD">USD ($)</option>
                   <option value="CDF">CDF (FC)</option>
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Crédit virtuel alloué ({allocCurrency})
                 </label>
                 <input
@@ -1024,14 +1062,14 @@ export default function FinancialSupervisionModule({
                   value={allocVirtualAmount}
                   onChange={(e) => setAllocVirtualAmount(e.target.value)}
                   placeholder="0.00"
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-bold tabular-nums text-slate-900 dark:text-white"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-xs font-bold tabular-nums text-slate-900 dark:text-white"
                 />
               </div>
             </div>
 
             {allocMode === 'dotation' && isGlobal && (
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Cash physique initial ({allocCurrency})
                 </label>
                 <input
@@ -1040,37 +1078,41 @@ export default function FinancialSupervisionModule({
                   min="0"
                   value={allocCashAmount}
                   onChange={(e) => setAllocCashAmount(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-bold tabular-nums text-slate-900 dark:text-white"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-xs font-bold tabular-nums text-slate-900 dark:text-white"
                 />
               </div>
             )}
 
+            <SelectWithOther
+              label="Source centrale / Compte opérateur émetteur"
+              helperText="Sélectionnez le compte source ou activez + Autre pour saisir une référence libre."
+              value={allocSource}
+              options={ALLOC_SOURCE_OPTIONS}
+              onChange={setAllocSource}
+              mode="free"
+              otherButtonLabel="Autre"
+              otherPlaceholder="Ex. Compte partenaire ou coffre auxiliaire..."
+              required
+            />
+
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                Source centrale / Compte opérateur émetteur *
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Motif comptable / référence pièce *
               </label>
               <input
                 type="text"
                 required
-                value={allocSource}
-                onChange={(e) => setAllocSource(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs text-slate-900 dark:text-white"
+                value={allocReason}
+                onChange={(e) => setAllocReason(e.target.value)}
+                placeholder="Ex. Bordereau dotation N°..."
+                className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-xs text-slate-900 dark:text-white"
               />
             </div>
-
-            <input
-              type="text"
-              required
-              value={allocReason}
-              onChange={(e) => setAllocReason(e.target.value)}
-              placeholder="Motif comptable / référence pièce *"
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs text-slate-900 dark:text-white"
-            />
 
             <button
               type="submit"
               disabled={busy}
-              className="w-full rounded-lg bg-[#0B192C] dark:bg-[#C58B39] py-2.5 text-xs font-black text-white dark:text-[#0B192C] hover:opacity-95 disabled:opacity-50"
+              className="w-full min-h-[44px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] py-2.5 text-xs font-black text-white dark:text-[#0B192C] hover:opacity-95 disabled:opacity-50"
             >
               Valider l&apos;attribution (Confirmation biométrique)
             </button>
@@ -1444,32 +1486,43 @@ export default function FinancialSupervisionModule({
             <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2">
               Déclencher un contrôle d&apos;inventaire
             </h4>
-            <select
-              required
-              value={invAgentUid}
-              onChange={(e) => setInvAgentUid(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
-            >
-              <option value="">Sélectionner un agent...</option>
-              {activeAgents.map((a) => (
-                <option key={a.uid} value={a.uid}>
-                  {a.displayName} ({getAgencyName(a.agencyId)})
-                </option>
-              ))}
-            </select>
-            <select
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Agent à contrôler *
+              </label>
+              <select
+                required
+                value={invAgentUid}
+                onChange={(e) => setInvAgentUid(e.target.value)}
+                className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-white"
+              >
+                <option value="">Sélectionner un agent...</option>
+                {activeAgents.map((a) => (
+                  <option key={a.uid} value={a.uid}>
+                    {a.displayName} ({getAgencyName(a.agencyId)})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <SelectWithOther
+              label="Type de contrôle d'inventaire"
+              helperText="Choisissez le type ou cliquez sur + Autre pour préciser un motif particulier."
               value={invType}
-              onChange={(e) => setInvType(e.target.value as PhysicalInventory['controlType'])}
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-semibold"
-            >
-              <option value="inopine">Contrôle inopiné (surprise)</option>
-              <option value="cloture_journee">Clôture de journée</option>
-              <option value="periodique">Audit périodique</option>
-            </select>
+              options={INVENTORY_CONTROL_OPTIONS}
+              onChange={(val) => setInvType(val as PhysicalInventory['controlType'])}
+              mode="enum"
+              customActive={invTypeCustomActive}
+              onCustomActiveChange={setInvTypeCustomActive}
+              customValue={invTypeCustom}
+              onCustomValueChange={setInvTypeCustom}
+              otherButtonLabel="Autre"
+              otherPlaceholder="Ex. Audit suite passation de service, contrôle caisse coffre..."
+              required
+            />
             <button
               type="submit"
               disabled={busy}
-              className="w-full rounded-lg bg-[#0B192C] dark:bg-[#C58B39] py-2.5 text-xs font-black text-white dark:text-[#0B192C]"
+              className="w-full min-h-[44px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] py-2.5 text-xs font-black text-white dark:text-[#0B192C]"
             >
               Déclencher le comptage agent
             </button>

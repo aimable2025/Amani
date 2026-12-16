@@ -34,6 +34,7 @@ import ActorBadge from '../../../components/common/ActorBadge';
 import OfficialLogo from '../../../components/common/OfficialLogo';
 import UserAvatar from '../../../components/common/UserAvatar';
 import type { LocalCashSession } from '../../../lib/db';
+import { SelectWithOther } from '../../../components/common/FormChoiceControls';
 import { formatCompactUserName } from '../../../utils/userNameFormat';
 import {
   CONTROL_SEVERITY_STYLES,
@@ -2156,16 +2157,31 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                                 )}
                               </div>
                             </div>
-                            <div>
-                              <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                                Justification (obligatoire si écart ≠ 0)
-                              </label>
-                              <input
-                                type="text"
+                            <div className="sm:col-span-2">
+                              <SelectWithOther
+                                label="Justification d'écart (obligatoire si écart ≠ 0)"
                                 value={varianceJustificationInput}
-                                onChange={(e) => setVarianceJustificationInput(e.target.value)}
-                                placeholder="Expliquer tout écart constaté..."
-                                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5"
+                                onChange={setVarianceJustificationInput}
+                                options={[
+                                  { value: 'Aucun écart constaté', label: 'Aucun écart constaté' },
+                                  {
+                                    value: 'Erreur de rendu monnaie à régulariser',
+                                    label: 'Erreur de rendu monnaie à régulariser',
+                                  },
+                                  {
+                                    value: 'Billet détérioré mis en réserve',
+                                    label: 'Billet détérioré mis en réserve',
+                                  },
+                                  {
+                                    value: 'Opération terrain en attente de synchronisation',
+                                    label: 'Opération terrain en attente de synchronisation',
+                                  },
+                                ]}
+                                emptyOptionLabel="-- Sélectionner ou préciser ci-contre --"
+                                mode="free"
+                                otherButtonLabel="Autre (+)"
+                                otherPlaceholder="Expliquez librement la cause exacte de l'écart constaté..."
+                                helperText="Choisissez un motif courant ou cliquez sur Autre (+) pour saisir votre propre justification."
                               />
                             </div>
                           </div>

@@ -11,7 +11,9 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import ActorBadge from '../../../components/common/ActorBadge';
+import { RadioGroupWithOther, SelectWithOther } from '../../../components/common/FormChoiceControls';
 import { useAuth } from '../../../contexts/AuthContext';
+import { appendCustomPrecision } from '../../../utils/customFormChoices';
 import { db, type LocalInternalNumber } from '../../../lib/db';
 import { getAgency } from '../../../services/AgencyService';
 import {
@@ -58,13 +60,21 @@ export default function AgentCommandesHubModule({
   // Formulaire de demande de ravitaillement au Directeur Général
   const [requestType, setRequestType] =
     useState<ReplenishmentRequest['requestType']>('credit_virtuel');
+  const [requestTypeCustomActive, setRequestTypeCustomActive] = useState(false);
+  const [requestTypeCustom, setRequestTypeCustom] = useState('');
   const [currency, setCurrency] = useState<CurrencyCode>('USD');
   const [requestedAmount, setRequestedAmount] = useState('');
   const [virtualPart, setVirtualPart] = useState('');
   const [cashPart, setCashPart] = useState('');
   const [operator, setOperator] = useState<FinancialOperator>('vodacom');
+  const [operatorCustomActive, setOperatorCustomActive] = useState(false);
+  const [operatorCustom, setOperatorCustom] = useState('');
   const [internalNumberId, setInternalNumberId] = useState('');
+  const [internalNumCustomActive, setInternalNumCustomActive] = useState(false);
+  const [internalNumCustom, setInternalNumCustom] = useState('');
   const [urgency, setUrgency] = useState<ReplenishmentRequest['urgency']>('normale');
+  const [urgencyCustomActive, setUrgencyCustomActive] = useState(false);
+  const [urgencyCustom, setUrgencyCustom] = useState('');
   const [reason, setReason] = useState('');
 
   const loadReplenishments = useCallback(async () => {
@@ -131,6 +141,20 @@ export default function AgentCommandesHubModule({
 
     setSubmitting(true);
     try {
+      let enrichedReason = reason.trim() || 'Demande de ravitaillement opérationnel adressée au DG';
+      if (requestTypeCustomActive && requestTypeCustom.trim()) {
+        enrichedReason = appendCustomPrecision(enrichedReason, 'Nature souhaitée', requestTypeCustom);
+      }
+      if (urgencyCustomActive && urgencyCustom.trim()) {
+        enrichedReason = appendCustomPrecision(enrichedReason, 'Délai / Urgence', urgencyCustom);
+      }
+      if (operatorCustomActive && operatorCustom.trim()) {
+        enrichedReason = appendCustomPrecision(enrichedReason, 'Opérateur / Canal', operatorCustom);
+      }
+      if (internalNumCustomActive && internalNumCustom.trim()) {
+        enrichedReason = appendCustomPrecision(enrichedReason, 'Numéro cible', internalNumCustom);
+      }
+
       const req = await submitReplenishmentRequest({
         requestType,
         currency,
@@ -138,8 +162,8 @@ export default function AgentCommandesHubModule({
         virtualAmountPart: requestType === 'mixte' ? Number(virtualPart || 0) : undefined,
         cashAmountPart: requestType === 'mixte' ? Number(cashPart || 0) : undefined,
         operator: requestType !== 'cash_physique' ? operator : 'caisse_interne',
-        internalNumberId: internalNumberId || null,
-        reason: reason.trim() || 'Demande de ravitaillement opérationnel adressée au DG',
+        internalNumberId: internalNumCustomActive ? null : internalNumberId || null,
+        reason: enrichedReason,
         urgency,
         agencyName,
         agent: user,
@@ -149,6 +173,14 @@ export default function AgentCommandesHubModule({
       setVirtualPart('');
       setCashPart('');
       setReason('');
+      setRequestTypeCustomActive(false);
+      setRequestTypeCustom('');
+      setOperatorCustomActive(false);
+      setOperatorCustom('');
+      setInternalNumCustomActive(false);
+      setInternalNumCustom('');
+      setUrgencyCustomActive(false);
+      setUrgencyCustom('');
       setFeedback({
         type: 'success',
         text: `Demande ${req.reference} transmise au Directeur Général pour validation.`,
@@ -304,26 +336,31 @@ export default function AgentCommandesHubModule({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-                  Nature du ravitaillement
-                </label>
-                <select
+                <SelectWithOther
+                  label="Nature du ravitaillement"
                   value={requestType}
-                  onChange={(e) =>
-                    setRequestType(e.target.value as ReplenishmentRequest['requestType'])
+                  onChange={(val) =>
+                    setRequestType(val as ReplenishmentRequest['requestType'])
                   }
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white"
-                >
-                  <option value="credit_virtuel">Crédit Virtuel (Float Mobile Money)</option>
-                  <option value="cash_physique">Cash Physique (Caisse Agence)</option>
-                  <option value="mixte">Mixte (Virtuel + Cash)</option>
-                </select>
+                  options={[
+                    { value: 'credit_virtuel', label: 'Crédit Virtuel (Float Mobile Money)' },
+                    { value: 'cash_physique', label: 'Cash Physique (Caisse Agence)' },
+                    { value: 'mixte', label: 'Mixte (Virtuel + Cash)' },
+                  ]}
+                  mode="enum"
+                  customActive={requestTypeCustomActive}
+                  onCustomActiveChange={setRequestTypeCustomActive}
+                  customValue={requestTypeCustom}
+                  onCustomValueChange={setRequestTypeCustom}
+                  otherButtonLabel="Autre (+)"
+                  otherPlaceholder="Précisez la répartition ou nature de ravitaillement..."
+                />
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                   Devise &amp; Montant *
                 </label>
                 <div className="flex gap-1.5">
@@ -334,13 +371,13 @@ export default function AgentCommandesHubModule({
                     value={requestedAmount}
                     onChange={(e) => setRequestedAmount(e.target.value)}
                     placeholder="0.00"
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs tabular-nums text-slate-900 dark:text-white"
+                    className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs tabular-nums text-slate-900 dark:text-white"
                     required
                   />
                   <select
                     value={currency}
                     onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                    className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 text-xs font-bold text-slate-900 dark:text-white"
+                    className="min-h-[42px] sm:min-h-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 text-xs font-bold text-slate-900 dark:text-white"
                   >
                     <option value="USD">USD</option>
                     <option value="CDF">CDF</option>
@@ -348,59 +385,73 @@ export default function AgentCommandesHubModule({
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-                  Urgence
-                </label>
-                <select
+              <div className="sm:col-span-2">
+                <RadioGroupWithOther
+                  name="agent-hub-urgency"
+                  label="Urgence de la demande"
                   value={urgency}
-                  onChange={(e) =>
-                    setUrgency(e.target.value as ReplenishmentRequest['urgency'])
+                  onChange={(val) =>
+                    setUrgency(val as ReplenishmentRequest['urgency'])
                   }
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white"
-                >
-                  <option value="normale">Normale</option>
-                  <option value="urgente">Urgente</option>
-                  <option value="critique">Critique (Rupture imminente)</option>
-                </select>
+                  options={[
+                    { value: 'normale', label: 'Normale' },
+                    { value: 'urgente', label: 'Urgente' },
+                    { value: 'critique', label: 'Critique (Rupture)' },
+                  ]}
+                  mode="enum"
+                  customActive={urgencyCustomActive}
+                  onCustomActiveChange={setUrgencyCustomActive}
+                  customValue={urgencyCustom}
+                  onCustomValueChange={setUrgencyCustom}
+                  otherLabel="Autre (+)"
+                  otherPlaceholder="Précisez l'échéance exacte (ex: Avant 14h pour un client VIP)..."
+                  columnsClassName="grid grid-cols-2 sm:grid-cols-4 gap-2"
+                />
               </div>
 
               {requestType !== 'cash_physique' && (
                 <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-                    Réseau / Opérateur
-                  </label>
-                  <select
+                  <SelectWithOther
+                    label="Réseau / Opérateur"
                     value={operator}
-                    onChange={(e) => setOperator(e.target.value as FinancialOperator)}
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white"
-                  >
-                    <option value="vodacom">Vodacom M-Pesa</option>
-                    <option value="airtel">Airtel Money</option>
-                    <option value="orange">Orange Money</option>
-                    <option value="africell">Afrimoney</option>
-                    <option value="caisse_interne">Caisse Interne</option>
-                  </select>
+                    onChange={(val) => setOperator(val as FinancialOperator)}
+                    options={[
+                      { value: 'vodacom', label: 'Vodacom M-Pesa' },
+                      { value: 'airtel', label: 'Airtel Money' },
+                      { value: 'orange', label: 'Orange Money' },
+                      { value: 'africell', label: 'Afrimoney' },
+                      { value: 'caisse_interne', label: 'Caisse Interne' },
+                    ]}
+                    mode="enum"
+                    customActive={operatorCustomActive}
+                    onCustomActiveChange={setOperatorCustomActive}
+                    customValue={operatorCustom}
+                    onCustomValueChange={setOperatorCustom}
+                    otherButtonLabel="+"
+                    otherPlaceholder="Nom de l'opérateur, banque ou canal spécifique..."
+                  />
                 </div>
               )}
 
-              {requestType !== 'cash_physique' && internalNumbers.length > 0 && (
+              {requestType !== 'cash_physique' && (
                 <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
-                    Numéro interne cible
-                  </label>
-                  <select
+                  <SelectWithOther
+                    label="Numéro interne cible (optionnel)"
                     value={internalNumberId}
-                    onChange={(e) => setInternalNumberId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-white"
-                  >
-                    <option value="">Sélectionner (optionnel)</option>
-                    {internalNumbers.map((num) => (
-                      <option key={num.id} value={num.id}>
-                        {num.phoneNumber} ({num.operator.toUpperCase()})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setInternalNumberId}
+                    emptyOptionLabel="Sélectionner (optionnel)"
+                    options={internalNumbers.map((num) => ({
+                      value: num.id,
+                      label: `${num.phoneNumber} (${num.operator.toUpperCase()})`,
+                    }))}
+                    mode="enum"
+                    customActive={internalNumCustomActive}
+                    onCustomActiveChange={setInternalNumCustomActive}
+                    customValue={internalNumCustom}
+                    onCustomValueChange={setInternalNumCustom}
+                    otherButtonLabel="+"
+                    otherPlaceholder="Saisir un numéro flotte ou compte cible hors liste..."
+                  />
                 </div>
               )}
 

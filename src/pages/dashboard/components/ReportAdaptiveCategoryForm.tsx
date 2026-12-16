@@ -8,11 +8,13 @@ import {
   Coins,
   Layers,
   MapPin,
+  Plus,
   Scale,
   Smartphone,
   Users,
 } from 'lucide-react';
 import type { AgentCategorySpecificData, AgentReportCategory } from '../../../types/report';
+import { CheckboxOtherOption } from '../../../components/common/FormChoiceControls';
 import {
   isCategoryFieldVisibleForContext,
   type ReportFormConfiguration,
@@ -152,7 +154,7 @@ export default function ReportAdaptiveCategoryForm({
           <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
             Profil Métier du Rapporteur (Formulaire Adaptatif)
           </label>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
             {CATEGORY_OPTIONS.map((opt) => {
               const Icon = opt.icon;
               const isSelected = category === opt.id;
@@ -161,7 +163,7 @@ export default function ReportAdaptiveCategoryForm({
                   key={opt.id}
                   type="button"
                   onClick={() => onCategoryChange(opt.id)}
-                  className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border p-2.5 text-center transition ${
+                  className={`flex min-h-[44px] sm:min-h-0 flex-col items-center justify-center gap-1.5 rounded-xl border p-2.5 text-center transition ${
                     isSelected
                       ? 'border-emerald-600 dark:border-emerald-500 bg-emerald-50/80 dark:bg-emerald-950/50 text-emerald-950 dark:text-emerald-200 font-black shadow-xs ring-2 ring-emerald-500/20'
                       : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -172,6 +174,59 @@ export default function ReportAdaptiveCategoryForm({
                 </button>
               );
             })}
+
+            <button
+              type="button"
+              onClick={() => onCategoryChange('autre')}
+              className={`flex min-h-[44px] sm:min-h-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed p-2.5 text-center transition ${
+                category === 'autre'
+                  ? 'border-[#C58B39] bg-amber-50/80 dark:bg-amber-950/40 text-amber-950 dark:text-amber-200 font-black shadow-xs ring-2 ring-[#C58B39]/25'
+                  : 'border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Plus className={`h-4 w-4 ${category === 'autre' ? 'text-[#C58B39]' : 'text-slate-500'}`} />
+              <span className="text-[11px] leading-tight">Autre (+)</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Mode Autre : Profil ou volet personnalisé libre */}
+      {category === 'autre' && (
+        <div className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/30 p-3.5 space-y-3">
+          <div className="flex items-center gap-2">
+            <Briefcase className="h-4 w-4 text-amber-700 dark:text-amber-400" />
+            <span className="text-xs font-bold text-amber-950 dark:text-amber-200">
+              Autre Profil / Activité Spécifique (Saisie libre)
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Intitulé du rôle / poste exercé *
+              </label>
+              <input
+                type="text"
+                disabled={readOnly}
+                value={data.customCategoryLabel ?? ''}
+                onChange={(e) => updateField('customCategoryLabel', e.target.value)}
+                placeholder="Ex: Chauffeur convoyeur, Chargé conformité, Agent d'accueil..."
+                className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 p-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-emerald-600"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Détails et constats du volet personnalisé
+              </label>
+              <input
+                type="text"
+                disabled={readOnly}
+                value={data.customCategoryNotes ?? ''}
+                onChange={(e) => updateField('customCategoryNotes', e.target.value)}
+                placeholder="Ex: Missions spécifiques accomplies, kilomètres parcourus, observations..."
+                className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 p-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-emerald-600"
+              />
+            </div>
           </div>
         </div>
       )}
@@ -197,7 +252,7 @@ export default function ReportAdaptiveCategoryForm({
                   type="button"
                   disabled={readOnly}
                   onClick={() => toggleMultiService(opt.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                  className={`inline-flex min-h-[38px] sm:min-h-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
                     isChecked
                       ? 'bg-blue-900 dark:bg-blue-700 text-white shadow-xs'
                       : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -209,6 +264,23 @@ export default function ReportAdaptiveCategoryForm({
               );
             })}
           </div>
+
+          <CheckboxOtherOption
+            checked={data.otherPolyvalentActivity !== undefined}
+            disabled={readOnly}
+            onToggle={(checked) => {
+              if (readOnly) return;
+              onChange((prev) => ({
+                ...prev,
+                otherPolyvalentActivity: checked ? (prev.otherPolyvalentActivity ?? '') : undefined,
+              }));
+            }}
+            customValue={data.otherPolyvalentActivity ?? ''}
+            onCustomValueChange={(val) => updateField('otherPolyvalentActivity', val)}
+            label="Autre (+) activité exercée"
+            description="Cochez pour déclarer un autre service ou tâche hors liste ci-dessus."
+            placeholder="Ex: Logistique / Convoyage fonds / Accueil VIP..."
+          />
         </div>
       )}
 
@@ -1125,6 +1197,30 @@ export function ReportAdaptiveCategoryView({ data }: { data?: AgentCategorySpeci
         <div className="rounded-lg bg-slate-100 dark:bg-slate-800 p-2.5 text-xs text-slate-700 dark:text-slate-300">
           <span className="font-bold">Résultats terrain : </span>
           <span>{data.fieldResultsObtained}</span>
+        </div>
+      )}
+
+      {data.otherPolyvalentActivity && (
+        <div className="rounded-lg bg-blue-50 dark:bg-blue-950/40 p-2.5 text-xs text-blue-900 dark:text-blue-200 border border-blue-200 dark:border-blue-900/60">
+          <span className="font-bold">Autre activité exercée (Polyvalent) : </span>
+          <span>{data.otherPolyvalentActivity}</span>
+        </div>
+      )}
+
+      {(data.customCategoryLabel || data.customCategoryNotes) && (
+        <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 p-2.5 text-xs text-amber-950 dark:text-amber-200 border border-amber-200 dark:border-amber-900/60 space-y-0.5">
+          {data.customCategoryLabel && (
+            <div>
+              <span className="font-bold">Profil personnalisé : </span>
+              <span>{data.customCategoryLabel}</span>
+            </div>
+          )}
+          {data.customCategoryNotes && (
+            <div>
+              <span className="font-bold">Précisions : </span>
+              <span>{data.customCategoryNotes}</span>
+            </div>
+          )}
         </div>
       )}
     </div>

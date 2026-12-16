@@ -41,6 +41,12 @@ import {
 } from 'lucide-react';
 import ActorBadge from '../../../components/common/ActorBadge';
 import OfficialLogo from '../../../components/common/OfficialLogo';
+import {
+  CheckboxOtherOption,
+  RadioGroupWithOther,
+  SelectWithOther,
+} from '../../../components/common/FormChoiceControls';
+import { appendCustomPrecision } from '../../../utils/customFormChoices';
 import { useAuth } from '../../../contexts/AuthContext';
 import { db, type LocalReport, type Billetage } from '../../../lib/db';
 import { getAgencies, type Agency } from '../../../services/AgencyService';
@@ -167,6 +173,16 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
   const [formExecutiveSummary, setFormExecutiveSummary] = useState('');
   const [formNotes, setFormNotes] = useState('');
   const [certifiedAccepted, setCertifiedAccepted] = useState(false);
+  const [customTypeActive, setCustomTypeActive] = useState(false);
+  const [customTypeText, setCustomTypeText] = useState('');
+  const [customPeriodActive, setCustomPeriodActive] = useState(false);
+  const [customPeriodText, setCustomPeriodText] = useState('');
+  const [customPriorityActive, setCustomPriorityActive] = useState(false);
+  const [customPriorityText, setCustomPriorityText] = useState('');
+  const [customBilletageActive, setCustomBilletageActive] = useState(false);
+  const [customBilletageText, setCustomBilletageText] = useState('');
+  const [customCertReserveActive, setCustomCertReserveActive] = useState(false);
+  const [customCertReserveText, setCustomCertReserveText] = useState('');
 
   // Configuration centralisée du formulaire par profil utilisateur
   const [selectedProfile, setSelectedProfile] = useState<ReportUserProfile | null>(null);
@@ -249,6 +265,8 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
   const [showConsolidateModal, setShowConsolidateModal] = useState(false);
   const [consolidationTitle, setConsolidationTitle] = useState('');
   const [consolidationPeriod, setConsolidationPeriod] = useState<'aujourd_hui' | '7_jours' | '30_jours'>('aujourd_hui');
+  const [customConsolidationPeriodActive, setCustomConsolidationPeriodActive] = useState(false);
+  const [customConsolidationPeriodText, setCustomConsolidationPeriodText] = useState('');
   const [isConsolidating, setIsConsolidating] = useState(false);
 
   const toggleSection = (key: string) => {
@@ -420,6 +438,16 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
     setFormNotes('');
     setCertifiedAccepted(false);
     setLinkedBilletageId('');
+    setCustomTypeActive(false);
+    setCustomTypeText('');
+    setCustomPeriodActive(false);
+    setCustomPeriodText('');
+    setCustomPriorityActive(false);
+    setCustomPriorityText('');
+    setCustomBilletageActive(false);
+    setCustomBilletageText('');
+    setCustomCertReserveActive(false);
+    setCustomCertReserveText('');
 
     const now = Date.now();
     const activeAssignments = (user?.serviceAssignments || [])
@@ -617,11 +645,28 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
         customEnd ? new Date(customEnd + 'T23:59:59').getTime() : undefined
       );
 
+      let finalNotes = formNotes.trim();
+      if (customTypeActive && customTypeText.trim()) {
+        finalNotes = appendCustomPrecision(finalNotes, 'Type de rapport personnalisé', customTypeText);
+      }
+      if (customPeriodActive && customPeriodText.trim()) {
+        finalNotes = appendCustomPrecision(finalNotes, 'Période personnalisée', customPeriodText);
+      }
+      if (customPriorityActive && customPriorityText.trim()) {
+        finalNotes = appendCustomPrecision(finalNotes, 'Priorité personnalisée', customPriorityText);
+      }
+      if (customBilletageActive && customBilletageText.trim()) {
+        finalNotes = appendCustomPrecision(finalNotes, 'Référence billetage / caisse', customBilletageText);
+      }
+      if (customCertReserveActive && customCertReserveText.trim()) {
+        finalNotes = appendCustomPrecision(finalNotes, 'Réserve / Attestation complémentaire', customCertReserveText);
+      }
+
       const saved = await saveAdaptiveReport(
         {
           id: editingReportId || undefined,
           title: formTitle.trim(),
-          type: formType,
+          type: customTypeActive ? 'autre' : formType,
           period: formPeriod,
           startDate: bounds.startDate,
           endDate: bounds.endDate,
@@ -632,7 +677,7 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
           authorService: user.function || 'Opérations',
           selectedServices,
           executiveSummary: formExecutiveSummary.trim(),
-          notes: formNotes.trim(),
+          notes: finalNotes,
           categoryData: {
             ...categoryData,
             activeSelectedCategories: activeCategory === 'polyvalent'
@@ -649,7 +694,9 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
           recommendations,
           decisionsNeeded,
           linkedBilletageId: linkedBilletageId || null,
-          linkedBilletageRef: selectedBilletage?.reference || null,
+          linkedBilletageRef:
+            selectedBilletage?.reference ||
+            (customBilletageActive && customBilletageText.trim() ? customBilletageText.trim() : null),
           linkedBilletageAmount: selectedBilletage?.calculatedTotal,
           linkedBilletageCurrency: selectedBilletage?.currency,
         },
@@ -758,15 +805,21 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
     setIsConsolidating(true);
     try {
       const bounds = resolvePeriodBounds(consolidationPeriod);
+      const finalTitle =
+        customConsolidationPeriodActive && customConsolidationPeriodText.trim()
+          ? `${consolidationTitle.trim()} (${customConsolidationPeriodText.trim()})`
+          : consolidationTitle;
       const res = await consolidateAgencyReports(
         user.agencyId,
         bounds.startDate,
         bounds.endDate,
-        consolidationTitle,
+        finalTitle,
         user
       );
       setFeedback(`Synthèse consolidée ${res.reference} créée avec succès.`);
       setShowConsolidateModal(false);
+      setCustomConsolidationPeriodActive(false);
+      setCustomConsolidationPeriodText('');
       setSelectedReport(res);
       setTimeout(() => setFeedback(null), 4000);
       await loadData();
@@ -1201,49 +1254,59 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Type de rapport
-                  </label>
-                  <select
+                  <SelectWithOther
+                    label="Type de rapport"
+                    mode="enum"
                     value={formType}
-                    onChange={(e) => setFormType(e.target.value as ReportType)}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 text-xs font-semibold text-slate-900 dark:text-slate-100 outline-none"
-                  >
-                    <optgroup label="Types adaptés à votre profil">
-                      {currentFormConfig.allowedReportTypes.map((t) => (
-                        <option key={t.value} value={t.value}>
-                          {t.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                    {(formMode === 'personnalise' || !currentFormConfig.sections.general.restrictReportTypesInGuide) && (
-                      <optgroup label="Autres types de rapports">
-                        {Object.entries(REPORT_TYPE_LABELS)
-                          .filter(([k]) => !currentFormConfig.allowedReportTypes.some((a) => a.value === k))
-                          .map(([k, label]) => (
-                            <option key={k} value={k}>
-                              {label}
-                            </option>
-                          ))}
-                      </optgroup>
-                    )}
-                  </select>
+                    options={[
+                      ...currentFormConfig.allowedReportTypes.map((t) => ({
+                        value: t.value,
+                        label: t.label,
+                      })),
+                      ...(formMode === 'personnalise' || !currentFormConfig.sections.general.restrictReportTypesInGuide
+                        ? Object.entries(REPORT_TYPE_LABELS)
+                            .filter(([k]) => !currentFormConfig.allowedReportTypes.some((a) => a.value === k))
+                            .map(([k, label]) => ({ value: k, label }))
+                        : []),
+                    ]}
+                    onChange={(val) => {
+                      const next = val as ReportType;
+                      setFormType(next);
+                      if (next === 'autre') {
+                        setCustomTypeActive(true);
+                      }
+                    }}
+                    customActive={customTypeActive}
+                    onCustomActiveChange={(active) => {
+                      setCustomTypeActive(active);
+                      if (active) setFormType('autre');
+                    }}
+                    customValue={customTypeText}
+                    onCustomValueChange={setCustomTypeText}
+                    otherButtonLabel="Autre (+)"
+                    otherPlaceholder="Ex: Rapport audit ponctuel, Passation de service..."
+                  />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Période d'activité
-                  </label>
-                  <select
+                  <SelectWithOther
+                    label="Période d'activité"
+                    mode="enum"
                     value={formPeriod}
-                    onChange={(e) => setFormPeriod(e.target.value as LocalReport['period'])}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 text-xs font-semibold text-slate-900 dark:text-slate-100 outline-none"
-                  >
-                    <option value="aujourd_hui">Aujourd'hui</option>
-                    <option value="7_jours">7 derniers jours</option>
-                    <option value="30_jours">30 derniers jours (Mois)</option>
-                    <option value="personnalise">Période personnalisée</option>
-                  </select>
+                    options={[
+                      { value: 'aujourd_hui', label: "Aujourd'hui" },
+                      { value: '7_jours', label: '7 derniers jours' },
+                      { value: '30_jours', label: '30 derniers jours (Mois)' },
+                      { value: 'personnalise', label: 'Période personnalisée' },
+                    ]}
+                    onChange={(val) => setFormPeriod(val as LocalReport['period'])}
+                    customActive={customPeriodActive}
+                    onCustomActiveChange={setCustomPeriodActive}
+                    customValue={customPeriodText}
+                    onCustomValueChange={setCustomPeriodText}
+                    otherButtonLabel="Autre (+)"
+                    otherPlaceholder="Ex: Garde de nuit, Shift matin, Quinzaine..."
+                  />
                 </div>
 
                 {formPeriod === 'personnalise' && (
@@ -1256,7 +1319,7 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                         type="date"
                         value={customStart}
                         onChange={(e) => setCustomStart(e.target.value)}
-                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-2 text-xs text-slate-900 dark:text-slate-100 tabular-nums"
+                        className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-2 text-xs text-slate-900 dark:text-slate-100 tabular-nums"
                       />
                     </div>
                     <div>
@@ -1267,26 +1330,33 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                         type="date"
                         value={customEnd}
                         onChange={(e) => setCustomEnd(e.target.value)}
-                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-2 text-xs text-slate-900 dark:text-slate-100 tabular-nums"
+                        className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-2 text-xs text-slate-900 dark:text-slate-100 tabular-nums"
                       />
                     </div>
                   </>
                 )}
 
                 {(formMode === 'personnalise' || currentFormConfig.sections.general.showPriority !== false) && (
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Niveau de priorité
-                    </label>
-                    <select
+                  <div className="sm:col-span-2 lg:col-span-3">
+                    <RadioGroupWithOther
+                      name="report-priority-choice"
+                      label="Niveau de priorité"
+                      mode="enum"
                       value={formPriority}
-                      onChange={(e) => setFormPriority(e.target.value as ReportPriority)}
-                      className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 text-xs font-semibold text-slate-900 dark:text-slate-100 outline-none"
-                    >
-                      <option value="normal">Normal</option>
-                      <option value="urgent">Urgent</option>
-                      <option value="critique">Critique (Escalade hiérarchique)</option>
-                    </select>
+                      options={[
+                        { value: 'normal', label: 'Normal', description: 'Suivi standard' },
+                        { value: 'urgent', label: 'Urgent', description: 'Examen rapide requis' },
+                        { value: 'critique', label: 'Critique', description: 'Escalade hiérarchique immédiate' },
+                      ]}
+                      onChange={(val) => setFormPriority(val as ReportPriority)}
+                      customActive={customPriorityActive}
+                      onCustomActiveChange={setCustomPriorityActive}
+                      customValue={customPriorityText}
+                      onCustomValueChange={setCustomPriorityText}
+                      otherLabel="Autre (+)"
+                      otherPlaceholder="Ex: Confidentiel Direction, Réexamen suite à contrôle..."
+                      columnsClassName="grid grid-cols-2 sm:grid-cols-4 gap-2"
+                    />
                   </div>
                 )}
 
@@ -1529,19 +1599,26 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                             placeholder="Intitulé de l'activité (ex: Accueil client & opérations de versement)"
                             className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none"
                           />
-                          <select
+                          <SelectWithOther
+                            mode="enum"
                             value={act.status}
-                            onChange={(e) => {
-                              const val = e.target.value as ActivityStatus;
-                              setActivities((cur) => cur.map((a) => (a.id === act.id ? { ...a, status: val } : a)));
+                            options={[
+                              { value: 'realisee', label: 'Réalisée' },
+                              { value: 'partiellement_realisee', label: 'Partiellement réalisée' },
+                              { value: 'en_cours', label: 'En cours' },
+                              { value: 'non_realisee', label: 'Non réalisée' },
+                            ]}
+                            onChange={(val) => {
+                              const nextStatus = val as ActivityStatus;
+                              setActivities((cur) => cur.map((a) => (a.id === act.id ? { ...a, status: nextStatus } : a)));
                             }}
-                            className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2 text-xs font-semibold text-slate-900 dark:text-slate-100 outline-none"
-                          >
-                            <option value="realisee">Réalisée</option>
-                            <option value="partiellement_realisee">Partiellement réalisée</option>
-                            <option value="en_cours">En cours</option>
-                            <option value="non_realisee">Non réalisée</option>
-                          </select>
+                            customValue={act.result || ''}
+                            onCustomValueChange={(customVal) => {
+                              setActivities((cur) => cur.map((a) => (a.id === act.id ? { ...a, result: customVal } : a)));
+                            }}
+                            otherButtonLabel="Autre (+)"
+                            otherPlaceholder="Précisez l'état réel ou le résultat obtenu..."
+                          />
                         </div>
                         <textarea
                           rows={2}
@@ -1787,24 +1864,33 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                   ) : (
                     difficulties.map((diff) => (
                       <div key={diff.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <select
-                            value={diff.severity}
-                            onChange={(e) => {
-                              const val = e.target.value as DifficultySeverity;
-                              setDifficulties((cur) => cur.map((d) => (d.id === diff.id ? { ...d, severity: val } : d)));
-                            }}
-                            className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-1.5 text-xs font-bold text-slate-900 dark:text-slate-100 outline-none"
-                          >
-                            <option value="faible">Gravité Faible</option>
-                            <option value="moyenne">Gravité Moyenne</option>
-                            <option value="importante">Gravité Importante</option>
-                            <option value="critique">Critique / Bloquant</option>
-                          </select>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex-1">
+                            <SelectWithOther
+                              mode="enum"
+                              value={diff.severity}
+                              options={[
+                                { value: 'faible', label: 'Gravité Faible' },
+                                { value: 'moyenne', label: 'Gravité Moyenne' },
+                                { value: 'importante', label: 'Gravité Importante' },
+                                { value: 'critique', label: 'Critique / Bloquant' },
+                              ]}
+                              onChange={(val) => {
+                                const nextSev = val as DifficultySeverity;
+                                setDifficulties((cur) => cur.map((d) => (d.id === diff.id ? { ...d, severity: nextSev } : d)));
+                              }}
+                              customValue={diff.impact || ''}
+                              onCustomValueChange={(customVal) => {
+                                setDifficulties((cur) => cur.map((d) => (d.id === diff.id ? { ...d, impact: customVal } : d)));
+                              }}
+                              otherButtonLabel="Autre (+)"
+                              otherPlaceholder="Précisez le niveau d'urgence ou l'impact..."
+                            />
+                          </div>
                           <button
                             type="button"
                             onClick={() => setDifficulties((cur) => cur.filter((d) => d.id !== diff.id))}
-                            className="text-slate-400 hover:text-red-600 dark:hover:text-red-400"
+                            className="p-2 text-slate-400 hover:text-red-600 dark:hover:text-red-400"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -1938,26 +2024,28 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
               </div>
 
               <div className="pt-2">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Associer un enregistrement de billetage existant{' '}
-                  {currentFormConfig.sections.billetage.required ? '(Obligatoire pour ce profil) *' : '(Optionnel)'}
-                </label>
-                <select
+                <SelectWithOther
+                  label={`Associer un enregistrement de billetage existant ${currentFormConfig.sections.billetage.required ? '(Obligatoire pour ce profil)' : '(Optionnel)'}`}
+                  required={currentFormConfig.sections.billetage.required && !customBilletageActive}
+                  mode="enum"
+                  emptyOptionLabel="Aucun billetage directement lié"
                   value={linkedBilletageId}
-                  onChange={(e) => setLinkedBilletageId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 text-xs font-medium text-slate-900 dark:text-slate-100 outline-none"
-                >
-                  <option value="">Aucun billetage directement lié</option>
-                  {billetages.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.reference || b.id} — Total : {b.calculatedTotal?.toLocaleString('fr-FR')} {b.currency} ({new Date(b.createdAt).toLocaleDateString('fr-FR')})
-                    </option>
-                  ))}
-                </select>
-                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  {currentFormConfig.sections.billetage.explanation ||
-                    "Lier un billetage conserve la référence officielle dans le rapport sans modifier l'opération de caisse d'origine."}
-                </p>
+                  options={billetages.map((b) => ({
+                    value: b.id,
+                    label: `${b.reference || b.id} — Total : ${b.calculatedTotal?.toLocaleString('fr-FR')} ${b.currency} (${new Date(b.createdAt).toLocaleDateString('fr-FR')})`,
+                  }))}
+                  onChange={setLinkedBilletageId}
+                  customActive={customBilletageActive}
+                  onCustomActiveChange={setCustomBilletageActive}
+                  customValue={customBilletageText}
+                  onCustomValueChange={setCustomBilletageText}
+                  otherButtonLabel="Autre (+)"
+                  otherPlaceholder="Ex: Bordereau caisse physique n°..., Comptage manuel..."
+                  helperText={
+                    currentFormConfig.sections.billetage.explanation ||
+                    "Lier un billetage conserve la référence officielle dans le rapport sans modifier l'opération de caisse d'origine."
+                  }
+                />
               </div>
             </div>
           )}
@@ -1973,10 +2061,19 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                   onChange={(e) => setCertifiedAccepted(e.target.checked)}
                   className="mt-0.5 h-4 w-4 rounded text-emerald-600 focus:ring-emerald-500"
                 />
-                <label htmlFor="cert-check" className="text-xs text-emerald-950 dark:text-emerald-200 font-medium">
+                <label htmlFor="cert-check" className="text-xs text-emerald-950 dark:text-emerald-200 font-medium cursor-pointer">
                   <strong>Attestation sur l'honneur :</strong> « {currentFormConfig.sections.certification.statement} »
                 </label>
               </div>
+              <CheckboxOtherOption
+                checked={customCertReserveActive}
+                onToggle={setCustomCertReserveActive}
+                customValue={customCertReserveText}
+                onCustomValueChange={setCustomCertReserveText}
+                label="Autre (+) réserve ou observation de certification"
+                description="Cochez pour joindre une réserve, mention spéciale ou précision sous votre signature."
+                placeholder="Ex: Sous réserve de vérification d'un reçu mobile en cours..."
+              />
               <p className="text-[10px] text-emerald-800/80 dark:text-emerald-300/80">
                 Conformément à la politique d'audit Ets AMANI, votre identité authentifiée ({user?.displayName || user?.email}), l'horodatage et l'adresse réseau sont consignés dans les journaux d'audit officiels.
               </p>
@@ -2989,18 +3086,27 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Période de consolidation
-              </label>
-              <select
+              <RadioGroupWithOther
+                name="consolidation-period-choice"
+                label="Période de consolidation"
+                mode="enum"
                 value={consolidationPeriod}
-                onChange={(e) => setConsolidationPeriod(e.target.value as 'aujourd_hui' | '7_jours' | '30_jours')}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 p-2.5 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="aujourd_hui">Aujourd'hui</option>
-                <option value="7_jours">7 derniers jours</option>
-                <option value="30_jours">30 derniers jours (Mois)</option>
-              </select>
+                options={[
+                  { value: 'aujourd_hui', label: "Aujourd'hui" },
+                  { value: '7_jours', label: '7 derniers jours' },
+                  { value: '30_jours', label: '30 derniers jours (Mois)' },
+                ]}
+                onChange={(val) =>
+                  setConsolidationPeriod(val as 'aujourd_hui' | '7_jours' | '30_jours')
+                }
+                customActive={customConsolidationPeriodActive}
+                onCustomActiveChange={setCustomConsolidationPeriodActive}
+                customValue={customConsolidationPeriodText}
+                onCustomValueChange={setCustomConsolidationPeriodText}
+                otherLabel="Autre (+)"
+                otherPlaceholder="Ex: Bilan de fin de quinzaine, Inventaire mensuel..."
+                columnsClassName="grid grid-cols-1 sm:grid-cols-2 gap-2"
+              />
             </div>
 
             <div className="flex justify-end gap-2 pt-2">

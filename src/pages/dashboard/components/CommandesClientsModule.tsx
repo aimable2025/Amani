@@ -15,7 +15,9 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import ActorBadge from '../../../components/common/ActorBadge';
+import { RadioGroupWithOther } from '../../../components/common/FormChoiceControls';
 import { useAuth } from '../../../contexts/AuthContext';
+import { appendCustomPrecision } from '../../../utils/customFormChoices';
 import { getAgencies, type Agency } from '../../../services/AgencyService';
 import { getAgencyUsersByRole, type AgencyUser } from '../../../services/AgencyUserService';
 import {
@@ -87,6 +89,8 @@ export default function CommandesClientsModule({
   const [actionText, setActionText] = useState('');
   const [refundDecisionChoice, setRefundDecisionChoice] =
     useState<RefundDecisionStatus>('acceptee');
+  const [refundDecisionCustomActive, setRefundDecisionCustomActive] = useState(false);
+  const [refundDecisionCustom, setRefundDecisionCustom] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
@@ -129,6 +133,8 @@ export default function CommandesClientsModule({
   useEffect(() => {
     setActionMode(null);
     setActionText('');
+    setRefundDecisionCustomActive(false);
+    setRefundDecisionCustom('');
     setActionError(null);
     if (!selectedOrder || !canAssign || !selectedOrder.agencyId) {
       setAgencyAgents([]);
@@ -901,23 +907,36 @@ export default function CommandesClientsModule({
                   )}
 
                   {actionMode === 'resolve' && (
-                    <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
                       {selectedOrder.category === 'restitution_argent' && (
-                        <div>
-                          <label className="font-bold block mb-1">
-                            Décision financière officielle *
-                          </label>
-                          <select
-                            value={refundDecisionChoice}
-                            onChange={(e) =>
-                              setRefundDecisionChoice(e.target.value as RefundDecisionStatus)
-                            }
-                            className="h-8 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5"
-                          >
-                            <option value="acceptee">Restitution acceptée (remboursement validé)</option>
-                            <option value="rejetee">Restitution refusée</option>
-                          </select>
-                        </div>
+                        <RadioGroupWithOther
+                          name="refund-decision-choice"
+                          label="Décision financière officielle *"
+                          value={refundDecisionChoice}
+                          onChange={(val) =>
+                            setRefundDecisionChoice(val as RefundDecisionStatus)
+                          }
+                          options={[
+                            {
+                              value: 'acceptee',
+                              label: 'Restitution acceptée',
+                              description: 'Remboursement validé intégralement',
+                            },
+                            {
+                              value: 'rejetee',
+                              label: 'Restitution refusée',
+                              description: 'Demande non fondée ou déjà réglée',
+                            },
+                          ]}
+                          mode="enum"
+                          customActive={refundDecisionCustomActive}
+                          onCustomActiveChange={setRefundDecisionCustomActive}
+                          customValue={refundDecisionCustom}
+                          onCustomValueChange={setRefundDecisionCustom}
+                          otherLabel="Autre (+)"
+                          otherPlaceholder="Ex. Remboursement partiel, avoir guichet, règlement différé..."
+                          columnsClassName="grid grid-cols-1 sm:grid-cols-3 gap-2"
+                        />
                       )}
                       <label className="font-bold block">
                         Note officielle de résolution / référence opération exécutée *
@@ -940,7 +959,15 @@ export default function CommandesClientsModule({
                         <button
                           type="button"
                           disabled={actionLoading}
-                          onClick={() =>
+                          onClick={() => {
+                            const finalNote =
+                              refundDecisionCustomActive && refundDecisionCustom.trim()
+                                ? appendCustomPrecision(
+                                    actionText,
+                                    'Décision personnalisée',
+                                    refundDecisionCustom,
+                                  )
+                                : actionText;
                             void handleTransition(
                               selectedOrder.category === 'restitution_argent' &&
                                 refundDecisionChoice === 'rejetee'
@@ -949,18 +976,18 @@ export default function CommandesClientsModule({
                               selectedOrder.category === 'restitution_argent' &&
                                 refundDecisionChoice === 'rejetee'
                                 ? {
-                                    rejectionReason: actionText,
+                                    rejectionReason: finalNote,
                                     refundDecision: 'rejetee',
                                   }
                                 : {
-                                    resolutionNote: actionText,
+                                    resolutionNote: finalNote,
                                     refundDecision:
                                       selectedOrder.category === 'restitution_argent'
                                         ? refundDecisionChoice
                                         : undefined,
                                   },
-                            )
-                          }
+                            );
+                          }}
                           className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold"
                         >
                           Valider la résolution

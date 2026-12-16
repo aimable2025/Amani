@@ -16,6 +16,14 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  RadioGroupWithOther,
+  SelectWithOther,
+} from '../../../components/common/FormChoiceControls';
+import {
+  appendCustomPrecision,
+  type ChoiceOption,
+} from '../../../utils/customFormChoices';
 import { useAuth } from '../../../contexts/AuthContext';
 import { db, type LocalInternalNumber } from '../../../lib/db';
 import type {
@@ -78,6 +86,39 @@ const OPERATORS: Array<{ id: FinancialOperator; label: string }> = [
   { id: 'caisse_interne', label: 'Caisse Interne Ets AMANI' },
 ];
 
+const TX_TYPE_OPTIONS: ChoiceOption[] = Object.entries(TX_TYPE_LABELS).map(([value, label]) => ({
+  value,
+  label,
+}));
+
+const OPERATOR_OPTIONS: ChoiceOption[] = OPERATORS.map((o) => ({
+  value: o.id,
+  label: o.label,
+}));
+
+const FX_CHANNEL_OPTIONS: ChoiceOption[] = [
+  { value: 'cash_contre_cash', label: 'Cash ↔ Cash' },
+  { value: 'virtuel_contre_cash', label: 'Virtuel reçu → Cash remis' },
+  { value: 'cash_contre_virtuel', label: 'Cash reçu → Virtuel remis' },
+];
+
+const REP_TYPE_OPTIONS: ChoiceOption[] = [
+  { value: 'credit_virtuel', label: 'Crédit Virtuel' },
+  { value: 'cash_physique', label: 'Cash Physique' },
+  { value: 'mixte', label: 'Mixte (Cash + Virtuel)' },
+];
+
+const REP_URGENCY_OPTIONS: ChoiceOption[] = [
+  { value: 'normale', label: 'Normale' },
+  { value: 'urgente', label: 'Urgente' },
+  { value: 'critique', label: 'Critique (Rupture)' },
+];
+
+const HANDOVER_DIRECTION_OPTIONS: ChoiceOption[] = [
+  { value: 'agent_vers_direction', label: 'Remise vers Direction Générale' },
+  { value: 'agent_vers_caisse_agence', label: 'Remise vers Caisse Agence' },
+];
+
 export default function AgentFundsModule({ onClose }: { onClose?: () => void }) {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<AgentFundsTab>('guichet');
@@ -99,8 +140,14 @@ export default function AgentFundsModule({ onClose }: { onClose?: () => void }) 
 
   // Formulaire transaction guichet
   const [txType, setTxType] = useState<FinancialTransactionType>('depot_client');
+  const [txTypeCustomActive, setTxTypeCustomActive] = useState(false);
+  const [txTypeCustom, setTxTypeCustom] = useState('');
   const [txOperator, setTxOperator] = useState<FinancialOperator>('vodacom');
+  const [txOperatorCustomActive, setTxOperatorCustomActive] = useState(false);
+  const [txOperatorCustom, setTxOperatorCustom] = useState('');
   const [txInternalNumId, setTxInternalNumId] = useState<string>('');
+  const [txInternalNumCustomActive, setTxInternalNumCustomActive] = useState(false);
+  const [txInternalNumCustom, setTxInternalNumCustom] = useState('');
   const [txCurrency, setTxCurrency] = useState<CurrencyCode>('USD');
   const [txAmount, setTxAmount] = useState<string>('');
   const [txFeeAmount, setTxFeeAmount] = useState<string>('0');
@@ -109,6 +156,8 @@ export default function AgentFundsModule({ onClose }: { onClose?: () => void }) 
   const [txTargetAmount, setTxTargetAmount] = useState<string>('');
   const [txFxChannel, setTxFxChannel] =
     useState<FinancialTransaction['fxExecutionChannel']>('cash_contre_cash');
+  const [txFxChannelCustomActive, setTxFxChannelCustomActive] = useState(false);
+  const [txFxChannelCustom, setTxFxChannelCustom] = useState('');
   const [txOpRef, setTxOpRef] = useState<string>('');
   const [txClientName, setTxClientName] = useState<string>('');
   const [txClientPhone, setTxClientPhone] = useState<string>('');
@@ -116,15 +165,23 @@ export default function AgentFundsModule({ onClose }: { onClose?: () => void }) 
 
   // Formulaire réapprovisionnement
   const [repType, setRepType] = useState<ReplenishmentRequest['requestType']>('credit_virtuel');
+  const [repTypeCustomActive, setRepTypeCustomActive] = useState(false);
+  const [repTypeCustom, setRepTypeCustom] = useState('');
   const [repCurrency, setRepCurrency] = useState<CurrencyCode>('USD');
   const [repAmount, setRepAmount] = useState<string>('');
   const [repOperator, setRepOperator] = useState<FinancialOperator>('vodacom');
+  const [repOperatorCustomActive, setRepOperatorCustomActive] = useState(false);
+  const [repOperatorCustom, setRepOperatorCustom] = useState('');
   const [repUrgency, setRepUrgency] = useState<ReplenishmentRequest['urgency']>('normale');
+  const [repUrgencyCustomActive, setRepUrgencyCustomActive] = useState(false);
+  const [repUrgencyCustom, setRepUrgencyCustom] = useState('');
   const [repReason, setRepReason] = useState<string>('');
 
   // Formulaire remise de cash
   const [handoverDirection, setHandoverDirection] =
     useState<CashHandover['direction']>('agent_vers_direction');
+  const [handoverDirectionCustomActive, setHandoverDirectionCustomActive] = useState(false);
+  const [handoverDirectionCustom, setHandoverDirectionCustom] = useState('');
   const [handoverCurrency, setHandoverCurrency] = useState<CurrencyCode>('USD');
   const [handoverAmount, setHandoverAmount] = useState<string>('');
   const [handoverReason, setHandoverReason] = useState<string>('');
@@ -282,11 +339,26 @@ export default function AgentFundsModule({ onClose }: { onClose?: () => void }) 
     setSubmitting(true);
     try {
       const selectedNum = internalNumbers.find((n) => n.id === txInternalNumId);
+      let composedNotes = txNotes;
+      if (txTypeCustomActive) {
+        composedNotes = appendCustomPrecision(composedNotes, 'Nature opération', txTypeCustom);
+      }
+      if (txOperatorCustomActive) {
+        composedNotes = appendCustomPrecision(composedNotes, 'Opérateur / Canal', txOperatorCustom);
+      }
+      if (txInternalNumCustomActive) {
+        composedNotes = appendCustomPrecision(composedNotes, 'Numéro flotte', txInternalNumCustom);
+      }
+      if (txType === 'change_devise' && txFxChannelCustomActive) {
+        composedNotes = appendCustomPrecision(composedNotes, 'Canal change', txFxChannelCustom);
+      }
       const res = await recordAgentTransaction({
         transactionType: txType,
         operator: txType === 'change_devise' ? 'caisse_interne' : txOperator,
-        internalNumberId: selectedNum?.id ?? null,
-        internalPhoneNumber: selectedNum?.phoneNumber ?? null,
+        internalNumberId: txInternalNumCustomActive ? null : selectedNum?.id ?? null,
+        internalPhoneNumber: txInternalNumCustomActive
+          ? txInternalNumCustom.trim() || null
+          : selectedNum?.phoneNumber ?? null,
         externalOperatorRef: txOpRef || null,
         clientName: txClientName || null,
         clientPhone: txClientPhone || null,
@@ -301,7 +373,7 @@ export default function AgentFundsModule({ onClose }: { onClose?: () => void }) 
             ? Number(txTargetAmount || 0) / Number(txAmount)
             : null,
         fxExecutionChannel: txType === 'change_devise' ? txFxChannel : null,
-        notes: txNotes || null,
+        notes: composedNotes || null,
         agencyName,
         agent: user,
       });
@@ -310,6 +382,14 @@ export default function AgentFundsModule({ onClose }: { onClose?: () => void }) 
       setTxTargetAmount('');
       setTxOpRef('');
       setTxNotes('');
+      setTxTypeCustomActive(false);
+      setTxTypeCustom('');
+      setTxOperatorCustomActive(false);
+      setTxOperatorCustom('');
+      setTxInternalNumCustomActive(false);
+      setTxInternalNumCustom('');
+      setTxFxChannelCustomActive(false);
+      setTxFxChannelCustom('');
       notify(
         'success',
         `Transaction ${res.transaction.reference} enregistrée (${res.transaction.syncLifecycle}).`
@@ -331,18 +411,34 @@ export default function AgentFundsModule({ onClose }: { onClose?: () => void }) 
     if (!user) return;
     setSubmitting(true);
     try {
+      let composedReason = repReason;
+      if (repTypeCustomActive) {
+        composedReason = appendCustomPrecision(composedReason, 'Type demandé', repTypeCustom);
+      }
+      if (repUrgencyCustomActive) {
+        composedReason = appendCustomPrecision(composedReason, 'Niveau urgence', repUrgencyCustom);
+      }
+      if (repOperatorCustomActive) {
+        composedReason = appendCustomPrecision(composedReason, 'Opérateur ciblé', repOperatorCustom);
+      }
       const req = await submitReplenishmentRequest({
         requestType: repType,
         currency: repCurrency,
         requestedAmount: Number(repAmount),
         operator: repOperator,
         urgency: repUrgency,
-        reason: repReason,
+        reason: composedReason,
         agencyName,
         agent: user,
       });
       setRepAmount('');
       setRepReason('');
+      setRepTypeCustomActive(false);
+      setRepTypeCustom('');
+      setRepUrgencyCustomActive(false);
+      setRepUrgencyCustom('');
+      setRepOperatorCustomActive(false);
+      setRepOperatorCustom('');
       notify('success', `Demande ${req.reference} transmise au Directeur Général.`);
       await loadData();
     } catch (err) {
@@ -357,6 +453,9 @@ export default function AgentFundsModule({ onClose }: { onClose?: () => void }) 
     if (!user) return;
     setSubmitting(true);
     try {
+      const composedReason = handoverDirectionCustomActive
+        ? appendCustomPrecision(handoverReason, 'Destination', handoverDirectionCustom)
+        : handoverReason;
       const h = await initiateCashHandover({
         direction: handoverDirection,
         agent: {
@@ -367,11 +466,13 @@ export default function AgentFundsModule({ onClose }: { onClose?: () => void }) 
         },
         currency: handoverCurrency,
         amount: Number(handoverAmount),
-        reason: handoverReason,
+        reason: composedReason,
         actor: user,
       });
       setHandoverAmount('');
       setHandoverReason('');
+      setHandoverDirectionCustomActive(false);
+      setHandoverDirectionCustom('');
       notify(
         'success',
         `Remise ${h.reference} initiée. En attente de confirmation par la contrepartie.`
@@ -733,63 +834,60 @@ export default function AgentFundsModule({ onClose }: { onClose?: () => void }) 
               Déclarer une transaction guichet
             </h4>
 
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                Nature de l&apos;opération
-              </label>
-              <select
-                value={txType}
-                onChange={(e) => setTxType(e.target.value as FinancialTransactionType)}
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-900 dark:text-white"
-              >
-                {Object.entries(TX_TYPE_LABELS).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+            <SelectWithOther
+              label="Nature de l'opération"
+              helperText="Choisissez le type ou cliquez sur + Autre pour préciser un cas particulier."
+              value={txType}
+              options={TX_TYPE_OPTIONS}
+              onChange={(val) => setTxType(val as FinancialTransactionType)}
+              mode="enum"
+              customActive={txTypeCustomActive}
+              onCustomActiveChange={setTxTypeCustomActive}
+              customValue={txTypeCustom}
+              onCustomValueChange={setTxTypeCustom}
+              otherButtonLabel="Autre"
+              otherPlaceholder="Ex. Paiement facture partenaire, opération spéciale..."
+              otherHint="La nature saisie sera ajoutée au journal de transaction."
+              required
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <SelectWithOther
+                label="Opérateur / Canal"
+                value={txOperator}
+                options={OPERATOR_OPTIONS}
+                onChange={(val) => setTxOperator(val as FinancialOperator)}
+                mode="enum"
+                disabled={txType === 'change_devise'}
+                customActive={txOperatorCustomActive}
+                onCustomActiveChange={setTxOperatorCustomActive}
+                customValue={txOperatorCustom}
+                onCustomValueChange={setTxOperatorCustom}
+                otherButtonLabel="+"
+                otherPlaceholder="Autre opérateur ou banque..."
+              />
+              <SelectWithOther
+                label="Numéro interne flotte"
+                value={txInternalNumId}
+                options={internalNumbers.map((n) => ({
+                  value: n.id,
+                  label: `${n.phoneNumber} (${n.operator})`,
+                }))}
+                emptyOptionLabel="Aucun / Non applicable"
+                onChange={setTxInternalNumId}
+                mode="enum"
+                customActive={txInternalNumCustomActive}
+                onCustomActiveChange={setTxInternalNumCustomActive}
+                customValue={txInternalNumCustom}
+                onCustomValueChange={setTxInternalNumCustom}
+                otherButtonLabel="+"
+                otherPlaceholder="Saisir un numéro externe ou temporaire..."
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  Opérateur / Canal
-                </label>
-                <select
-                  value={txOperator}
-                  onChange={(e) => setTxOperator(e.target.value as FinancialOperator)}
-                  disabled={txType === 'change_devise'}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs text-slate-900 dark:text-white"
-                >
-                  {OPERATORS.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  Numéro interne flotte
-                </label>
-                <select
-                  value={txInternalNumId}
-                  onChange={(e) => setTxInternalNumId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs text-slate-900 dark:text-white"
-                >
-                  <option value="">Aucun / Non applicable</option>
-                  {internalNumbers.map((n) => (
-                    <option key={n.id} value={n.id}>
-                      {n.phoneNumber} ({n.operator})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   {txType === 'change_devise' ? 'Devise reçue' : 'Devise'}
                 </label>
                 <select
@@ -799,14 +897,14 @@ export default function AgentFundsModule({ onClose }: { onClose?: () => void }) 
                     setTxCurrency(next);
                     setTxTargetCurrency(next === 'USD' ? 'CDF' : 'USD');
                   }}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-bold text-slate-900 dark:text-white"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-xs font-bold text-slate-900 dark:text-white"
                 >
                   <option value="USD">USD ($)</option>
                   <option value="CDF">CDF (FC)</option>
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Montant *
                 </label>
                 <input
@@ -817,15 +915,15 @@ export default function AgentFundsModule({ onClose }: { onClose?: () => void }) 
                   value={txAmount}
                   onChange={(e) => setTxAmount(e.target.value)}
                   placeholder="0.00"
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-bold tabular-nums text-slate-900 dark:text-white"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-xs font-bold tabular-nums text-slate-900 dark:text-white"
                 />
               </div>
             </div>
 
             {txType === 'change_devise' && (
-              <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Devise remise ({txTargetCurrency})
                   </label>
                   <input
@@ -836,27 +934,24 @@ export default function AgentFundsModule({ onClose }: { onClose?: () => void }) 
                     value={txTargetAmount}
                     onChange={(e) => setTxTargetAmount(e.target.value)}
                     placeholder="Montant remis"
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-bold tabular-nums text-slate-900 dark:text-white"
+                    className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-xs font-bold tabular-nums text-slate-900 dark:text-white"
                   />
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                    Canal change
-                  </label>
-                  <select
-                    value={txFxChannel || 'cash_contre_cash'}
-                    onChange={(e) =>
-                      setTxFxChannel(
-                        e.target.value as FinancialTransaction['fxExecutionChannel']
-                      )
-                    }
-                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2 py-2 text-xs text-slate-900 dark:text-white"
-                  >
-                    <option value="cash_contre_cash">Cash ↔ Cash</option>
-                    <option value="virtuel_contre_cash">Virtuel reçu → Cash remis</option>
-                    <option value="cash_contre_virtuel">Cash reçu → Virtuel remis</option>
-                  </select>
-                </div>
+                <SelectWithOther
+                  label="Canal change"
+                  value={txFxChannel || 'cash_contre_cash'}
+                  options={FX_CHANNEL_OPTIONS}
+                  onChange={(val) =>
+                    setTxFxChannel(val as FinancialTransaction['fxExecutionChannel'])
+                  }
+                  mode="enum"
+                  customActive={txFxChannelCustomActive}
+                  onCustomActiveChange={setTxFxChannelCustomActive}
+                  customValue={txFxChannelCustom}
+                  onCustomValueChange={setTxFxChannelCustom}
+                  otherButtonLabel="+"
+                  otherPlaceholder="Précisez un autre mode d'échange..."
+                />
               </div>
             )}
 
@@ -981,41 +1076,40 @@ export default function AgentFundsModule({ onClose }: { onClose?: () => void }) 
               Nouvelle demande au Directeur Général
             </h4>
 
+            <RadioGroupWithOther
+              name="repType"
+              label="Type de fonds demandé"
+              helperText="Sélectionnez le format ou cliquez sur Autre (+) pour préciser un besoin spécifique."
+              value={repType}
+              options={REP_TYPE_OPTIONS}
+              onChange={(val) => setRepType(val as ReplenishmentRequest['requestType'])}
+              mode="enum"
+              customActive={repTypeCustomActive}
+              onCustomActiveChange={setRepTypeCustomActive}
+              customValue={repTypeCustom}
+              onCustomValueChange={setRepTypeCustom}
+              otherLabel="Autre (+)"
+              otherPlaceholder="Ex. Billets petites coupures, transfert inter-agence..."
+              columnsClassName="grid grid-cols-1 sm:grid-cols-2 gap-2"
+              required
+            />
+
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  Type demandé
-                </label>
-                <select
-                  value={repType}
-                  onChange={(e) =>
-                    setRepType(e.target.value as ReplenishmentRequest['requestType'])
-                  }
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs text-slate-900 dark:text-white"
-                >
-                  <option value="credit_virtuel">Crédit Virtuel</option>
-                  <option value="cash_physique">Cash Physique</option>
-                  <option value="mixte">Mixte</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Devise
                 </label>
                 <select
                   value={repCurrency}
                   onChange={(e) => setRepCurrency(e.target.value as CurrencyCode)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-bold text-slate-900 dark:text-white"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-xs font-bold text-slate-900 dark:text-white"
                 >
                   <option value="USD">USD ($)</option>
                   <option value="CDF">CDF (FC)</option>
                 </select>
               </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Montant demandé *
                 </label>
                 <input
@@ -1025,46 +1119,43 @@ export default function AgentFundsModule({ onClose }: { onClose?: () => void }) 
                   required
                   value={repAmount}
                   onChange={(e) => setRepAmount(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-bold tabular-nums text-slate-900 dark:text-white"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-xs font-bold tabular-nums text-slate-900 dark:text-white"
                 />
               </div>
-              <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  Urgence
-                </label>
-                <select
-                  value={repUrgency}
-                  onChange={(e) =>
-                    setRepUrgency(e.target.value as ReplenishmentRequest['urgency'])
-                  }
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs text-slate-900 dark:text-white"
-                >
-                  <option value="normale">Normale</option>
-                  <option value="urgente">Urgente</option>
-                  <option value="critique">Critique (Rupture)</option>
-                </select>
-              </div>
             </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                Opérateur ciblé
-              </label>
-              <select
-                value={repOperator}
-                onChange={(e) => setRepOperator(e.target.value as FinancialOperator)}
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs text-slate-900 dark:text-white"
-              >
-                {OPERATORS.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <RadioGroupWithOther
+              name="repUrgency"
+              label="Niveau d'urgence"
+              value={repUrgency}
+              options={REP_URGENCY_OPTIONS}
+              onChange={(val) => setRepUrgency(val as ReplenishmentRequest['urgency'])}
+              mode="enum"
+              customActive={repUrgencyCustomActive}
+              onCustomActiveChange={setRepUrgencyCustomActive}
+              customValue={repUrgencyCustom}
+              onCustomValueChange={setRepUrgencyCustom}
+              otherLabel="Autre (+)"
+              otherPlaceholder="Ex. Heure précise souhaitée avant fermeture..."
+              columnsClassName="grid grid-cols-2 gap-2"
+            />
+
+            <SelectWithOther
+              label="Opérateur ciblé"
+              value={repOperator}
+              options={OPERATOR_OPTIONS}
+              onChange={(val) => setRepOperator(val as FinancialOperator)}
+              mode="enum"
+              customActive={repOperatorCustomActive}
+              onCustomActiveChange={setRepOperatorCustomActive}
+              customValue={repOperatorCustom}
+              onCustomValueChange={setRepOperatorCustom}
+              otherButtonLabel="Autre"
+              otherPlaceholder="Ex. Autre opérateur ou compte bancaire..."
+            />
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Justification / Besoin client *
               </label>
               <textarea
@@ -1073,14 +1164,14 @@ export default function AgentFundsModule({ onClose }: { onClose?: () => void }) 
                 value={repReason}
                 onChange={(e) => setRepReason(e.target.value)}
                 placeholder="Ex. Forte demande dépôts M-Pesa USD au guichet..."
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs text-slate-900 dark:text-white"
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-xs text-slate-900 dark:text-white"
               />
             </div>
 
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-[#0B192C] dark:bg-[#C58B39] py-2.5 text-xs font-black text-white dark:text-[#0B192C] hover:opacity-95 disabled:opacity-50"
+              className="w-full min-h-[44px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] py-2.5 text-xs font-black text-white dark:text-[#0B192C] hover:opacity-95 disabled:opacity-50"
             >
               Envoyer la demande de réapprovisionnement
             </button>
@@ -1149,37 +1240,38 @@ export default function AgentFundsModule({ onClose }: { onClose?: () => void }) 
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
               Votre cash disponible ne sera déduit qu&apos;après confirmation expresse du destinataire.
             </p>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                Destination
-              </label>
-              <select
-                value={handoverDirection}
-                onChange={(e) =>
-                  setHandoverDirection(e.target.value as CashHandover['direction'])
-                }
-                className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs text-slate-900 dark:text-white"
-              >
-                <option value="agent_vers_direction">Remise vers Direction Générale</option>
-                <option value="agent_vers_caisse_agence">Remise vers Caisse Agence</option>
-              </select>
-            </div>
+            <RadioGroupWithOther
+              name="handoverDirection"
+              label="Destination du versement"
+              value={handoverDirection}
+              options={HANDOVER_DIRECTION_OPTIONS}
+              onChange={(val) => setHandoverDirection(val as CashHandover['direction'])}
+              mode="enum"
+              customActive={handoverDirectionCustomActive}
+              onCustomActiveChange={setHandoverDirectionCustomActive}
+              customValue={handoverDirectionCustom}
+              onCustomValueChange={setHandoverDirectionCustom}
+              otherLabel="Autre (+)"
+              otherPlaceholder="Ex. Dépôt banque partenaire, coffre secondaire..."
+              columnsClassName="grid grid-cols-1 gap-2"
+              required
+            />
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Devise
                 </label>
                 <select
                   value={handoverCurrency}
                   onChange={(e) => setHandoverCurrency(e.target.value as CurrencyCode)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-bold text-slate-900 dark:text-white"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-xs font-bold text-slate-900 dark:text-white"
                 >
                   <option value="USD">USD ($)</option>
                   <option value="CDF">CDF (FC)</option>
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Montant remis *
                 </label>
                 <input
@@ -1189,22 +1281,27 @@ export default function AgentFundsModule({ onClose }: { onClose?: () => void }) 
                   required
                   value={handoverAmount}
                   onChange={(e) => setHandoverAmount(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-bold tabular-nums text-slate-900 dark:text-white"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-xs font-bold tabular-nums text-slate-900 dark:text-white"
                 />
               </div>
             </div>
-            <input
-              type="text"
-              required
-              value={handoverReason}
-              onChange={(e) => setHandoverReason(e.target.value)}
-              placeholder="Bordereau / Motif de versement *"
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs text-slate-900 dark:text-white"
-            />
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Bordereau / Motif de versement *
+              </label>
+              <input
+                type="text"
+                required
+                value={handoverReason}
+                onChange={(e) => setHandoverReason(e.target.value)}
+                placeholder="Ex. Remise fin de vacation guichet..."
+                className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-xs text-slate-900 dark:text-white"
+              />
+            </div>
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-lg bg-[#0B192C] dark:bg-[#C58B39] py-2.5 text-xs font-black text-white dark:text-[#0B192C] hover:opacity-95 disabled:opacity-50"
+              className="w-full min-h-[44px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] py-2.5 text-xs font-black text-white dark:text-[#0B192C] hover:opacity-95 disabled:opacity-50"
             >
               Déclarer la remise de cash
             </button>
