@@ -33,6 +33,8 @@ export type FinancialOperationCategory =
 export interface LedgerHistoryItem {
   id: string;
   action: string;
+  fromStatus?: string | null;
+  toStatus?: string | null;
   actorUid: string;
   actorName: string;
   actorRole: string;
@@ -180,7 +182,16 @@ export interface FinancialTransaction {
   clientUid?: string | null;
   clientName?: string | null;
   clientPhone?: string | null;
+  senderPhone?: string | null;
   beneficiaryPhone?: string | null;
+  virtualDirection?: 'recu' | 'envoye' | null;
+  virtualServiceStatus?: 'recu' | 'en_attente_service' | 'servi' | null;
+  servedAt?: number | null;
+  servedByUid?: string | null;
+  servedByName?: string | null;
+  servedByRole?: string | null;
+  serviceNote?: string | null;
+  serviceHistory?: LedgerHistoryItem[];
   linkedClientOrderId?: string | null;
   linkedOperationId?: string | null;
   currency: CurrencyCode;
@@ -234,7 +245,23 @@ export type ReplenishmentStatus =
   | 'en_examen'
   | 'approuvee'
   | 'rejetee'
+  | 'servie'
   | 'annulee';
+
+export const REPLENISHMENT_STATUS_LABELS: Record<ReplenishmentStatus, string> = {
+  en_attente: 'En attente',
+  en_examen: 'En cours de traitement',
+  approuvee: 'Approuvée',
+  rejetee: 'Rejetée',
+  servie: 'Servie',
+  annulee: 'Annulée',
+};
+
+export const REPLENISHMENT_TYPE_LABELS: Record<ReplenishmentRequest['requestType'], string> = {
+  credit_virtuel: 'Électronique / Virtuel',
+  cash_physique: 'Cash physique',
+  mixte: 'Mixte (Cash + Virtuel)',
+};
 
 export interface ReplenishmentRequest {
   id: string;
@@ -244,6 +271,7 @@ export interface ReplenishmentRequest {
   agentName: string;
   agencyId: string | null;
   agencyName: string;
+  recipientRole?: 'directeur_general';
   requestType: 'credit_virtuel' | 'cash_physique' | 'mixte';
   currency: CurrencyCode;
   requestedAmount: number;
@@ -264,6 +292,11 @@ export interface ReplenishmentRequest {
   reviewedAt?: number | null;
   decisionNote?: string | null;
   rejectionReason?: string | null;
+  servedByUid?: string | null;
+  servedByName?: string | null;
+  servedByRole?: string | null;
+  servedAt?: number | null;
+  serviceNote?: string | null;
   delegatedApproval?: boolean;
   delegationId?: string | null;
   linkedLedgerEntryId?: string | null;

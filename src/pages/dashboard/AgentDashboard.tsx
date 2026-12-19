@@ -110,6 +110,7 @@ export default function AgentDashboard() {
   const [agencyLabel, setAgencyLabel] = useState<string>('');
   const [pendingReportsBadge, setPendingReportsBadge] = useState<number>(0);
   const [pendingClientOrdersCount, setPendingClientOrdersCount] = useState<number>(0);
+  const [pendingReplenishmentCount, setPendingReplenishmentCount] = useState<number>(0);
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>(
     getNotificationPermissionStatus()
   );
@@ -173,9 +174,10 @@ export default function AgentDashboard() {
       setCacheSummary(summary);
       setCacheMetadata(getCacheMetadata());
 
-      const [allRep, scopedOrders] = await Promise.all([
+      const [allRep, scopedOrders, myReplenishments] = await Promise.all([
         db.reports.toArray(),
         fetchScopedClientOrders(user, false),
+        db.replenishmentRequests.where('agentId').equals(user.uid).toArray(),
       ]);
 
       const myAlerts = allRep.filter(
@@ -191,6 +193,11 @@ export default function AgentDashboard() {
           o.status === 'en_attente_info'
       );
       setPendingClientOrdersCount(actionableOrders.length);
+
+      const activeReplenishments = myReplenishments.filter(
+        (r) => r.status === 'en_attente' || r.status === 'en_examen' || r.status === 'approuvee'
+      );
+      setPendingReplenishmentCount(activeReplenishments.length);
     } catch (err) {
       console.warn('Erreur chargement opérations en cache local :', err);
     } finally {
@@ -244,6 +251,7 @@ export default function AgentDashboard() {
         message: evt.body,
         isUrgent: evt.severity === 'critical' || evt.severity === 'warning',
       });
+      void loadOperations();
     });
 
     return () => {
@@ -488,6 +496,7 @@ export default function AgentDashboard() {
               );
               handleSelectView('operations');
             }}
+            onOpenCommandes={() => handleSelectView('commandes')}
             onClose={() => handleSelectView('overview')}
           />
         )}
@@ -559,8 +568,29 @@ export default function AgentDashboard() {
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                   <button
                     type="button"
+                    onClick={() => handleSelectView('transactions')}
+                    className="inline-flex h-11 sm:h-8 items-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-95 transition whitespace-nowrap shrink-0"
+                  >
+                    <ArrowLeftRight className="h-3.5 w-3.5" />
+                    <span>Transactions</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectView('commandes')}
+                    className="inline-flex h-11 sm:h-8 items-center gap-1.5 rounded-lg border border-[#C58B39]/50 bg-amber-50/70 dark:bg-amber-950/40 px-3 text-xs font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50 transition whitespace-nowrap shrink-0"
+                  >
+                    <ClipboardList className="h-3.5 w-3.5" />
+                    <span>Commandes</span>
+                    {pendingClientOrdersCount + pendingReplenishmentCount > 0 && (
+                      <span className="rounded bg-amber-200/80 dark:bg-amber-900/80 px-1.5 py-0.5 text-[10px] font-black tabular-nums leading-none">
+                        {pendingClientOrdersCount + pendingReplenishmentCount}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleSelectView('operations')}
-                    className="h-11 sm:h-8 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-95 transition whitespace-nowrap shrink-0"
+                    className="h-11 sm:h-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 sm:px-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition whitespace-nowrap shrink-0"
                   >
                     Opérations
                   </button>
@@ -970,9 +1000,10 @@ export default function AgentDashboard() {
               <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2">
                 {AGENT_MODULE_SHORTCUTS.map((mod) => {
                   const Icon = mod.icon;
+                  const totalPendingCommandes = pendingClientOrdersCount + pendingReplenishmentCount;
                   const badge =
-                    mod.id === 'commandes' && pendingClientOrdersCount > 0
-                      ? pendingClientOrdersCount
+                    mod.id === 'commandes' && totalPendingCommandes > 0
+                      ? totalPendingCommandes
                       : mod.id === 'reports' && pendingReportsBadge > 0
                         ? pendingReportsBadge
                         : undefined;

@@ -80,10 +80,7 @@ import {
   requestPhysicalInventory,
   validateAndLockInventory,
 } from '../../../services/InventoryControlService';
-import {
-  approveReplenishmentRequest,
-  rejectReplenishmentRequest,
-} from '../../../services/ReplenishmentService';
+import ReplenishmentOrdersPanel from '../../../components/dashboard/ReplenishmentOrdersPanel';
 import {
   resolveReconciliationManually,
   scanAndReconcileAll,
@@ -122,15 +119,20 @@ const INVENTORY_CONTROL_OPTIONS: ChoiceOption[] = [
 
 export default function FinancialSupervisionModule({
   mode,
+  initialTab,
   onClose,
 }: {
   mode: 'dg' | 'agency_admin' | 'system_admin';
+  initialTab?: SupervisionTab;
   onClose?: () => void;
 }) {
   const { user } = useAuth();
   const isGlobal = mode !== 'agency_admin' && isGlobalFinancialSupervisor(user);
 
-  const [activeTab, setActiveTab] = useState<SupervisionTab>('overview');
+  const [activeTab, setActiveTab] = useState<SupervisionTab>(initialTab || 'overview');
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
   const [agencies, setAgencies] = useState<Agency[]>([]);
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [stocks, setStocks] = useState<AgentFundStock[]>([]);
@@ -304,7 +306,7 @@ export default function FinancialSupervisionModule({
       usd: sumByCurrency('USD'),
       cdf: sumByCurrency('CDF'),
       pendingReplenishments: replenishments.filter(
-        (r) => r.status === 'en_attente' || r.status === 'en_examen'
+        (r) => r.status === 'en_attente' || r.status === 'en_examen' || r.status === 'approuvee'
       ).length,
       pendingHandovers: handovers.filter((h) => h.status === 'en_attente_confirmation')
         .length,
@@ -391,46 +393,6 @@ export default function FinancialSupervisionModule({
       await loadAll();
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Erreur attribution fonds.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleApproveRep = async (req: ReplenishmentRequest) => {
-    if (!user) return;
-    setBusy(true);
-    try {
-      const res = await approveReplenishmentRequest({
-        requestId: req.id,
-        centralFundingSource: 'Trésorerie Centrale Ets AMANI',
-        decisionNote: 'Validé après contrôle des stocks agent',
-        supervisor: user,
-      });
-      notify(
-        'success',
-        `Demande ${req.reference} approuvée (+${formatMoney(res.request.approvedAmount || req.requestedAmount, req.currency)}).`
-      );
-      await loadAll();
-    } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Approvisionnement refusé.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleRejectRep = async (req: ReplenishmentRequest) => {
-    if (!user) return;
-    setBusy(true);
-    try {
-      await rejectReplenishmentRequest({
-        requestId: req.id,
-        rejectionReason: 'Solde actuel ou niveau d’activité ne justifiant pas ce montant',
-        supervisor: user,
-      });
-      notify('success', `Demande ${req.reference} rejetée.`);
-      await loadAll();
-    } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Erreur rejet.');
     } finally {
       setBusy(false);
     }
@@ -1190,87 +1152,13 @@ export default function FinancialSupervisionModule({
       {activeTab === 'requests' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
-            <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2">
-              Demandes de réapprovisionnement ({replenishments.length})
-            </h4>
-            {replenishments.length === 0 ? (
-              <p className="py-8 text-center text-xs text-slate-400">Aucune demande enregistrée.</p>
-            ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[540px] overflow-y-auto text-xs">
-                {replenishments.map((r) => {
-                  const repSev =
-                    r.status === 'approuvee'
-                      ? 'emerald'
-                      : r.status === 'rejetee' || r.status === 'annulee'
-                        ? 'rose'
-                        : 'amber';
-                  const isSelfInitiated = r.agentId === user?.uid;
-                  return (
-                    <div key={r.id} className="py-3 flex items-start justify-between gap-3">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <div className="flex flex-wrap items-center gap-1.5 font-bold text-slate-900 dark:text-white">
-                            <span className="font-mono">{r.reference}</span>
-                            <span>·</span>
-                            <ActorBadge
-                              uid={r.agentId}
-                              name={r.agentName}
-                              size="xxs"
-                              maxNameLength={18}
-                            />
-                            <span className="font-normal text-slate-500 dark:text-slate-400">({r.agencyName})</span>
-                          </div>
-                          <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase border ${
-                              CONTROL_SEVERITY_STYLES[repSev].badge
-                            }`}
-                          >
-                            {r.status.replace(/_/g, ' ')}
-                          </span>
-                          {r.syncStatus === 'pending' && (
-                            <span
-                              className={`rounded px-1.5 py-0.5 text-[10px] font-bold border ${CONTROL_SEVERITY_STYLES.amber.badge}`}
-                            >
-                              Synchro en attente
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                          {formatMoney(r.requestedAmount, r.currency)} · {r.requestType} · {r.urgency}
-                        </p>
-                        <p className="text-[11px] text-slate-500">{r.reason}</p>
-                        {(r.status === 'en_attente' || r.status === 'en_examen') && isSelfInitiated && (
-                          <p className="text-[10px] font-bold text-amber-700 dark:text-amber-400">
-                            Contrôle 4 yeux : approbation par un autre superviseur habilité requise.
-                          </p>
-                        )}
-                      </div>
-                      {(r.status === 'en_attente' || r.status === 'en_examen') &&
-                        !isSelfInitiated && (
-                          <div className="flex flex-col gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => void handleApproveRep(r)}
-                              className="min-h-[42px] sm:min-h-0 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-bold text-white dark:text-[#0B192C] hover:opacity-90 whitespace-nowrap"
-                            >
-                              Approuver
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() => void handleRejectRep(r)}
-                              className="min-h-[42px] sm:min-h-0 rounded-lg border border-rose-300 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 sm:py-1 text-xs sm:text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100 whitespace-nowrap"
-                            >
-                              Rejeter
-                            </button>
-                          </div>
-                        )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+            <ReplenishmentOrdersPanel
+              requests={replenishments}
+              agencies={agencies}
+              agencyFilter={agencyFilter}
+              onUpdated={loadAll}
+              onNotify={notify}
+            />
           </div>
 
           <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">

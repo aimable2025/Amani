@@ -46,6 +46,7 @@ import ChatModule from './components/ChatModule';
 import TreasuryTransfersDebtsModule from './components/TreasuryTransfersDebtsModule';
 import SalaryModule from './components/SalaryModule';
 import CommandesClientsModule from './components/CommandesClientsModule';
+import ReplenishmentOrdersPanel from '../../components/dashboard/ReplenishmentOrdersPanel';
 import FinancialSupervisionModule from './components/FinancialSupervisionModule';
 import UserDatabaseModule from './components/UserDatabaseModule';
 import { getDgFeatures } from '../../services/DgFeatureService';
@@ -93,6 +94,9 @@ export default function DirecteurGeneralDashboard() {
   const [smsReconciliationRate, setSmsReconciliationRate] = useState<number | null>(null);
   const [pendingSalaryClaimsCount, setPendingSalaryClaimsCount] = useState(0);
   const [pendingClientOrdersCount, setPendingClientOrdersCount] = useState(0);
+  const [pendingReplenishmentsCount, setPendingReplenishmentsCount] = useState(0);
+  const [clientOrdersSubTab, setClientOrdersSubTab] = useState<'clients' | 'ravitaillements'>('clients');
+  const [financialInitialTab, setFinancialInitialTab] = useState<'overview' | 'requests' | undefined>(undefined);
 
   const loadDashboardStats = async () => {
     try {
@@ -108,6 +112,7 @@ export default function DirecteurGeneralDashboard() {
         clientOrdersList,
         anomaliesList,
         smsList,
+        replenishmentsList,
       ] = await Promise.all([
         getAgencies(),
         getAllSystemUsers(),
@@ -120,6 +125,7 @@ export default function DirecteurGeneralDashboard() {
         db.clientOrders.toArray(),
         db.financialAnomalies.toArray(),
         db.smsOperations.toArray(),
+        db.replenishmentRequests.toArray(),
       ]);
 
       setAgencies(agenciesList);
@@ -161,6 +167,11 @@ export default function DirecteurGeneralDashboard() {
           o.status === 'en_attente_info'
       ).length;
       setPendingClientOrdersCount(pendingClientOrders);
+
+      const pendingReplenishments = replenishmentsList.filter(
+        (r) => r.status === 'en_attente' || r.status === 'en_examen' || r.status === 'approuvee'
+      ).length;
+      setPendingReplenishmentsCount(pendingReplenishments);
     } catch (err) {
       console.warn('[Ets AMANI] Chargement statistiques DG :', err);
     }
@@ -314,6 +325,9 @@ export default function DirecteurGeneralDashboard() {
       navigate('/profil');
       return;
     }
+    if (id !== 'financial-supervision') {
+      setFinancialInitialTab(undefined);
+    }
     setActiveModuleId(id);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -390,8 +404,14 @@ export default function DirecteurGeneralDashboard() {
       }
       return mod.badge ? { label: mod.badge, tone: 'neutral' } : undefined;
     }
-    if (mod.id === 'client-orders' && pendingClientOrdersCount > 0) {
-      return { label: `${pendingClientOrdersCount}`, tone: 'warning' };
+    if (mod.id === 'financial-supervision' && pendingReplenishmentsCount > 0) {
+      return { label: `${pendingReplenishmentsCount}`, tone: 'warning' };
+    }
+    if (mod.id === 'client-orders') {
+      const totalOrdersBadge = pendingClientOrdersCount + pendingReplenishmentsCount;
+      if (totalOrdersBadge > 0) {
+        return { label: `${totalOrdersBadge}`, tone: 'warning' };
+      }
     }
     if (mod.id === 'operations-management' && metrics.activeOps > 0) {
       return { label: `${metrics.activeOps}`, tone: 'neutral' };
@@ -462,6 +482,7 @@ export default function DirecteurGeneralDashboard() {
     metrics.pendingTransfers +
     pendingSalaryClaimsCount +
     pendingClientOrdersCount +
+    pendingReplenishmentsCount +
     openAnomaliesCount +
     pendingCashValidationCount +
     metrics.returnedReports;
@@ -500,10 +521,57 @@ export default function DirecteurGeneralDashboard() {
                 <OperationModule onClose={() => setActiveModuleId(null)} />
               )}
               {activeModuleId === 'client-orders' && (
-                <CommandesClientsModule
-                  onClose={() => setActiveModuleId(null)}
-                  onOrdersUpdated={() => void loadDashboardStats()}
-                />
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5">
+                    <div className="flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800 p-0.5 text-xs font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => setClientOrdersSubTab('clients')}
+                        className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${
+                          clientOrdersSubTab === 'clients'
+                            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        Commandes Clients
+                        {pendingClientOrdersCount > 0 && (
+                          <span className="rounded bg-blue-100 dark:bg-blue-900/60 px-1.5 py-0.5 text-[10px] font-bold text-blue-800 dark:text-blue-300 tabular-nums">
+                            {pendingClientOrdersCount}
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setClientOrdersSubTab('ravitaillements')}
+                        className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition ${
+                          clientOrdersSubTab === 'ravitaillements'
+                            ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        Ravitaillements Agents
+                        {pendingReplenishmentsCount > 0 && (
+                          <span className="rounded bg-amber-100 dark:bg-amber-900/60 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300 tabular-nums">
+                            {pendingReplenishmentsCount}
+                          </span>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                  {clientOrdersSubTab === 'clients' ? (
+                    <CommandesClientsModule
+                      onClose={() => setActiveModuleId(null)}
+                      onOrdersUpdated={() => void loadDashboardStats()}
+                    />
+                  ) : (
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+                      <ReplenishmentOrdersPanel
+                        agencies={agencies}
+                        onUpdated={() => void loadDashboardStats()}
+                      />
+                    </div>
+                  )}
+                </div>
               )}
               {activeModuleId === 'internal-numbers' && (
                 <InternalNumbersModule onClose={() => setActiveModuleId(null)} />
@@ -556,7 +624,14 @@ export default function DirecteurGeneralDashboard() {
                 <SalaryModule mode="dg" onClose={() => setActiveModuleId(null)} />
               )}
               {activeModuleId === 'financial-supervision' && (
-                <FinancialSupervisionModule mode="dg" onClose={() => setActiveModuleId(null)} />
+                <FinancialSupervisionModule
+                  mode="dg"
+                  initialTab={financialInitialTab}
+                  onClose={() => {
+                    setFinancialInitialTab(undefined);
+                    setActiveModuleId(null);
+                  }}
+                />
               )}
               {activeModuleId === 'users-database' && (
                 <UserDatabaseModule
@@ -985,8 +1060,27 @@ export default function DirecteurGeneralDashboard() {
 
                 <button
                   type="button"
+                  onClick={() => {
+                    setClientOrdersSubTab('ravitaillements');
+                    handleOpenModule('client-orders');
+                  }}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 px-2.5 py-2 text-left hover:border-[#C58B39]/60 transition"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Wallet className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 truncate">
+                      Ravitaillements agents
+                    </span>
+                  </div>
+                  <span className="font-mono text-xs font-black tabular-nums text-amber-700 dark:text-amber-400">
+                    {pendingReplenishmentsCount}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => handleOpenModule('financial-supervision')}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 px-2.5 py-2 text-left hover:border-[#C58B39]/60 transition col-span-2"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 px-2.5 py-2 text-left hover:border-[#C58B39]/60 transition"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <Activity className="h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />

@@ -2787,6 +2787,10 @@ match /financialTransactions/{txId} {
     request.resource.data.get('currency', '') in ['USD', 'CDF']
     && request.resource.data.get('amount', 0) > 0
     && (
+      request.resource.data.get('virtualServiceStatus', null) == null
+      || request.resource.data.get('virtualServiceStatus', '') in ['recu', 'en_attente_service']
+    )
+    && (
       isFinancialSupervisor()
       || (
         isAgent()
@@ -2802,6 +2806,15 @@ match /financialTransactions/{txId} {
     && request.resource.data.get('amount', null) == resource.data.get('amount', null)
     && request.resource.data.get('transactionType', null) == resource.data.get('transactionType', null)
     && request.resource.data.get('idempotencyKey', null) == resource.data.get('idempotencyKey', null)
+    && (
+      resource.data.get('virtualServiceStatus', null) != 'servi'
+      || request.resource.data.get('virtualServiceStatus', null) == 'servi'
+    )
+    && (
+      request.resource.data.get('virtualServiceStatus', null) != 'servi'
+      || resource.data.get('virtualServiceStatus', null) == 'servi'
+      || request.resource.data.get('servedByUid', null) == request.auth.uid
+    )
     && (
       isFinancialSupervisor()
       || (isAdministrateurAgence() && resource.data.get('agencyId', null) == currentAgencyId())
@@ -2824,7 +2837,8 @@ match /replenishmentRequests/{requestId} {
     && request.resource.data.get('status', '') == 'en_attente'
     && request.resource.data.get('requestedAmount', 0) > 0
     && request.resource.data.get('currency', '') in ['USD', 'CDF']
-    && request.resource.data.get('reviewedByUid', null) == null;
+    && request.resource.data.get('reviewedByUid', null) == null
+    && request.resource.data.get('servedByUid', null) == null;
 
   allow update: if
     (
@@ -2833,16 +2847,28 @@ match /replenishmentRequests/{requestId} {
       && resource.data.get('status', '') == 'en_attente'
       && request.resource.data.get('status', '') == 'annulee'
       && request.resource.data.get('reviewedByUid', null) == null
+      && request.resource.data.get('servedByUid', null) == null
     )
     ||
     (
-      resource.data.get('status', '') in ['en_attente', 'en_examen']
+      resource.data.get('status', '') in ['en_attente', 'en_examen', 'approuvee']
       && request.auth.uid != resource.data.get('agentId', null)
-      && request.resource.data.get('reviewedByUid', null) == request.auth.uid
-      && request.resource.data.get('status', '') in ['en_examen', 'approuvee', 'rejetee']
       && request.resource.data.get('agentId', null) == resource.data.get('agentId', null)
       && request.resource.data.get('currency', null) == resource.data.get('currency', null)
       && request.resource.data.get('requestedAmount', null) == resource.data.get('requestedAmount', null)
+      && (
+        (
+          request.resource.data.get('status', '') in ['en_examen', 'approuvee', 'rejetee']
+          && request.resource.data.get('reviewedByUid', null) == request.auth.uid
+          && resource.data.get('status', '') in ['en_attente', 'en_examen', 'approuvee']
+        )
+        ||
+        (
+          request.resource.data.get('status', '') == 'servie'
+          && resource.data.get('status', '') in ['approuvee', 'en_examen']
+          && request.resource.data.get('servedByUid', null) == request.auth.uid
+        )
+      )
       && (
         isFinancialSupervisor()
         || (

@@ -574,25 +574,42 @@ export function startFinancialNotificationWatcher(
         });
       };
 
-      // 1. Demandes de réapprovisionnement
+      // 1. Demandes / Commandes de réapprovisionnement
       const reqs = await db.replenishmentRequests.toArray();
       for (const req of reqs) {
+        const typeLabel =
+          req.requestType === 'cash_physique'
+            ? 'Cash physique'
+            : req.requestType === 'credit_virtuel'
+              ? 'Électronique / Virtuel'
+              : 'Mixte';
         if (isGlobal || (isAgencyAdmin && req.agencyId === user.agencyId)) {
           if (req.status === 'en_attente') {
             await emitOnce(
               `rep-pending:${req.id}`,
-              `Réapprovisionnement demandé (${req.reference})`,
-              `${req.agentName} · ${req.requestedAmount} ${req.currency} (${req.urgency})`,
+              `Nouvelle commande de ravitaillement (${req.reference})`,
+              `${req.agentName} (${req.agencyName}) · ${typeLabel} · ${req.requestedAmount} ${req.currency} (${req.urgency})`,
               req.urgency === 'critique' ? 'critical' : 'warning'
             );
           }
         } else if (isAgentUser && req.agentId === user.uid) {
-          if (req.status === 'approuvee' || req.status === 'rejetee') {
+          if (
+            req.status === 'en_examen' ||
+            req.status === 'approuvee' ||
+            req.status === 'rejetee' ||
+            req.status === 'servie'
+          ) {
+            const labelMap = {
+              en_examen: 'en cours de traitement',
+              approuvee: 'approuvée (en attente de ravitaillement)',
+              rejetee: 'rejetée',
+              servie: 'servie (ravitaillement confirmé)',
+            } as const;
             await emitOnce(
               `rep-decision:${req.id}:${req.status}`,
-              `Réapprovisionnement ${req.status === 'approuvee' ? 'approuvé' : 'rejeté'}`,
-              `${req.reference} · ${req.approvedAmount ?? req.requestedAmount} ${req.currency}`,
-              req.status === 'approuvee' ? 'info' : 'warning'
+              `Commande ${labelMap[req.status]}`,
+              `${req.reference} · ${typeLabel} · ${req.approvedAmount ?? req.requestedAmount} ${req.currency}${req.decisionNote ? ` · ${req.decisionNote}` : ''}`,
+              req.status === 'rejetee' ? 'warning' : 'info'
             );
           }
         }

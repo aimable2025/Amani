@@ -23,6 +23,7 @@ import {
 } from '../../../services/ServiceOperationWorkflowService';
 import { OperationWorkflowStepper } from '../../../components/common/InternalControlStepper';
 import ActorBadge from '../../../components/common/ActorBadge';
+import AgentTransactionsPanel from '../../../components/dashboard/AgentTransactionsPanel';
 import type {
   Operation,
   ServiceOperationCategory,
@@ -35,6 +36,7 @@ import {
 
 interface TransactionsQuickViewModuleProps {
   onOpenOperations?: (initialCategory?: ServiceOperationCategory) => void;
+  onOpenCommandes?: () => void;
   onClose?: () => void;
 }
 
@@ -45,12 +47,14 @@ function getWorkflowBadgeClasses(op: Operation): string {
 
 export default function TransactionsQuickViewModule({
   onOpenOperations,
+  onOpenCommandes,
   onClose,
 }: TransactionsQuickViewModuleProps) {
   const { user } = useAuth();
   const canViewTransactions = hasOperationPermission(user, 'op.view_transactions');
   const canViewStats = hasOperationPermission(user, 'op.view_stats');
 
+  const [activeSection, setActiveSection] = useState<'agent_tx' | 'ops_flow'>('agent_tx');
   const [operations, setOperations] = useState<Operation[]>([]);
   const [loading, setLoading] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<ServiceOperationCategory | 'all'>('all');
@@ -97,22 +101,62 @@ export default function TransactionsQuickViewModule({
 
   const stats = useMemo(() => computeUnifiedOperationStats(operations), [operations]);
 
-  if (!canViewTransactions && !canViewStats) {
-    return (
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center">
-        <Lock className="mx-auto h-8 w-8 text-slate-400 mb-3" />
-        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-          Accès Transactions &amp; Statistiques restreint
-        </h3>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-          Votre profil ne dispose pas encore des permissions « Consulter les transactions » ou « Consulter les statistiques ». Contactez votre Administrateur d’Agence ou la Direction Générale.
-        </p>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-4">
+      {/* Sélecteur de vue : Transactions directes vs Flux Opérations unifié */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5">
+        <div className="flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800 p-0.5 text-xs font-semibold">
+          <button
+            type="button"
+            onClick={() => setActiveSection('agent_tx')}
+            className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 transition ${
+              activeSection === 'agent_tx'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            Transactions (Dépôt / Retrait / Virtuel)
+          </button>
+          {(canViewTransactions || canViewStats) && (
+            <button
+              type="button"
+              onClick={() => setActiveSection('ops_flow')}
+              className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 transition ${
+                activeSection === 'ops_flow'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              Flux Opérations &amp; Statistiques
+            </button>
+          )}
+        </div>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800"
+            aria-label="Fermer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+
+      {activeSection === 'agent_tx' ? (
+        <AgentTransactionsPanel onOpenCommandes={onOpenCommandes} />
+      ) : !canViewTransactions && !canViewStats ? (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center">
+          <Lock className="mx-auto h-8 w-8 text-slate-400 mb-3" />
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+            Accès Transactions &amp; Statistiques restreint
+          </h3>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+            Votre profil ne dispose pas encore des permissions « Consulter les transactions » ou « Consulter les statistiques ». Contactez votre Administrateur d’Agence ou la Direction Générale.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
       {/* En-tête unifié */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -537,6 +581,8 @@ export default function TransactionsQuickViewModule({
               </button>
             </div>
           </div>
+        </div>
+      )}
         </div>
       )}
     </div>

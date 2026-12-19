@@ -353,6 +353,29 @@
         "updatedByUid": { "type": "string", "maxLength": 128 }
       },
       "required": ["id", "scope", "operationType", "maxRate", "defaultRate", "allowZeroCommission", "allowCustomRate", "updatedByUid"]
+    },
+    "ReplenishmentRequest": {
+      "title": "ReplenishmentRequest",
+      "description": "Commande de ravitaillement soumise par un Agent au Directeur Général avec cycle complet (en_attente, en_examen, approuvee, rejetee, servie, annulee) et historique des statuts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 160 },
+        "reference": { "type": "string", "maxLength": 64 },
+        "agentId": { "type": "string", "maxLength": 128 },
+        "agentName": { "type": "string", "maxLength": 140 },
+        "agencyId": { "type": "string", "maxLength": 128 },
+        "recipientRole": { "type": "string", "enum": ["directeur_general"] },
+        "requestType": { "type": "string", "enum": ["credit_virtuel", "cash_physique", "mixte"] },
+        "currency": { "type": "string", "enum": ["USD", "CDF"] },
+        "requestedAmount": { "type": "number" },
+        "approvedAmount": { "type": "number" },
+        "urgency": { "type": "string", "enum": ["normale", "urgente", "critique"] },
+        "status": { "type": "string", "enum": ["en_attente", "en_examen", "approuvee", "rejetee", "servie", "annulee"] },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "servedByUid": { "type": "string", "maxLength": 128 },
+        "linkedLedgerEntryId": { "type": "string", "maxLength": 160 }
+      },
+      "required": ["id", "reference", "agentId", "requestType", "currency", "requestedAmount", "status"]
     }
   },
   "firestore": {
@@ -407,6 +430,10 @@
     "/exchangePolicies/{policyId}": {
       "schema": { "$ref": "#/entities/ExchangePolicy" },
       "description": "Politiques DG de commissions (%) et bornes de marge commerciale (CDF/USD)."
+    },
+    "/replenishmentRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/ReplenishmentRequest" },
+      "description": "Commandes de ravitaillement agents adressées au Directeur Général (en_attente, en_examen, approuvee, rejetee, servie, annulee)."
     }
   }
 }

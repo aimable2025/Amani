@@ -1,15 +1,19 @@
 import {
+  Building2,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardList,
   Clock3,
   Plus,
   RefreshCw,
   Send,
+  UserCheck,
   Wallet,
   X,
   XCircle,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import ActorBadge from '../../../components/common/ActorBadge';
 import { RadioGroupWithOther, SelectWithOther } from '../../../components/common/FormChoiceControls';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -24,13 +28,40 @@ import {
   cancelReplenishmentRequest,
   submitReplenishmentRequest,
 } from '../../../services/ReplenishmentService';
-import type {
-  AgentFundStock,
-  CurrencyCode,
-  FinancialOperator,
-  ReplenishmentRequest,
+import {
+  REPLENISHMENT_STATUS_LABELS,
+  REPLENISHMENT_TYPE_LABELS,
+  type AgentFundStock,
+  type CurrencyCode,
+  type FinancialOperator,
+  type ReplenishmentRequest,
+  type ReplenishmentStatus,
 } from '../../../types/financialSupervision';
 import CommandesClientsModule from './CommandesClientsModule';
+
+const STATUS_FILTER_OPTIONS: Array<{ id: 'all' | ReplenishmentStatus; label: string }> = [
+  { id: 'all', label: 'Toutes' },
+  { id: 'en_attente', label: 'En attente' },
+  { id: 'en_examen', label: 'En cours' },
+  { id: 'approuvee', label: 'Approuvées' },
+  { id: 'servie', label: 'Servies' },
+  { id: 'rejetee', label: 'Rejetées' },
+  { id: 'annulee', label: 'Annulées' },
+];
+
+function getStatusBadgeClasses(status: ReplenishmentStatus): string {
+  switch (status) {
+    case 'servie':
+      return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300';
+    case 'approuvee':
+      return 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300';
+    case 'rejetee':
+    case 'annulee':
+      return 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300';
+    default:
+      return 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300';
+  }
+}
 
 interface AgentCommandesHubModuleProps {
   pendingClientOrdersCount?: number;
@@ -55,6 +86,11 @@ export default function AgentCommandesHubModule({
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null,
+  );
+  const [statusFilter, setStatusFilter] = useState<'all' | ReplenishmentStatus>('all');
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
+  const [submissionClock, setSubmissionClock] = useState<string>(() =>
+    new Date().toLocaleString('fr-FR'),
   );
 
   // Formulaire de demande de ravitaillement au Directeur Général
@@ -120,6 +156,7 @@ export default function AgentCommandesHubModule({
             (!user.agencyId || !n.agencyId || n.agencyId === user.agencyId),
         ),
       );
+      setSubmissionClock(new Date().toLocaleString('fr-FR'));
     } finally {
       setLoading(false);
     }
@@ -211,7 +248,30 @@ export default function AgentCommandesHubModule({
     }
   };
 
-  const pendingReqCount = requests.filter((r) => r.status === 'en_attente').length;
+  const statusCounts = useMemo(() => {
+    const counts: Record<'all' | ReplenishmentStatus, number> = {
+      all: requests.length,
+      en_attente: 0,
+      en_examen: 0,
+      approuvee: 0,
+      servie: 0,
+      rejetee: 0,
+      annulee: 0,
+    };
+    for (const r of requests) {
+      counts[r.status] = (counts[r.status] || 0) + 1;
+    }
+    return counts;
+  }, [requests]);
+
+  const filteredRequests = useMemo(() => {
+    if (statusFilter === 'all') return requests;
+    return requests.filter((r) => r.status === statusFilter);
+  }, [requests, statusFilter]);
+
+  const pendingReqCount = requests.filter(
+    (r) => r.status === 'en_attente' || r.status === 'en_examen' || r.status === 'approuvee',
+  ).length;
 
   return (
     <div className="space-y-4">
@@ -334,6 +394,32 @@ export default function AgentCommandesHubModule({
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
                 Actualiser
               </button>
+            </div>
+
+            {/* Informations préremplies en lecture seule */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/40 px-3 py-2 text-[11px]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <UserCheck className="h-3.5 w-3.5 text-[#C58B39] shrink-0" />
+                <span className="text-slate-500 dark:text-slate-400 shrink-0">Agent :</span>
+                <strong className="text-slate-900 dark:text-white truncate">
+                  {user?.displayName || '—'}
+                </strong>
+              </div>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Building2 className="h-3.5 w-3.5 text-[#C58B39] shrink-0" />
+                <span className="text-slate-500 dark:text-slate-400 shrink-0">Agence :</span>
+                <strong className="text-slate-900 dark:text-white truncate">{agencyName}</strong>
+              </div>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Clock3 className="h-3.5 w-3.5 text-[#C58B39] shrink-0" />
+                <span className="text-slate-500 dark:text-slate-400 shrink-0">Destinataire :</span>
+                <strong className="text-slate-900 dark:text-white truncate">
+                  Directeur Général
+                </strong>
+                <span className="hidden lg:inline text-[10px] text-slate-400 tabular-nums shrink-0">
+                  · {submissionClock}
+                </span>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -484,7 +570,7 @@ export default function AgentCommandesHubModule({
                 </>
               )}
 
-              <div className="sm:col-span-3">
+              <div className="sm:col-span-2">
                 <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
                   Justification / Besoin de service *
                 </label>
@@ -512,84 +598,199 @@ export default function AgentCommandesHubModule({
           </form>
 
           {/* Historique des demandes */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2.5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Historique de mes commandes de ravitaillement ({requests.length})
-            </h3>
-            {requests.length === 0 ? (
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+            <div className="flex flex-col gap-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Historique de mes commandes de ravitaillement ({filteredRequests.length}/{requests.length})
+              </h3>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {STATUS_FILTER_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setStatusFilter(opt.id)}
+                    className={`whitespace-nowrap shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                      statusFilter === opt.id
+                        ? 'bg-[#0B192C] text-white dark:bg-[#C58B39] dark:text-[#0B192C]'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    {opt.label} ({statusCounts[opt.id] || 0})
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredRequests.length === 0 ? (
               <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                Aucune demande de ravitaillement soumise pour l’instant.
+                {requests.length === 0
+                  ? 'Aucune demande de ravitaillement soumise pour l’instant.'
+                  : 'Aucune commande ne correspond au statut sélectionné.'}
               </p>
             ) : (
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {requests.map((req) => (
-                  <div
-                    key={req.id}
-                    className="py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs"
-                  >
-                    <div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono font-bold text-slate-900 dark:text-white">
-                          {req.reference}
-                        </span>
-                        <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-300">
-                          {req.requestType === 'credit_virtuel'
-                            ? 'Crédit virtuel'
-                            : req.requestType === 'cash_physique'
-                              ? 'Cash physique'
-                              : 'Mixte'}
-                        </span>
-                        <span
-                          className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                            req.status === 'approuvee'
-                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                              : req.status === 'rejetee' || req.status === 'annulee'
-                                ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
-                                : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                          }`}
-                        >
-                          {req.status === 'approuvee' ? (
-                            <CheckCircle2 className="h-3 w-3" />
-                          ) : req.status === 'rejetee' || req.status === 'annulee' ? (
-                            <XCircle className="h-3 w-3" />
-                          ) : (
-                            <Clock3 className="h-3 w-3" />
+                {filteredRequests.map((req) => {
+                  const isExpanded = expandedHistoryId === req.id;
+                  const historyItems = req.history || [];
+                  return (
+                    <div key={req.id} className="py-3 space-y-2 text-xs">
+                      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono font-bold text-slate-900 dark:text-white">
+                              {req.reference}
+                            </span>
+                            <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-300">
+                              {REPLENISHMENT_TYPE_LABELS[req.requestType] || req.requestType}
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold ${getStatusBadgeClasses(
+                                req.status,
+                              )}`}
+                            >
+                              {req.status === 'servie' || req.status === 'approuvee' ? (
+                                <CheckCircle2 className="h-3 w-3" />
+                              ) : req.status === 'rejetee' || req.status === 'annulee' ? (
+                                <XCircle className="h-3 w-3" />
+                              ) : (
+                                <Clock3 className="h-3 w-3" />
+                              )}
+                              {REPLENISHMENT_STATUS_LABELS[req.status] || req.status}
+                            </span>
+                            {req.syncStatus === 'pending' && (
+                              <span className="rounded bg-amber-100 dark:bg-amber-950/60 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-300">
+                                Synchro en attente
+                              </span>
+                            )}
+                          </div>
+
+                          <p className="text-slate-700 dark:text-slate-200 font-medium">
+                            {req.reason}
+                          </p>
+
+                          {req.status === 'approuvee' && (
+                            <p className="text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+                              En attente du ravitaillement effectif par le Directeur Général.
+                            </p>
                           )}
-                          {req.status}
-                        </span>
+
+                          {req.decisionNote && (
+                            <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                              <strong>Instruction DG :</strong> {req.decisionNote}
+                            </p>
+                          )}
+                          {req.rejectionReason && (
+                            <p className="text-[11px] text-rose-700 dark:text-rose-400">
+                              <strong>Motif du rejet :</strong> {req.rejectionReason}
+                            </p>
+                          )}
+                          {req.serviceNote && (
+                            <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                              <strong>Confirmation service :</strong> {req.serviceNote}
+                            </p>
+                          )}
+
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                            <span className="tabular-nums">
+                              Soumise : {new Date(req.createdAt).toLocaleString('fr-FR')}
+                            </span>
+                            {req.reviewedByName && (
+                              <ActorBadge
+                                uid={req.reviewedByUid}
+                                name={req.reviewedByName}
+                                prefixLabel="· Décidé par"
+                                size="xxs"
+                                maxNameLength={18}
+                              />
+                            )}
+                            {req.servedByName && (
+                              <ActorBadge
+                                uid={req.servedByUid}
+                                name={req.servedByName}
+                                prefixLabel="· Servi par"
+                                size="xxs"
+                                maxNameLength={18}
+                              />
+                            )}
+                            {req.servedAt && (
+                              <span className="tabular-nums">
+                                le {new Date(req.servedAt).toLocaleString('fr-FR')}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <span className="font-black text-sm tabular-nums text-slate-900 dark:text-white">
+                            {formatMoney(req.approvedAmount ?? req.requestedAmount, req.currency)}
+                          </span>
+                          {historyItems.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedHistoryId(isExpanded ? null : req.id)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                            >
+                              {isExpanded ? (
+                                <ChevronUp className="h-3 w-3" />
+                              ) : (
+                                <ChevronDown className="h-3 w-3" />
+                              )}
+                              Historique ({historyItems.length})
+                            </button>
+                          )}
+                          {req.status === 'en_attente' && (
+                            <button
+                              type="button"
+                              onClick={() => void handleCancelPending(req.id)}
+                              className="rounded-lg border border-rose-200 dark:border-rose-800 px-2.5 py-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                            >
+                              Annuler
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      <p className="mt-1 text-slate-700 dark:text-slate-200 font-medium">
-                        {req.reason}
-                      </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
-                        <span className="tabular-nums">{new Date(req.createdAt).toLocaleString('fr-FR')}</span>
-                        {req.reviewedByName && (
-                          <ActorBadge
-                            uid={req.reviewedByUid}
-                            name={req.reviewedByName}
-                            prefixLabel="· Décidé par"
-                            size="xxs"
-                            maxNameLength={18}
-                          />
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-black text-sm tabular-nums text-slate-900 dark:text-white">
-                        {formatMoney(req.approvedAmount ?? req.requestedAmount, req.currency)}
-                      </span>
-                      {req.status === 'en_attente' && (
-                        <button
-                          type="button"
-                          onClick={() => void handleCancelPending(req.id)}
-                          className="rounded-lg border border-rose-200 dark:border-rose-800 px-2.5 py-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                        >
-                          Annuler
-                        </button>
+
+                      {isExpanded && historyItems.length > 0 && (
+                        <div className="mt-2 rounded-lg border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-2.5 space-y-1.5">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Journal des statuts
+                          </p>
+                          {historyItems.map((h, idx) => (
+                            <div
+                              key={h.id || idx}
+                              className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-600 dark:text-slate-300"
+                            >
+                              <span className="tabular-nums text-[10px] text-slate-400">
+                                {new Date(h.timestamp).toLocaleString('fr-FR')}
+                              </span>
+                              <ActorBadge
+                                uid={h.actorUid}
+                                name={h.actorName}
+                                size="xxs"
+                                maxNameLength={18}
+                              />
+                              {(h.fromStatus || h.toStatus) && (
+                                <span className="font-mono text-[10px] font-semibold text-slate-700 dark:text-slate-200">
+                                  {h.fromStatus
+                                    ? `${REPLENISHMENT_STATUS_LABELS[h.fromStatus as ReplenishmentStatus] || h.fromStatus} → `
+                                    : ''}
+                                  {h.toStatus
+                                    ? REPLENISHMENT_STATUS_LABELS[h.toStatus as ReplenishmentStatus] || h.toStatus
+                                    : ''}
+                                </span>
+                              )}
+                              {(h.note || h.action) && (
+                                <span className="text-slate-500 dark:text-slate-400">
+                                  — {h.note || h.action}
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
                       )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

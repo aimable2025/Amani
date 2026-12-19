@@ -1,4 +1,4 @@
-import { doc, runTransaction } from 'firebase/firestore';
+import { doc, runTransaction, setDoc } from 'firebase/firestore';
 import { db } from '../lib/db';
 import { firestore as firestoreDb, isFirebaseConfigured } from '../lib/firebase';
 import type { AppUser } from '../types/auth';
@@ -44,7 +44,11 @@ export interface RecordAgentTransactionInput {
   clientUid?: string | null;
   clientName?: string | null;
   clientPhone?: string | null;
+  senderPhone?: string | null;
   beneficiaryPhone?: string | null;
+  virtualDirection?: 'recu' | 'envoye' | null;
+  virtualServiceStatus?: 'recu' | 'en_attente_service' | 'servi' | null;
+  deviceTimestamp?: number;
   linkedClientOrderId?: string | null;
   linkedOperationId?: string | null;
   currency: CurrencyCode;
@@ -93,7 +97,11 @@ export async function recordAgentTransaction(
     clientUid = null,
     clientName = null,
     clientPhone = null,
+    senderPhone = null,
     beneficiaryPhone = null,
+    virtualDirection = null,
+    virtualServiceStatus = null,
+    deviceTimestamp,
     linkedClientOrderId = null,
     linkedOperationId = null,
     currency,
@@ -302,6 +310,16 @@ export async function recordAgentTransaction(
   }
 
   const now = Date.now();
+  const effectiveTimestamp =
+    typeof deviceTimestamp === 'number' && Number.isFinite(deviceTimestamp) && deviceTimestamp > 0
+      ? deviceTimestamp
+      : now;
+  const resolvedVirtualStatus: FinancialTransaction['virtualServiceStatus'] =
+    transactionType === 'transaction_virtuelle'
+      ? virtualServiceStatus === 'en_attente_service'
+        ? 'en_attente_service'
+        : 'recu'
+      : virtualServiceStatus ?? null;
   const txId = `ftx-${now}-${Math.random().toString(36).slice(2, 8)}`;
   const txRef = buildFinancialReference('TXN');
   const exchangeGroupId = transactionType === 'change_devise' ? `fx-${txId}` : null;
@@ -321,8 +339,33 @@ export async function recordAgentTransaction(
     internalPhoneNumber,
     clientUid,
     clientName: clientName?.trim() || null,
-    clientPhone: clientPhone?.trim() || null,
+    clientPhone: clientPhone?.trim() || senderPhone?.trim() || null,
+    senderPhone: senderPhone?.trim() || clientPhone?.trim() || null,
     beneficiaryPhone: beneficiaryPhone?.trim() || null,
+    virtualDirection:
+      transactionType === 'transaction_virtuelle' ? virtualDirection ?? 'recu' : virtualDirection,
+    virtualServiceStatus: resolvedVirtualStatus,
+    servedAt: null,
+    servedByUid: null,
+    servedByName: null,
+    servedByRole: null,
+    serviceNote: null,
+    serviceHistory:
+      transactionType === 'transaction_virtuelle'
+        ? [
+            {
+              id: `vs-${now}`,
+              action: 'Transaction virtuelle enregistrée',
+              fromStatus: null,
+              toStatus: resolvedVirtualStatus,
+              actorUid: agent.uid,
+              actorName: agent.displayName,
+              actorRole: agent.role,
+              note: notes?.trim() || 'En attente de service au bénéficiaire',
+              timestamp: effectiveTimestamp,
+            },
+          ]
+        : [],
     linkedClientOrderId,
     linkedOperationId,
     currency,
@@ -359,9 +402,9 @@ export async function recordAgentTransaction(
     rejectionReason: null,
     reversedByLedgerId: null,
     notes: notes?.trim() || null,
-    deviceTimestamp: now,
+    deviceTimestamp: effectiveTimestamp,
     serverConfirmedAt: null,
-    createdAt: now,
+    createdAt: effectiveTimestamp,
     updatedAt: now,
   };
 
@@ -673,4 +716,101 @@ export async function recordAgentTransaction(
     ledgerEntries: secondaryEntry ? [primaryEntry, secondaryEntry] : [primaryEntry],
     stocks: updatedStocks,
   };
+}
+
+/**
+ * Marque explicitement une transaction virtuelle reçue comme « Servie » au bénéficiaire.
+ * Jamais automatique : action traçable par l'agent propriétaire (ou superviseur habilité).
+ */
+export async function markVirtualTransactionAsServed(params: {
+  transactionId: string;
+  serviceNote?: string;
+  actor: AppUser;
+  forceOffline?: boolean;
+}): Promise<FinancialTransaction> {
+  const { transactionId, serviceNote, actor, forceOffline = false } = params;
+  const tx = await db.financialTransactions.get(transactionId);
+  if (!tx) {
+    throw new Error('Transaction virtuelle introuvable.');
+  }
+  if (tx.transactionType !== 'transaction_virtuelle') {
+    throw new Error("Seule une transaction virtuelle peut être marquée comme servie.");
+  }
+
+  const isGlobal =
+    actor.role === 'directeur_general' || actor.role === 'administrateur_systeme';
+  const isSameAgencyAdmin =
+    actor.role === 'administrateur_agence' &&
+    Boolean(actor.agencyId && tx.agencyId === actor.agencyId);
+  const isOwnerAgent = actor.role === 'agent' && tx.agentId === actor.uid;
+
+  if (!isGlobal && !isSameAgencyAdmin && !isOwnerAgent) {
+    throw new Error(
+      "Permission refusée : vous ne pouvez servir que vos propres transactions virtuelles."
+    );
+  }
+
+  if (tx.virtualServiceStatus === 'servi') {
+    throw new Error('Cette transaction virtuelle est déjà marquée comme servie.');
+  }
+
+  const now = Date.now();
+  const previousStatus = tx.virtualServiceStatus || 'recu';
+  const trimmedNote = serviceNote?.trim() || 'Service effectif confirmé au bénéficiaire';
+  const nextHistory = [
+    ...(Array.isArray(tx.serviceHistory) ? tx.serviceHistory : []),
+    {
+      id: `vs-${now}-${Math.random().toString(36).slice(2, 6)}`,
+      action: 'Virtuel servi au bénéficiaire',
+      fromStatus: previousStatus,
+      toStatus: 'servi',
+      actorUid: actor.uid,
+      actorName: actor.displayName,
+      actorRole: actor.role,
+      note: trimmedNote,
+      timestamp: now,
+    },
+  ];
+
+  const updated: FinancialTransaction = {
+    ...tx,
+    virtualServiceStatus: 'servi',
+    servedAt: now,
+    servedByUid: actor.uid,
+    servedByName: actor.displayName,
+    servedByRole: actor.role,
+    serviceNote: trimmedNote,
+    serviceHistory: nextHistory,
+    syncStatus: 'pending',
+    updatedAt: now,
+  };
+
+  if (!forceOffline && isOnline()) {
+    try {
+      await setDoc(
+        doc(firestoreDb, 'financialTransactions', updated.id),
+        sanitizeForFirestore({ ...updated, syncStatus: 'synced' })
+      );
+      updated.syncStatus = 'synced';
+    } catch {
+      await enqueueFinancialSync('financialTransaction', updated.id, 'update');
+    }
+  } else {
+    await enqueueFinancialSync('financialTransaction', updated.id, 'update');
+  }
+
+  await db.financialTransactions.put(updated);
+  await recordAuditLog({
+    action: 'Transaction virtuelle marquée comme servie',
+    category: 'finance',
+    severity: 'info',
+    details: `${updated.reference} : ${updated.amount} ${updated.currency} (${previousStatus} → servi) pour ${updated.beneficiaryPhone || 'bénéficiaire non précisé'}. Note : ${trimmedNote}`,
+    actorName: actor.displayName,
+    actorRole: actor.role,
+    actorUid: actor.uid,
+    agencyId: updated.agencyId ?? undefined,
+    agencyName: updated.agencyName,
+  });
+
+  return updated;
 }
