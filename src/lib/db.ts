@@ -170,6 +170,10 @@ export interface SyncQueueItem {
   operation: 'create' | 'update' | 'delete';
   attempts: number;
   lastError?: string | null;
+  errorKind?: 'network' | 'permanent' | null;
+  lastAttemptAt?: number | null;
+  nextRetryAt?: number | null;
+  idempotencyKey?: string | null;
   status:
     | 'pending'
     | 'processing'
@@ -678,6 +682,8 @@ export interface LocalInterAgencyTransfer {
   receivedByName?: string | null;
   receivedAt?: number | null;
   rejectionReason?: string | null;
+  idempotencyKey?: string | null;
+  syncError?: string | null;
   syncStatus: 'local' | 'pending' | 'synced' | 'error';
   createdAt: number;
   updatedAt: number;

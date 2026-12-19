@@ -1,13 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeftRight,
   Building2,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
+  CloudOff,
   Coins,
   Plus,
   RefreshCw,
+  RotateCcw,
   Scale,
+  Trash2,
+  Wifi,
+  WifiOff,
   X,
   XCircle,
 } from 'lucide-react';
@@ -27,6 +35,15 @@ import {
 } from '../../../services/EnterpriseOperationsService';
 import { triggerSyncNow } from '../../../services/SyncWorker';
 import { verifyBiometricIdentity } from '../../../services/BiometricAuthService';
+import {
+  cancelQueuedTransfer,
+  formatRetryCountdown,
+  getTransferQueueSnapshot,
+  retryAllFailedTransfers,
+  retryTransferSync,
+  subscribeTransferQueue,
+  type TransferQueueSnapshot,
+} from '../../../services/TransferQueueService';
 
 interface TreasuryTransfersDebtsModuleProps {
   mode?: 'transfers' | 'debts' | 'both';
@@ -70,6 +87,28 @@ export default function TreasuryTransfersDebtsModule({
   const [trfCurrency, setTrfCurrency] = useState<'USD' | 'CDF'>('USD');
   const [trfChannel, setTrfChannel] = useState<string>('Convoyage Coffre / Guichet');
   const [trfReason, setTrfReason] = useState<string>('');
+  const [submittingTransfer, setSubmittingTransfer] = useState(false);
+  const [transferDraftKey, setTransferDraftKey] = useState<string>(
+    () => `trf-req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  );
+
+  // État en temps réel de la file d'attente hors-ligne
+  const [queueSnapshot, setQueueSnapshot] = useState<TransferQueueSnapshot>({
+    connectionState: typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'online',
+    isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
+    isSyncing: false,
+    pendingCount: 0,
+    processingCount: 0,
+    failedCount: 0,
+    totalUnsynced: 0,
+    nextRetryAt: null,
+    lastSyncAt: null,
+    lastSyncError: null,
+    items: [],
+  });
+  const [showQueueDetails, setShowQueueDetails] = useState(false);
+  const [manualSyncBusy, setManualSyncBusy] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
 
   // Formulaire Nouvelle Dette
   const [showDebtForm, setShowDebtForm] = useState(false);
@@ -91,18 +130,36 @@ export default function TreasuryTransfersDebtsModule({
   const [repaymentAmount, setRepaymentAmount] = useState<string>('');
   const [repaymentNote, setRepaymentNote] = useState<string>('');
 
+  const loadQueueState = async () => {
+    if (!user) return;
+    try {
+      const snap = await getTransferQueueSnapshot({
+        agencyId: user.agencyId,
+        isGlobal: isGlobalRole,
+      });
+      setQueueSnapshot(snap);
+    } catch {
+      // ignore
+    }
+  };
+
   const loadData = async () => {
     if (!user) return;
     setLoading(true);
     try {
-      const [trfList, debtList, agList] = await Promise.all([
+      const [trfList, debtList, agList, snap] = await Promise.all([
         getAuthorizedTransfers(user),
         getAuthorizedDebts(user),
         getAgencies(),
+        getTransferQueueSnapshot({
+          agencyId: user.agencyId,
+          isGlobal: isGlobalRole,
+        }),
       ]);
       setTransfers(trfList);
       setDebts(debtList);
       setAgencies(agList);
+      setQueueSnapshot(snap);
       if (!sourceAgencyId && (user.agencyId || agList[0]?.id)) {
         setSourceAgencyId(user.agencyId || agList[0]?.id || '');
       }
@@ -120,6 +177,110 @@ export default function TreasuryTransfersDebtsModule({
     void loadData();
   }, [user?.uid, user?.agencyId]);
 
+  useEffect(() => {
+    if (!user) return;
+    const unsubscribe = subscribeTransferQueue(() => {
+      void loadQueueState();
+      void getAuthorizedTransfers(user)
+        .then(setTransfers)
+        .catch(() => undefined);
+    });
+    const handleOnline = () => void loadQueueState();
+    const handleOffline = () => void loadQueueState();
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [user?.uid, user?.agencyId, isGlobalRole]);
+
+  // Compte à rebours discret uniquement lorsqu'un backoff réseau est actif
+  useEffect(() => {
+    if (!queueSnapshot.nextRetryAt) return;
+    const id = window.setInterval(() => setNowTick(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [queueSnapshot.nextRetryAt]);
+
+  const queueByTransferId = useMemo(() => {
+    const map = new Map<string, TransferQueueSnapshot['items'][number]>();
+    for (const item of queueSnapshot.items) {
+      map.set(item.transferId, item);
+    }
+    return map;
+  }, [queueSnapshot.items]);
+
+  const handleManualSync = async () => {
+    setErrorMsg(null);
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setErrorMsg(
+        'Connexion internet indisponible. Vos transferts restent enregistrés localement et seront envoyés dès le retour du réseau.'
+      );
+      return;
+    }
+    setManualSyncBusy(true);
+    try {
+      const result = await triggerSyncNow({ force: true });
+      await loadData();
+      if (result.errors > 0) {
+        setErrorMsg(
+          `Synchronisation partielle : ${result.processed} élément(s) envoyé(s), ${result.errors} en attente de nouvelle tentative.`
+        );
+      } else if (result.processed > 0) {
+        setFeedback(`${result.processed} élément(s) synchronisé(s) avec succès.`);
+        setTimeout(() => setFeedback(null), 3500);
+      } else {
+        setFeedback('File d’attente à jour.');
+        setTimeout(() => setFeedback(null), 2500);
+      }
+    } finally {
+      setManualSyncBusy(false);
+    }
+  };
+
+  const handleRetryOneTransfer = async (transferId: string) => {
+    setErrorMsg(null);
+    try {
+      await retryTransferSync(transferId, {
+        triggerSync: () => triggerSyncNow({ force: true }),
+      });
+      await loadData();
+      setFeedback('Nouvelle tentative de synchronisation lancée.');
+      setTimeout(() => setFeedback(null), 3000);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Impossible de relancer ce transfert.');
+    }
+  };
+
+  const handleRetryAllFailed = async () => {
+    setErrorMsg(null);
+    try {
+      const count = await retryAllFailedTransfers({
+        triggerSync: () => triggerSyncNow({ force: true }),
+      });
+      await loadData();
+      if (count > 0) {
+        setFeedback(`${count} transfert(s) remis en file d'attente.`);
+        setTimeout(() => setFeedback(null), 3500);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Impossible de relancer la file.');
+    }
+  };
+
+  const handleCancelQueued = async (transferId: string, reference: string) => {
+    setErrorMsg(null);
+    try {
+      await cancelQueuedTransfer(transferId);
+      await loadData();
+      setFeedback(`Transfert local ${reference} retiré de la file d'attente.`);
+      setTimeout(() => setFeedback(null), 3500);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Annulation impossible.');
+    }
+  };
+
   const resolveAgencyName = (id: string): string => {
     const found = agencies.find((a) => a.id === id);
     return found ? `${found.name} (${found.code})` : id || 'Agence Centrale';
@@ -127,8 +288,9 @@ export default function TreasuryTransfersDebtsModule({
 
   const handleCreateTransfer = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || submittingTransfer) return;
     setErrorMsg(null);
+    setSubmittingTransfer(true);
     try {
       const srcId = isGlobalRole ? sourceAgencyId : user.agencyId || sourceAgencyId;
       if (!srcId || !targetAgencyId) {
@@ -158,6 +320,7 @@ export default function TreasuryTransfersDebtsModule({
           currency: trfCurrency,
           operatorOrChannel: trfChannel.trim() || 'Convoyage Coffre / Guichet',
           reason: enrichedTrfReason,
+          idempotencyKey: transferDraftKey,
         },
         user
       );
@@ -165,13 +328,24 @@ export default function TreasuryTransfersDebtsModule({
       setTrfReason('');
       setTransferTypeCustomActive(false);
       setTransferTypeCustom('');
+      setTransferDraftKey(`trf-req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
       setShowTransferForm(false);
-      setFeedback(`Transfert ${created.reference} enregistré.`);
-      setTimeout(() => setFeedback(null), 3500);
+
+      const onlineNow = typeof navigator === 'undefined' || navigator.onLine;
+      setFeedback(
+        onlineNow
+          ? `Transfert ${created.reference} enregistré et mis en file de synchronisation.`
+          : `Transfert ${created.reference} enregistré localement (hors ligne). Il sera synchronisé automatiquement dès le retour de la connexion.`
+      );
+      setTimeout(() => setFeedback(null), 5000);
       await loadData();
-      void triggerSyncNow();
+      if (onlineNow) {
+        void triggerSyncNow().then(() => loadData());
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erreur de transfert.');
+    } finally {
+      setSubmittingTransfer(false);
     }
   };
 
@@ -180,12 +354,20 @@ export default function TreasuryTransfersDebtsModule({
     nextStatus: 'valide' | 'recu' | 'rejete'
   ) => {
     if (!user) return;
+    setErrorMsg(null);
     try {
       await updateInterAgencyTransferStatus(trfId, nextStatus, user);
-      setFeedback(`Statut du transfert mis à jour : ${nextStatus}.`);
-      setTimeout(() => setFeedback(null), 3500);
+      const onlineNow = typeof navigator === 'undefined' || navigator.onLine;
+      setFeedback(
+        onlineNow
+          ? `Statut du transfert mis à jour : ${nextStatus}.`
+          : `Statut « ${nextStatus} » enregistré hors ligne. Synchronisation automatique au retour du réseau.`
+      );
+      setTimeout(() => setFeedback(null), 4000);
       await loadData();
-      void triggerSyncNow();
+      if (onlineNow) {
+        void triggerSyncNow().then(() => loadData());
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Action refusée.');
     }
@@ -368,9 +550,175 @@ export default function TreasuryTransfersDebtsModule({
       {/* ONGLET 1 : TRANSFERTS INTER-AGENCES */}
       {activeTab === 'transfers' && (
         <div className="space-y-4">
+          {/* Bandeau d'état réseau & file d'attente de synchronisation */}
+          <div
+            className={`rounded-xl border px-3.5 py-2.5 text-xs transition ${
+              queueSnapshot.connectionState === 'offline'
+                ? 'border-amber-300 dark:border-amber-800/80 bg-amber-50 dark:bg-amber-950/40 text-amber-950 dark:text-amber-200'
+                : queueSnapshot.connectionState === 'unstable' || queueSnapshot.failedCount > 0
+                  ? 'border-rose-200 dark:border-rose-900/70 bg-rose-50/80 dark:bg-rose-950/40 text-rose-950 dark:text-rose-200'
+                  : queueSnapshot.totalUnsynced > 0
+                    ? 'border-blue-200 dark:border-blue-900/70 bg-blue-50/80 dark:bg-blue-950/40 text-blue-950 dark:text-blue-200'
+                    : 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                {queueSnapshot.connectionState === 'offline' ? (
+                  <WifiOff className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
+                ) : queueSnapshot.connectionState === 'unstable' ? (
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                ) : (
+                  <Wifi className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                )}
+                <div className="min-w-0">
+                  <span className="font-bold">
+                    {queueSnapshot.connectionState === 'offline'
+                      ? 'Hors ligne — Enregistrement local actif'
+                      : queueSnapshot.connectionState === 'unstable'
+                        ? 'Connexion instable — Nouvelles tentatives automatiques'
+                        : 'En ligne — Synchronisation temps réel'}
+                  </span>
+                  <span className="ml-2 text-[11px] opacity-85">
+                    {queueSnapshot.totalUnsynced === 0
+                      ? queueSnapshot.lastSyncAt
+                        ? `Tous les transferts sont synchronisés (${new Date(queueSnapshot.lastSyncAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })})`
+                        : 'Aucun transfert en attente'
+                      : `${queueSnapshot.pendingCount + queueSnapshot.processingCount} en attente${
+                          queueSnapshot.failedCount > 0 ? ` · ${queueSnapshot.failedCount} en échec` : ''
+                        }${
+                          queueSnapshot.nextRetryAt
+                            ? ` · prochain essai ${formatRetryCountdown(queueSnapshot.nextRetryAt, nowTick) ?? 'imminent'}`
+                            : ''
+                        }`}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                {queueSnapshot.failedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleRetryAllFailed}
+                    disabled={!queueSnapshot.isOnline || manualSyncBusy}
+                    className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-rose-500 disabled:opacity-50"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Réessayer ({queueSnapshot.failedCount})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleManualSync}
+                  disabled={manualSyncBusy || queueSnapshot.isSyncing}
+                  className="inline-flex items-center gap-1 rounded-lg border border-current/20 bg-white/80 dark:bg-slate-900/70 px-2.5 py-1.5 text-[11px] font-bold hover:bg-white dark:hover:bg-slate-900 disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={`h-3 w-3 ${manualSyncBusy || queueSnapshot.isSyncing ? 'animate-spin' : ''}`}
+                  />
+                  {manualSyncBusy || queueSnapshot.isSyncing ? 'Synchro...' : 'Synchroniser'}
+                </button>
+                {queueSnapshot.items.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowQueueDetails((v) => !v)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-current/20 bg-white/60 dark:bg-slate-900/50 px-2.5 py-1.5 text-[11px] font-bold hover:bg-white dark:hover:bg-slate-900"
+                  >
+                    <span>File ({queueSnapshot.items.length})</span>
+                    {showQueueDetails ? (
+                      <ChevronUp className="h-3 w-3" />
+                    ) : (
+                      <ChevronDown className="h-3 w-3" />
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {showQueueDetails && queueSnapshot.items.length > 0 && (
+              <div className="mt-3 space-y-2 border-t border-current/15 pt-2.5">
+                {queueSnapshot.items.map((item) => {
+                  const countdown = formatRetryCountdown(item.nextRetryAt, nowTick);
+                  return (
+                    <div
+                      key={`${item.transferId}-${item.queueItemId}`}
+                      className="flex flex-col gap-2 rounded-lg border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-slate-800 dark:text-slate-100 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-[11px] font-bold text-blue-700 dark:text-blue-300">
+                            {item.reference}
+                          </span>
+                          <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-600 dark:text-slate-300">
+                            {item.operation === 'create' ? 'Création' : item.operation === 'update' ? 'Mise à jour' : 'Suppression'}
+                          </span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                              item.status === 'failed'
+                                ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                                : item.status === 'processing'
+                                  ? 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300'
+                                  : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                            }`}
+                          >
+                            {item.status === 'failed'
+                              ? 'Échec'
+                              : item.status === 'processing'
+                                ? 'Envoi en cours'
+                                : `En attente${countdown ? ` (${countdown})` : ''}`}
+                          </span>
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
+                            Essai {item.attempts}/{item.maxAttempts}
+                          </span>
+                        </div>
+                        {item.amount !== null && item.currency && (
+                          <p className="text-[11px] font-semibold tabular-nums text-slate-700 dark:text-slate-300">
+                            {item.amount.toLocaleString('fr-FR')} {item.currency}
+                            {item.sourceAgencyName && item.targetAgencyName
+                              ? ` · ${item.sourceAgencyName} → ${item.targetAgencyName}`
+                              : ''}
+                          </p>
+                        )}
+                        {item.lastError && (
+                          <p className="text-[11px] text-rose-700 dark:text-rose-300">
+                            {item.errorKind === 'network' ? 'Réseau : ' : 'Erreur : '}
+                            {item.lastError}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        {item.canRetry && (
+                          <button
+                            type="button"
+                            onClick={() => handleRetryOneTransfer(item.transferId)}
+                            className="inline-flex items-center gap-1 rounded-md border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 px-2 py-1 text-[11px] font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-100"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            Réessayer
+                          </button>
+                        )}
+                        {item.canCancel && (
+                          <button
+                            type="button"
+                            onClick={() => handleCancelQueued(item.transferId, item.reference)}
+                            className="inline-flex items-center gap-1 rounded-md border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 px-2 py-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            Annuler
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Traçabilité complète des transferts d'espèces, monnaie virtuelle et ravitaillements entre agences.
+              Traçabilité complète des transferts d'espèces, monnaie virtuelle et ravitaillements entre agences (stockés hors ligne si nécessaire).
             </p>
             <button
               type="button"
@@ -521,9 +869,14 @@ export default function TreasuryTransfersDebtsModule({
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-slate-900 dark:bg-emerald-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-slate-800 dark:hover:bg-emerald-500"
+                  disabled={submittingTransfer}
+                  className="rounded-lg bg-slate-900 dark:bg-emerald-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-slate-800 dark:hover:bg-emerald-500 disabled:opacity-60"
                 >
-                  Enregistrer le transfert
+                  {submittingTransfer
+                    ? 'Enregistrement...'
+                    : queueSnapshot.isOnline
+                      ? 'Enregistrer le transfert'
+                      : 'Enregistrer hors ligne'}
                 </button>
               </div>
             </form>
@@ -561,6 +914,37 @@ export default function TreasuryTransfersDebtsModule({
                       >
                         {trf.status.replace(/_/g, ' ')}
                       </span>
+                      {(() => {
+                        const qItem = queueByTransferId.get(trf.id);
+                        if (qItem?.status === 'failed' || trf.syncStatus === 'error') {
+                          return (
+                            <span
+                              title={qItem?.lastError || trf.syncError || 'Échec de synchronisation'}
+                              className="inline-flex items-center gap-1 rounded-md bg-rose-100 dark:bg-rose-950/60 px-2 py-0.5 text-[10px] font-bold text-rose-800 dark:text-rose-300"
+                            >
+                              <AlertTriangle className="h-3 w-3" />
+                              Échec synchro
+                            </span>
+                          );
+                        }
+                        if (qItem?.status === 'processing') {
+                          return (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-blue-100 dark:bg-blue-950/60 px-2 py-0.5 text-[10px] font-bold text-blue-800 dark:text-blue-300">
+                              <RefreshCw className="h-3 w-3 animate-spin" />
+                              Synchronisation...
+                            </span>
+                          );
+                        }
+                        if (qItem || trf.syncStatus === 'pending') {
+                          return (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 dark:bg-amber-950/60 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                              <CloudOff className="h-3 w-3" />
+                              En attente synchro
+                            </span>
+                          );
+                        }
+                        return null;
+                      })()}
                     </div>
                     <p className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
                       {trf.amount.toLocaleString('fr-FR')} {trf.currency} •{' '}
@@ -601,6 +985,17 @@ export default function TreasuryTransfersDebtsModule({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {(queueByTransferId.get(trf.id)?.status === 'failed' ||
+                      trf.syncStatus === 'error') && (
+                      <button
+                        type="button"
+                        onClick={() => handleRetryOneTransfer(trf.id)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 px-2.5 py-1.5 font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-100"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Réessayer synchro
+                      </button>
+                    )}
                     {trf.status === 'en_attente_validation' && isGlobalRole && (
                       <button
                         type="button"

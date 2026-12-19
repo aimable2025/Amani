@@ -48,6 +48,10 @@ import { getOperationAssignments, updateOperationAssignment, updateOperationStat
 import { confirmFundsHandover, validateOrCloseServiceOperation } from '../../services/ServiceOperationWorkflowService';
 import { triggerSyncNow } from '../../services/SyncWorker';
 import {
+  getTransferQueueSnapshot,
+  subscribeTransferQueue,
+} from '../../services/TransferQueueService';
+import {
   getNotificationPermissionStatus,
   requestNotificationPermission,
   startAgentNotificationWatcher,
@@ -111,6 +115,7 @@ export default function AgentDashboard() {
   const [pendingReportsBadge, setPendingReportsBadge] = useState<number>(0);
   const [pendingClientOrdersCount, setPendingClientOrdersCount] = useState<number>(0);
   const [pendingReplenishmentCount, setPendingReplenishmentCount] = useState<number>(0);
+  const [pendingTransfersQueueCount, setPendingTransfersQueueCount] = useState<number>(0);
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>(
     getNotificationPermissionStatus()
   );
@@ -198,6 +203,9 @@ export default function AgentDashboard() {
         (r) => r.status === 'en_attente' || r.status === 'en_examen' || r.status === 'approuvee'
       );
       setPendingReplenishmentCount(activeReplenishments.length);
+
+      const trfQueue = await getTransferQueueSnapshot({ agencyId: user.agencyId, isGlobal: false });
+      setPendingTransfersQueueCount(trfQueue.totalUnsynced);
     } catch (err) {
       console.warn('Erreur chargement opérations en cache local :', err);
     } finally {
@@ -210,11 +218,18 @@ export default function AgentDashboard() {
     const handleOffline = () => setIsOnline(false);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    const unsubQueue = subscribeTransferQueue(() => {
+      if (!user) return;
+      void getTransferQueueSnapshot({ agencyId: user.agencyId, isGlobal: false })
+        .then((snap) => setPendingTransfersQueueCount(snap.totalUnsynced))
+        .catch(() => undefined);
+    });
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      unsubQueue();
     };
-  }, []);
+  }, [user?.uid, user?.agencyId]);
 
   useEffect(() => {
     void loadOperations();
@@ -1006,7 +1021,9 @@ export default function AgentDashboard() {
                       ? totalPendingCommandes
                       : mod.id === 'reports' && pendingReportsBadge > 0
                         ? pendingReportsBadge
-                        : undefined;
+                        : mod.id === 'transfers' && pendingTransfersQueueCount > 0
+                          ? pendingTransfersQueueCount
+                          : undefined;
                   return (
                     <button
                       key={mod.id}

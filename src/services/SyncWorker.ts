@@ -62,6 +62,12 @@ import {
   sanitizeAgencyWritePayload,
   toLocalAgencyRecord,
 } from './AgencyDatabaseService';
+import {
+  TRANSFER_MAX_RETRY_ATTEMPTS,
+  computeBackoffDelayMs,
+  isTransientNetworkError,
+  notifyTransferQueueChanged,
+} from './TransferQueueService';
 
 const SYNC_INTERVAL_MS = 10000;
 const MAX_ATTEMPTS = 5;
@@ -75,6 +81,19 @@ async function isPendingDelete(entity: string, entityId: string): Promise<boolea
       .where('status')
       .anyOf('pending', 'processing')
       .filter((item) => item.entity === entity && item.entityId === entityId && item.operation === 'delete')
+      .count();
+    return count > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function hasPendingSyncEntry(entity: string, entityId: string): Promise<boolean> {
+  try {
+    const count = await db.syncQueue
+      .where('status')
+      .anyOf('pending', 'processing', 'failed')
+      .filter((item) => item.entity === entity && item.entityId === entityId)
       .count();
     return count > 0;
   } catch {
@@ -439,6 +458,8 @@ async function pullRemoteDataToLocal(): Promise<void> {
       const remoteData = docSnap.data() as LocalInterAgencyTransfer;
       const id = remoteData.id || docSnap.id;
       if (await isPendingDelete('interAgencyTransfer', id)) continue;
+      // Préserver les transferts modifiés/créés localement en attente ou en erreur de synchro
+      if (await hasPendingSyncEntry('interAgencyTransfer', id)) continue;
 
       const localExisting = await db.interAgencyTransfers.get(id);
       const remoteUpdatedAt = Number(remoteData.updatedAt || 0);
@@ -446,12 +467,13 @@ async function pullRemoteDataToLocal(): Promise<void> {
 
       if (
         !localExisting ||
-        localExisting.syncStatus !== 'pending' ||
+        (localExisting.syncStatus !== 'pending' && localExisting.syncStatus !== 'error') ||
         remoteUpdatedAt > localUpdatedAt
       ) {
         await db.interAgencyTransfers.put({
           ...remoteData,
           id,
+          syncError: null,
           syncStatus: 'synced',
         });
       }
@@ -1201,16 +1223,22 @@ async function syncSingleItem(item: SyncQueueItem): Promise<void> {
     } else {
       const trf = await db.interAgencyTransfers.get(entityId);
       if (!trf) return;
+      const sanitizedPayload = sanitizeForFirestore({
+        ...trf,
+        syncError: null,
+        syncStatus: 'synced',
+      });
       await setDoc(
         doc(firestore, 'interAgencyTransfers', entityId),
         {
-          ...trf,
+          ...sanitizedPayload,
           syncedAt: serverTimestamp(),
           syncStatus: 'synced',
         },
         { merge: true }
       );
       await db.interAgencyTransfers.update(entityId, {
+        syncError: null,
         syncStatus: 'synced',
         updatedAt: Date.now(),
       });
@@ -1676,7 +1704,7 @@ async function syncSingleItem(item: SyncQueueItem): Promise<void> {
   }
 }
 
-export async function processSyncQueue(): Promise<{
+export async function processSyncQueue(options?: { force?: boolean }): Promise<{
   processed: number;
   errors: number;
 }> {
@@ -1685,6 +1713,7 @@ export async function processSyncQueue(): Promise<{
   }
 
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    notifyTransferQueueChanged({ isOnline: false, isSyncing: false });
     return { processed: 0, errors: 0 };
   }
 
@@ -1692,11 +1721,18 @@ export async function processSyncQueue(): Promise<{
     return { processed: 0, errors: 0 };
   }
 
+  const force = Boolean(options?.force);
   isSyncing = true;
   let processed = 0;
   let errors = 0;
+  let lastTransferError: string | null = null;
+  let touchedTransfer = false;
+
+  notifyTransferQueueChanged({ isSyncing: true, isOnline: true });
 
   try {
+    const now = Date.now();
+
     // 1. Récupération des éléments bloqués en 'processing' (coupure inattendue, rechargement)
     const stuckItems = await db.syncQueue
       .where('status')
@@ -1708,7 +1744,7 @@ export async function processSyncQueue(): Promise<{
         await db.syncQueue.update(stuck.id, {
           status: 'pending',
           lastError: stuck.lastError || 'Reprise après interruption inattendue',
-          updatedAt: Date.now(),
+          updatedAt: now,
         });
       }
     }
@@ -1723,16 +1759,32 @@ export async function processSyncQueue(): Promise<{
     const queueMap = new Map<string, SyncQueueItem>();
     for (const item of pendingItems) {
       if (!item.id) continue;
-      if (item.attempts >= MAX_ATTEMPTS && item.status === 'failed') {
+      const maxAttemptsForItem =
+        item.entity === 'interAgencyTransfer' ? TRANSFER_MAX_RETRY_ATTEMPTS : MAX_ATTEMPTS;
+
+      if (item.status === 'failed' && item.errorKind === 'permanent') {
         continue;
       }
+      if (item.attempts >= maxAttemptsForItem && item.status === 'failed' && !force) {
+        continue;
+      }
+      // Respecter le délai de backoff sur connexion instable sauf déclenchement manuel/reconnexion
+      if (
+        !force &&
+        item.status === 'pending' &&
+        typeof item.nextRetryAt === 'number' &&
+        item.nextRetryAt > now
+      ) {
+        continue;
+      }
+
       const key = `${item.entity}:${item.entityId}`;
       const existing = queueMap.get(key);
       if (!existing || (item.id && existing.id && item.id > existing.id)) {
         if (existing && existing.id) {
           await db.syncQueue.update(existing.id, {
             status: 'completed',
-            updatedAt: Date.now(),
+            updatedAt: now,
             lastError: 'Consolidé dans une opération ultérieure',
           });
         }
@@ -1740,48 +1792,94 @@ export async function processSyncQueue(): Promise<{
       } else {
         await db.syncQueue.update(item.id, {
           status: 'completed',
-          updatedAt: Date.now(),
+          updatedAt: now,
           lastError: 'Consolidé dans une opération ultérieure',
         });
       }
     }
 
-    const itemsToProcess = Array.from(queueMap.values());
+    // Prioriser les transferts inter-agences pour profiter rapidement des fenêtres réseau
+    const itemsToProcess = Array.from(queueMap.values()).sort((a, b) => {
+      const aPri = a.entity === 'interAgencyTransfer' ? 0 : 1;
+      const bPri = b.entity === 'interAgencyTransfer' ? 0 : 1;
+      if (aPri !== bPri) return aPri - bPri;
+      return (a.createdAt || 0) - (b.createdAt || 0);
+    });
 
     for (const item of itemsToProcess) {
       if (!item.id) continue;
+      const isTransfer = item.entity === 'interAgencyTransfer';
+      if (isTransfer) {
+        touchedTransfer = true;
+      }
 
+      const attemptAt = Date.now();
       await db.syncQueue.update(item.id, {
         status: 'processing',
-        updatedAt: Date.now(),
+        lastAttemptAt: attemptAt,
+        updatedAt: attemptAt,
       });
+      if (isTransfer) {
+        notifyTransferQueueChanged({ isSyncing: true });
+      }
 
       try {
         await syncSingleItem(item);
         await db.syncQueue.update(item.id, {
           status: 'completed',
+          lastError: null,
+          errorKind: null,
+          nextRetryAt: null,
           updatedAt: Date.now(),
         });
         processed++;
       } catch (err: unknown) {
         errors++;
+        const transient = isTransientNetworkError(err);
+        const maxAttemptsForItem = isTransfer ? TRANSFER_MAX_RETRY_ATTEMPTS : MAX_ATTEMPTS;
         const nextAttempts = (item.attempts || 0) + 1;
-        const willFail = nextAttempts >= MAX_ATTEMPTS;
+        const willFail = !transient || nextAttempts >= maxAttemptsForItem;
         const msg = err instanceof Error ? err.message : 'Erreur inconnue lors de la synchronisation';
+        const nextRetryAt = willFail
+          ? null
+          : Date.now() + computeBackoffDelayMs(nextAttempts, { jitterRatio: 0.2 });
 
         await db.syncQueue.update(item.id, {
           status: willFail ? 'failed' : 'pending',
           attempts: nextAttempts,
           lastError: msg,
+          errorKind: transient ? 'network' : 'permanent',
+          lastAttemptAt: attemptAt,
+          nextRetryAt,
           updatedAt: Date.now(),
         });
+
+        if (isTransfer) {
+          lastTransferError = msg;
+          const localTrf = await db.interAgencyTransfers.get(item.entityId);
+          if (localTrf) {
+            await db.interAgencyTransfers.update(item.entityId, {
+              syncStatus: willFail ? 'error' : 'pending',
+              syncError: msg,
+              updatedAt: localTrf.updatedAt,
+            });
+          }
+        }
       }
     }
     await pullRemoteDataToLocal();
   } catch (globalErr) {
     console.warn('[Ets AMANI SyncWorker] Erreur traitement file :', globalErr);
+    lastTransferError =
+      globalErr instanceof Error ? globalErr.message : 'Erreur de synchronisation réseau';
   } finally {
     isSyncing = false;
+    notifyTransferQueueChanged({
+      isSyncing: false,
+      ...(touchedTransfer || lastTransferError === null ? { lastSyncAt: Date.now() } : {}),
+      lastSyncError: lastTransferError,
+      isOnline: typeof navigator === 'undefined' ? true : navigator.onLine,
+    });
   }
 
   return { processed, errors };
@@ -1800,11 +1898,17 @@ export function startSyncWorker(): () => void {
   void processSyncQueue();
 
   const handleOnline = () => {
-    void processSyncQueue();
+    notifyTransferQueueChanged({ isOnline: true });
+    void processSyncQueue({ force: true });
+  };
+
+  const handleOffline = () => {
+    notifyTransferQueueChanged({ isOnline: false, isSyncing: false });
   };
 
   if (typeof window !== 'undefined') {
     window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
   }
 
   syncIntervalId = setInterval(() => {
@@ -1818,13 +1922,14 @@ export function startSyncWorker(): () => void {
     }
     if (typeof window !== 'undefined') {
       window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
     }
   };
 }
 
-export async function triggerSyncNow(): Promise<{
+export async function triggerSyncNow(options?: { force?: boolean }): Promise<{
   processed: number;
   errors: number;
 }> {
-  return processSyncQueue();
+  return processSyncQueue(options);
 }

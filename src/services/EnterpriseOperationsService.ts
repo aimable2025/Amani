@@ -31,6 +31,10 @@ import {
   reconcileAndPersistAgentStock,
   roundCurrency,
 } from './FinancialLedgerService';
+import {
+  enqueueTransferSync,
+  notifyTransferQueueChanged,
+} from './TransferQueueService';
 
 /* =========================================================
    1. CHAT INTERNE — MESSAGERIE PROFESSIONNELLE
@@ -1143,6 +1147,8 @@ export interface CreateTransferInput {
   currency: 'USD' | 'CDF';
   operatorOrChannel?: string;
   reason: string;
+  /** Clé d'idempotence optionnelle pour éviter les doublons lors de doubles-clics ou réseau instable */
+  idempotencyKey?: string;
 }
 
 export async function initiateInterAgencyTransfer(
@@ -1151,6 +1157,27 @@ export async function initiateInterAgencyTransfer(
 ): Promise<LocalInterAgencyTransfer> {
   if (input.sourceAgencyId === input.targetAgencyId) {
     throw new Error("L'agence source et l'agence destinataire doivent être distinctes.");
+  }
+
+  const normalizedAmount = roundCurrency(Number(input.amount));
+  if (!Number.isFinite(normalizedAmount) || normalizedAmount <= 0) {
+    throw new Error('Le montant du transfert doit être strictement supérieur à 0.');
+  }
+
+  const trimmedReason = input.reason.trim();
+  if (!trimmedReason) {
+    throw new Error('Le motif justificatif du transfert est obligatoire.');
+  }
+
+  // Protection anti-doublon par clé d'idempotence (utile sur connexion lente/instable)
+  const idemKey = input.idempotencyKey?.trim() || null;
+  if (idemKey) {
+    const existingByKey = await db.interAgencyTransfers
+      .filter((t) => t.idempotencyKey === idemKey)
+      .first();
+    if (existingByKey) {
+      return existingByKey;
+    }
   }
 
   const now = Date.now();
@@ -1168,10 +1195,10 @@ export async function initiateInterAgencyTransfer(
     sourceAgencyName: input.sourceAgencyName,
     targetAgencyId: input.targetAgencyId,
     targetAgencyName: input.targetAgencyName,
-    amount: Number(input.amount),
+    amount: normalizedAmount,
     currency: input.currency,
     operatorOrChannel: input.operatorOrChannel?.trim() || 'Caisse / Convoyage Interne',
-    reason: input.reason.trim(),
+    reason: trimmedReason,
     status: isGlobal ? 'valide' : 'en_attente_validation',
     initiatedBy: user.uid,
     initiatedByName: user.displayName || 'Utilisateur',
@@ -1183,22 +1210,20 @@ export async function initiateInterAgencyTransfer(
     receivedByName: null,
     receivedAt: null,
     rejectionReason: null,
+    idempotencyKey: idemKey,
+    syncError: null,
     syncStatus: 'pending',
     createdAt: now,
     updatedAt: now,
   };
 
-  await db.interAgencyTransfers.put(trf);
-  await db.syncQueue.add({
-    entity: 'interAgencyTransfer',
-    entityId: id,
-    operation: 'create',
-    attempts: 0,
-    lastError: null,
-    status: 'pending',
-    createdAt: now,
-    updatedAt: now,
+  // Écriture atomique : un transfert n'est jamais enregistré sans son entrée en file d'attente
+  await db.transaction('rw', db.interAgencyTransfers, db.syncQueue, async () => {
+    await db.interAgencyTransfers.put(trf);
+    await enqueueTransferSync(id, 'create', { idempotencyKey: idemKey, now });
   });
+
+  notifyTransferQueueChanged();
 
   await recordAuditLog({
     action: 'Initiation transfert inter-agences',
@@ -1270,6 +1295,7 @@ export async function updateInterAgencyTransferStatus(
   const now = Date.now();
   const patch: Partial<LocalInterAgencyTransfer> = {
     status: nextStatus,
+    syncError: null,
     syncStatus: 'pending',
     updatedAt: now,
   };
@@ -1291,17 +1317,12 @@ export async function updateInterAgencyTransferStatus(
     ...patch,
   };
 
-  await db.interAgencyTransfers.put(updated);
-  await db.syncQueue.add({
-    entity: 'interAgencyTransfer',
-    entityId: transferId,
-    operation: 'update',
-    attempts: 0,
-    lastError: null,
-    status: 'pending',
-    createdAt: now,
-    updatedAt: now,
+  await db.transaction('rw', db.interAgencyTransfers, db.syncQueue, async () => {
+    await db.interAgencyTransfers.put(updated);
+    await enqueueTransferSync(transferId, 'update', { now });
   });
+
+  notifyTransferQueueChanged();
 
   const amount = roundCurrency(Number(existing.amount) || 0);
   if (amount > 0 && (nextStatus === 'valide' || nextStatus === 'recu')) {
