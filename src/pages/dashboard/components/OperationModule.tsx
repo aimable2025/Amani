@@ -52,6 +52,7 @@ import {
   appendCustomPrecision,
   mergeCheckedItemsWithCustom,
 } from '../../../utils/customFormChoices';
+import ExchangeOperationWizard from '../../../components/exchange/ExchangeOperationWizard';
 import {
   BordereauxSection,
   OperationCustodyModal,
@@ -62,6 +63,8 @@ export type OperationSectionId =
   | 'depot_physique'
   | 'retrait_physique'
   | 'change_virtuel'
+  | 'achat_virtuel'
+  | 'vente_virtuelle'
   | 'change_cash'
   | 'bordereaux'
   | 'historique'
@@ -179,6 +182,16 @@ export default function OperationModule({
         id: 'change_virtuel',
         label: 'Change virtuel',
         icon: ArrowLeftRight,
+      });
+      sections.push({
+        id: 'achat_virtuel',
+        label: 'Achat virtuel',
+        icon: ArrowDownToLine,
+      });
+      sections.push({
+        id: 'vente_virtuelle',
+        label: 'Vente virtuelle',
+        icon: ArrowUpFromLine,
       });
     }
     if (canExecCashFx || canReceiveCash || canSupervise) {
@@ -680,11 +693,15 @@ export default function OperationModule({
     );
   }
 
+  const isExchangeWizardSection =
+    activeSection === 'change_virtuel' ||
+    activeSection === 'achat_virtuel' ||
+    activeSection === 'vente_virtuelle' ||
+    activeSection === 'change_cash';
+
   const isServiceFormSection =
     activeSection === 'depot_physique' ||
-    activeSection === 'retrait_physique' ||
-    activeSection === 'change_virtuel' ||
-    activeSection === 'change_cash';
+    activeSection === 'retrait_physique';
 
   return (
     <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
@@ -764,7 +781,22 @@ export default function OperationModule({
           </div>
         )}
 
-        {/* Formulaires des 4 opérations financières de service */}
+        {/* Assistant 6 étapes pour Change virtuel, Achat/Vente virtuel & Change Cash (marge CDF/USD) */}
+        {isExchangeWizardSection && (
+          <ExchangeOperationWizard
+            initialMechanism={activeSection}
+            user={currentUser}
+            selectedAgencyId={selectedAgencyId}
+            selectedAgencyName={
+              agencies.find((a) => a.id === selectedAgencyId)?.name || currentUser?.agencyId || 'Agence'
+            }
+            onSuccess={async () => {
+              await loadAllData();
+            }}
+          />
+        )}
+
+        {/* Formulaires des opérations de caisse (Dépôt / Retrait physique) */}
         {isServiceFormSection && (
           <form
             onSubmit={(e) => void handleSubmitServiceOperation(e)}
@@ -780,10 +812,6 @@ export default function OperationModule({
                     'Réception de cash au guichet, comptage et envoi vers Mobile Money / compte.'}
                   {activeSection === 'retrait_physique' &&
                     'Réception du transfert virtuel / code et décaissement cash au bénéficiaire.'}
-                  {activeSection === 'change_virtuel' &&
-                    'Conversion ou transfert entre opérateurs virtuels / devises (USD ↔ CDF).'}
-                  {activeSection === 'change_cash' &&
-                    'Change physique direct au guichet (billets contre billets USD ↔ CDF).'}
                 </p>
               </div>
               {agencies.length > 1 && (
@@ -842,63 +870,31 @@ export default function OperationModule({
                 />
               </div>
 
-              {activeSection !== 'change_cash' && (
-                <>
-                  <div>
-                    <SelectWithOther
-                      label="Réseau / Compte utilisé"
-                      value={operatorName}
-                      onChange={setOperatorName}
-                      options={SERVICE_OPERATORS.map((op) => ({ value: op, label: op }))}
-                      mode="free"
-                      otherButtonLabel="+"
-                      otherPlaceholder="Ex. Banque commerciale, Western Union, caisse partenaire..."
-                      helperText="Choisissez un opérateur ou cliquez sur + pour saisir un autre réseau."
-                    />
-                  </div>
+              <div>
+                <SelectWithOther
+                  label="Réseau / Compte utilisé"
+                  value={operatorName}
+                  onChange={setOperatorName}
+                  options={SERVICE_OPERATORS.map((op) => ({ value: op, label: op }))}
+                  mode="free"
+                  otherButtonLabel="+"
+                  otherPlaceholder="Ex. Banque commerciale, Western Union, caisse partenaire..."
+                  helperText="Choisissez un opérateur ou cliquez sur + pour saisir un autre réseau."
+                />
+              </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                      N° Compte / Téléphone opérateur
-                    </label>
-                    <input
-                      type="text"
-                      value={accountNumber}
-                      onChange={(e) => setAccountNumber(e.target.value)}
-                      placeholder="Ex. 081XXXXXXX"
-                      className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-white"
-                    />
-                  </div>
-                </>
-              )}
-
-              {activeSection === 'change_virtuel' && (
-                <>
-                  <div>
-                    <SelectWithOther
-                      label="Réseau / Compte destination"
-                      value={targetOperatorName}
-                      onChange={setTargetOperatorName}
-                      options={SERVICE_OPERATORS.map((op) => ({ value: op, label: op }))}
-                      mode="free"
-                      otherButtonLabel="+"
-                      otherPlaceholder="Nom du réseau ou compte destination..."
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
-                      Compte destination
-                    </label>
-                    <input
-                      type="text"
-                      value={targetAccountNumber}
-                      onChange={(e) => setTargetAccountNumber(e.target.value)}
-                      placeholder="Compte crédité"
-                      className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-white"
-                    />
-                  </div>
-                </>
-              )}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                  N° Compte / Téléphone opérateur
+                </label>
+                <input
+                  type="text"
+                  value={accountNumber}
+                  onChange={(e) => setAccountNumber(e.target.value)}
+                  placeholder="Ex. 081XXXXXXX"
+                  className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-white"
+                />
+              </div>
 
               <div>
                 <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
@@ -985,22 +981,6 @@ export default function OperationModule({
                   />
                 </div>
               </div>
-
-              {(activeSection === 'change_virtuel' || activeSection === 'change_cash') && (
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Taux appliqué
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={exchangeRate}
-                    onChange={(e) => setExchangeRate(e.target.value)}
-                    placeholder="Ex. 2850"
-                    className="min-h-[42px] sm:min-h-0 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs tabular-nums text-slate-900 dark:text-white"
-                  />
-                </div>
-              )}
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
@@ -1191,6 +1171,8 @@ export default function OperationModule({
                   <option value="depot_physique">Dépôt physique</option>
                   <option value="retrait_physique">Retrait physique</option>
                   <option value="change_virtuel">Change virtuel</option>
+                  <option value="achat_virtuel">Achat virtuel</option>
+                  <option value="vente_virtuelle">Vente virtuelle</option>
                   <option value="change_cash">Change Cash</option>
                   <option value="mission_interne">Missions</option>
                 </select>

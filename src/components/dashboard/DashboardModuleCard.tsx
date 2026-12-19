@@ -66,21 +66,28 @@ export default function DashboardModuleCard({
   const isUnavailable = disabled || locked;
   const tileLabel = shortTitle || title;
 
+  const baseCardClasses = [
+    'group relative w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C58B39]/60',
+    isUnavailable
+      ? 'cursor-not-allowed opacity-60'
+      : 'hover:border-[#C58B39]/60 dark:hover:border-[#C58B39]/50 hover:bg-slate-50/70 dark:hover:bg-slate-800/50',
+  ];
+
   if (layout === 'list') {
     const listClasses = [
-      'group flex items-center justify-between gap-3 w-full rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 text-left transition-colors',
-      isUnavailable
-        ? 'cursor-not-allowed opacity-60'
-        : 'hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50/70 dark:hover:bg-slate-800/40',
+      ...baseCardClasses,
+      'flex min-h-[44px] items-center justify-between gap-3 px-3 py-2.5',
       className,
-    ].join(' ');
+    ]
+      .filter(Boolean)
+      .join(' ');
 
     const inner = (
       <>
-        <div className="flex items-center gap-3 min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <div
             className={[
-              'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg',
+              'flex h-8 w-8 shrink-0 items-center justify-center rounded-md',
               variantStyles[variant].icon,
             ].join(' ')}
           >
@@ -91,21 +98,21 @@ export default function DashboardModuleCard({
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate group-hover:text-[#C58B39] transition-colors">
+            <h3 className="truncate text-[13px] font-semibold leading-tight text-slate-900 dark:text-slate-100 group-hover:text-[#C58B39] transition-colors">
               {title}
             </h3>
             {description && (
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+              <p className="mt-0.5 truncate text-[11px] leading-snug text-slate-500 dark:text-slate-400">
                 {description}
               </p>
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex shrink-0 items-center gap-2">
           {badge && (
             <span
               className={[
-                'rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide tabular-nums',
+                'rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide tabular-nums leading-none',
                 badgeToneStyles[badgeTone],
               ].join(' ')}
             >
@@ -113,7 +120,7 @@ export default function DashboardModuleCard({
             </span>
           )}
           {showArrow && !locked && (
-            <ArrowRight className="h-4 w-4 text-slate-400 group-hover:translate-x-0.5 group-hover:text-[#C58B39] transition" />
+            <ArrowRight className="h-4 w-4 text-slate-400 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#C58B39]" />
           )}
         </div>
       </>
@@ -134,60 +141,65 @@ export default function DashboardModuleCard({
     );
   }
 
-  // Mode Tuile Carrée (3 ou 4 colonnes) par défaut
-  const tileClasses = [
-    'group relative flex aspect-square flex-col items-center justify-center text-center w-full rounded-xl border border-slate-200/85 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 sm:p-3.5 lg:p-4 overflow-hidden transition-all duration-150 active:scale-[0.98]',
-    isUnavailable
-      ? 'cursor-not-allowed opacity-60'
-      : 'hover:border-[#C58B39]/60 dark:hover:border-[#C58B39]/50 hover:bg-slate-50/70 dark:hover:bg-slate-800/60',
+  // Compact responsive grid card (tile / detailed)
+  const cardClasses = [
+    ...baseCardClasses,
+    'flex h-full min-h-[48px] items-center p-3 sm:items-stretch',
     className,
-  ].join(' ');
+  ]
+    .filter(Boolean)
+    .join(' ');
 
-  const tileContent = (
-    <>
-      {badge && (
-        <span
-          className={[
-            'absolute top-1.5 right-1.5 sm:top-2.5 sm:right-2.5 rounded px-1.5 py-0.5 text-[9px] sm:text-[10px] font-bold tabular-nums leading-none',
-            badgeToneStyles[badgeTone],
-          ].join(' ')}
-        >
-          {badge}
-        </span>
-      )}
-
+  const cardContent = (
+    <div className="grid w-full grid-cols-[auto_1fr_auto] items-center gap-x-2.5 gap-y-2 sm:grid-cols-[auto_1fr] sm:items-start">
       <div
         className={[
-          'flex h-9 w-9 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl transition-transform duration-150',
+          'flex h-8 w-8 shrink-0 items-center justify-center rounded-md',
           variantStyles[variant].icon,
-          !isUnavailable && 'group-hover:scale-105',
-        ]
-          .filter(Boolean)
-          .join(' ')}
+        ].join(' ')}
       >
         {locked ? (
-          <Lock className="h-4 w-4 sm:h-5 sm:w-5" strokeWidth={2} />
+          <Lock className="h-4 w-4" strokeWidth={2} />
         ) : (
-          <Icon className="h-4 w-4 sm:h-5 sm:w-5" strokeWidth={2} />
+          <Icon className="h-4 w-4" strokeWidth={2} />
         )}
       </div>
 
-      <span className="mt-1.5 sm:mt-2.5 text-[11px] sm:text-xs font-bold leading-tight text-slate-800 dark:text-slate-100 line-clamp-2 group-hover:text-[#C58B39] transition-colors">
-        {tileLabel}
-      </span>
+      <div className="min-w-0 sm:col-span-2 sm:row-start-2">
+        <h3 className="truncate text-[13px] font-semibold leading-tight text-slate-900 dark:text-slate-100 group-hover:text-[#C58B39] transition-colors">
+          {layout === 'detailed' ? title : tileLabel}
+        </h3>
+        {description && (
+          <p className="mt-0.5 line-clamp-1 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+            {description}
+          </p>
+        )}
+      </div>
 
-      {description && (
-        <span className="hidden md:line-clamp-2 mt-1 text-[10px] leading-snug text-slate-500 dark:text-slate-400 max-w-[95%]">
-          {description}
-        </span>
+      {(badge || (showArrow && !locked)) && (
+        <div className="flex shrink-0 items-center gap-1.5 sm:col-start-2 sm:row-start-1 sm:self-center sm:justify-self-end">
+          {badge && (
+            <span
+              className={[
+                'rounded-md px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none whitespace-nowrap',
+                badgeToneStyles[badgeTone],
+              ].join(' ')}
+            >
+              {badge}
+            </span>
+          )}
+          {showArrow && !locked && (
+            <ArrowRight className="h-3.5 w-3.5 text-slate-400 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#C58B39]" />
+          )}
+        </div>
       )}
-    </>
+    </div>
   );
 
   if (isUnavailable || !onClick) {
     return (
-      <div className={tileClasses} aria-disabled={isUnavailable} title={description || title}>
-        {tileContent}
+      <div className={cardClasses} aria-disabled={isUnavailable} title={description || title}>
+        {cardContent}
       </div>
     );
   }
@@ -196,10 +208,10 @@ export default function DashboardModuleCard({
     <button
       type="button"
       onClick={onClick}
-      className={tileClasses}
+      className={cardClasses}
       title={description || title}
     >
-      {tileContent}
+      {cardContent}
     </button>
   );
 }

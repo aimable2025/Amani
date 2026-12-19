@@ -846,7 +846,7 @@ match /systemControls/{controlId} {
 
   allow read: if isSystemAdmin() || isActiveUser();
 
-  allow create, update: if isSystemAdmin() || (isDG() && controlId in ['salarySettings', 'financialThresholds']);
+  allow create, update: if isSystemAdmin() || (isDG() && controlId in ['salarySettings', 'financialThresholds', 'exchangeSettings']);
 
   allow delete: if isSystemAdmin();
 }
@@ -1697,12 +1697,34 @@ match /operations/{operationId} {
       &&
       resource.data.get('workflowState', '') != 'annulee'
       &&
+      resource.data.get('exchangeWorkflowStatus', '') != 'terminee'
+      &&
       (
         request.resource.data.get('workflowState', '') != 'cloturee'
         ||
         (
           hasPermission('op.supervise_validate')
           && resource.data.get('executedByUid', null) != request.auth.uid
+        )
+      )
+      &&
+      (
+        // Si les conditions financières changent après un accord client, le consentement DOIT être invalidé
+        resource.data.get('consentStatus', '') != 'accepte'
+        ||
+        (
+          request.resource.data.get('amountSent', null) == resource.data.get('amountSent', null)
+          && request.resource.data.get('exchangeRate', null) == resource.data.get('exchangeRate', null)
+          && request.resource.data.get('commissionRate', null) == resource.data.get('commissionRate', null)
+          && request.resource.data.get('commissionAmount', null) == resource.data.get('commissionAmount', null)
+          && request.resource.data.get('commissionMode', null) == resource.data.get('commissionMode', null)
+          && request.resource.data.get('purchaseRate', null) == resource.data.get('purchaseRate', null)
+          && request.resource.data.get('sellingRate', null) == resource.data.get('sellingRate', null)
+        )
+        ||
+        (
+          request.resource.data.get('consentStatus', '') == 'invalide'
+          && request.resource.data.get('exchangeWorkflowStatus', '') == 'en_attente_consentement'
         )
       )
       &&
@@ -1719,7 +1741,92 @@ match /operations/{operationId} {
           request.resource.data.get('currency', null) == resource.data.get('currency', null)
         )
       )
+    )
+    ||
+    (
+      // Client / Abonné : uniquement accepter/refuser les conditions ou déclarer son paiement sur sa propre opération ouverte
+      (isClient() || isAbonne())
+      &&
+      (
+        resource.data.get('clientUid', null) == request.auth.uid
+        || resource.data.get('requestedByUid', null) == request.auth.uid
+      )
+      &&
+      resource.data.get('workflowState', '') != 'cloturee'
+      &&
+      resource.data.get('workflowState', '') != 'annulee'
+      &&
+      resource.data.get('exchangeWorkflowStatus', '') != 'terminee'
+      &&
+      request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        'consentStatus',
+        'consentSnapshot',
+        'exchangeWorkflowStatus',
+        'workflowState',
+        'status',
+        'paymentStatus',
+        'paymentDeclaredAt',
+        'paymentDeclaredByUid',
+        'paymentDeclaredByName',
+        'paymentDeclaredRef',
+        'stepHistory',
+        'updatedAt',
+        'syncStatus'
+      ])
+      &&
+      request.resource.data.get('paymentStatus', resource.data.get('paymentStatus', 'en_attente')) in ['en_attente', 'declare']
+      &&
+      request.resource.data.get('consentStatus', resource.data.get('consentStatus', 'en_attente')) in ['en_attente', 'accepte', 'refuse', 'invalide']
     );
+
+  allow delete: if isSystemAdmin() || isDG();
+}
+
+/* =========================================================
+   TAUX DE CHANGE OFFICIELS & POLITIQUES DE COMMISSIONS DG
+   ========================================================= */
+
+match /exchangeRates/{rateId} {
+  // Visibles par tous les utilisateurs actifs (DG, Admin Système, Admin Agence, Agents, Clients, Abonnés)
+  allow read: if isSystemAdmin() || isActiveUser();
+
+  allow create: if (isSystemAdmin() || isDG() || hasPermission('op.manage_exchange_rates'))
+    && request.resource.data.get('scope', '') in ['global', 'agence']
+    && request.resource.data.get('purchaseRate', 0) is number
+    && request.resource.data.get('purchaseRate', 0) > 0
+    && request.resource.data.get('sellingRate', 0) is number
+    && request.resource.data.get('sellingRate', 0) > 0
+    && request.resource.data.get('effectiveFrom', 0) is number
+    && request.resource.data.get('isActive', false) is bool
+    && (
+      request.resource.data.get('scope', '') == 'global'
+      || request.resource.data.get('agencyId', null) is string
+    );
+
+  allow update: if (isSystemAdmin() || isDG() || hasPermission('op.manage_exchange_rates'))
+    && request.resource.data.get('scope', '') == resource.data.get('scope', '')
+    && request.resource.data.get('agencyId', null) == resource.data.get('agencyId', null)
+    && request.resource.data.get('purchaseRate', 0) is number
+    && request.resource.data.get('purchaseRate', 0) > 0
+    && request.resource.data.get('sellingRate', 0) is number
+    && request.resource.data.get('sellingRate', 0) > 0;
+
+  // Historique préservé : pas de suppression hors Admin Système
+  allow delete: if isSystemAdmin();
+}
+
+match /exchangePolicies/{policyId} {
+  // Lecture réservée au personnel interne actif
+  allow read: if isSystemAdmin() || isDG() || isAdministrateurAgence() || isAgent();
+
+  allow create, update: if (isSystemAdmin() || isDG() || hasPermission('op.manage_exchange_rates'))
+    && request.resource.data.get('scope', '') in ['global', 'agence']
+    && request.resource.data.get('maxRate', -1) is number
+    && request.resource.data.get('maxRate', -1) >= 0
+    && request.resource.data.get('maxRate', 100) < 100
+    && request.resource.data.get('defaultRate', -1) is number
+    && request.resource.data.get('defaultRate', -1) >= 0
+    && request.resource.data.get('defaultRate', 100) <= request.resource.data.get('maxRate', 0);
 
   allow delete: if isSystemAdmin() || isDG();
 }

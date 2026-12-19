@@ -52,7 +52,16 @@ export interface RecordAgentTransactionInput {
   feeAmount?: number;
   feeMode?: FinancialTransaction['feeMode'];
   commissionAmount?: number;
-  /** Requis uniquement pour change_devise */
+  /** Requis pour change_devise / change virtuel */
+  exchangeMechanism?: FinancialTransaction['exchangeMechanism'];
+  sourceNetwork?: string | null;
+  destinationNetwork?: string | null;
+  commissionRate?: number | null;
+  commissionMode?: FinancialTransaction['commissionMode'];
+  purchaseRate?: number | null;
+  sellingRate?: number | null;
+  unitMargin?: number | null;
+  totalProfit?: number | null;
   targetCurrency?: CurrencyCode | null;
   targetAmount?: number | null;
   exchangeRate?: number | null;
@@ -90,6 +99,15 @@ export async function recordAgentTransaction(
     currency,
     feeMode = 'cash_encaisse',
     commissionAmount = 0,
+    exchangeMechanism = null,
+    sourceNetwork = null,
+    destinationNetwork = null,
+    commissionRate = null,
+    commissionMode = null,
+    purchaseRate = null,
+    sellingRate = null,
+    unitMargin = null,
+    totalProfit = null,
     targetCurrency = null,
     targetAmount = null,
     exchangeRate = null,
@@ -197,34 +215,52 @@ export async function recordAgentTransaction(
     virtualCreditDelta = feeMode === 'cash_encaisse' ? 0 : amount;
     feeDelta = amount;
   } else if (transactionType === 'change_devise') {
-    if (!targetCurrency || targetCurrency === currency) {
-      throw new Error('Veuillez sélectionner deux devises distinctes (USD et CDF) pour un change.');
+    const isSameCurrencyCrossNetwork =
+      (!targetCurrency || targetCurrency === currency) &&
+      fxExecutionChannel === 'virtuel_contre_virtuel' &&
+      Boolean(sourceNetwork && destinationNetwork && sourceNetwork !== destinationNetwork);
+
+    if (!isSameCurrencyCrossNetwork && (!targetCurrency || targetCurrency === currency)) {
+      throw new Error(
+        'Veuillez sélectionner deux devises distinctes (USD et CDF) ou deux réseaux Mobile Money différents pour un change.'
+      );
     }
-    const tAmount = roundCurrency(targetAmount ?? 0);
+    const tAmount = roundCurrency(targetAmount ?? amount);
     if (tAmount <= 0) {
       throw new Error('Le montant remis dans la devise cible doit être strictement positif.');
     }
-    targetStock = await getOrCreateLocalAgentStock({
-      agentId: agent.uid,
-      agentName: agent.displayName,
-      agencyId: agent.agencyId ?? null,
-      agencyName,
-      currency: targetCurrency,
-    });
 
-    // L'agent reçoit `amount` en `currency` et remet `tAmount` en `targetCurrency`
-    if (fxExecutionChannel === 'virtuel_contre_cash') {
-      virtualCreditDelta = amount;
-      targetPhysicalCashDelta = -tAmount;
-    } else if (fxExecutionChannel === 'cash_contre_virtuel') {
-      physicalCashDelta = roundCurrency(amount + (feeMode === 'cash_encaisse' ? feeAmount : 0));
-      targetVirtualCreditDelta = -tAmount;
+    if (isSameCurrencyCrossNetwork) {
+      // Change virtuel même devise entre réseaux distincts : entrée sur réseau source, sortie sur réseau cible
+      virtualCreditDelta = roundCurrency(amount - tAmount);
+      physicalCashDelta = feeMode === 'cash_encaisse' ? feeAmount : 0;
+      fxNetDelta = roundCurrency(virtualCreditDelta);
     } else {
-      physicalCashDelta = roundCurrency(amount + (feeMode === 'cash_encaisse' ? feeAmount : 0));
-      targetPhysicalCashDelta = -tAmount;
+      targetStock = await getOrCreateLocalAgentStock({
+        agentId: agent.uid,
+        agentName: agent.displayName,
+        agencyId: agent.agencyId ?? null,
+        agencyName,
+        currency: targetCurrency!,
+      });
+
+      // L'agent reçoit `amount` en `currency` et remet `tAmount` en `targetCurrency`
+      if (fxExecutionChannel === 'virtuel_contre_cash') {
+        virtualCreditDelta = amount;
+        targetPhysicalCashDelta = -tAmount;
+      } else if (fxExecutionChannel === 'cash_contre_virtuel') {
+        physicalCashDelta = roundCurrency(amount + (feeMode === 'cash_encaisse' ? feeAmount : 0));
+        targetVirtualCreditDelta = -tAmount;
+      } else if (fxExecutionChannel === 'virtuel_contre_virtuel') {
+        virtualCreditDelta = amount;
+        targetVirtualCreditDelta = -tAmount;
+      } else {
+        physicalCashDelta = roundCurrency(amount + (feeMode === 'cash_encaisse' ? feeAmount : 0));
+        targetPhysicalCashDelta = -tAmount;
+      }
+      fxNetDelta = roundCurrency(physicalCashDelta + virtualCreditDelta - feeDelta);
+      targetFxNetDelta = roundCurrency(targetPhysicalCashDelta + targetVirtualCreditDelta);
     }
-    fxNetDelta = roundCurrency(physicalCashDelta + virtualCreditDelta - feeDelta);
-    targetFxNetDelta = roundCurrency(targetPhysicalCashDelta + targetVirtualCreditDelta);
   }
 
   // Vérification bloquante des stocks disponibles AVANT écriture
@@ -294,6 +330,15 @@ export async function recordAgentTransaction(
     feeAmount,
     feeMode,
     commissionAmount: commAmount,
+    exchangeMechanism: exchangeMechanism ?? null,
+    sourceNetwork: sourceNetwork ?? null,
+    destinationNetwork: destinationNetwork ?? null,
+    commissionRate: commissionRate ?? null,
+    commissionMode: commissionMode ?? null,
+    purchaseRate: purchaseRate ?? null,
+    sellingRate: sellingRate ?? null,
+    unitMargin: unitMargin ?? null,
+    totalProfit: totalProfit ?? null,
     targetCurrency: targetCurrency ?? null,
     targetAmount: targetAmount ? roundCurrency(targetAmount) : null,
     exchangeRate: exchangeRate ?? null,

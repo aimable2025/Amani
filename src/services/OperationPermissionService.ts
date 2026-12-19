@@ -119,6 +119,64 @@ export function hasAnyOperationPermission(
   return permissions.some((p) => effective.has(p));
 }
 
+/**
+ * Vérifie une permission granulaire dédiée au module Change / Taux DG / Paiements.
+ * Séparée des 17 permissions opérationnelles historiques pour préserver la compatibilité.
+ * Jamais attribuée automatiquement à un agent simple ou polyvalent.
+ */
+export function hasExchangePermission(
+  user: Pick<
+    AppUser,
+    'uid' | 'role' | 'status' | 'isApproved' | 'function' | 'permissions' | 'multiServiceEnabled'
+  > | null | undefined,
+  permission: import('../types/exchange').ExchangePermissionKey,
+): boolean {
+  if (!user) return false;
+  const isSuspendedOrRejected =
+    user.status === 'suspended' ||
+    user.status === 'disabled' ||
+    user.status === 'rejected';
+  if (isSuspendedOrRejected || user.isApproved !== true) return false;
+
+  const normalizedRole = (user.role || '').trim().toLowerCase() as UserRole;
+  if (
+    normalizedRole === 'directeur_general' ||
+    normalizedRole === 'administrateur_systeme'
+  ) {
+    return true;
+  }
+
+  if (normalizedRole === 'client' || normalizedRole === 'abonne') {
+    return false;
+  }
+
+  const rawPerms = Array.isArray(user.permissions) ? user.permissions : [];
+  if (permission === 'op.manage_exchange_rates') {
+    // Seuls DG / Admin Système (ou permission explicite accordée par DG) gèrent les taux globaux.
+    return rawPerms.includes('op.manage_exchange_rates');
+  }
+  if (normalizedRole === 'administrateur_agence' && rawPerms.includes('*')) {
+    return true;
+  }
+  return rawPerms.includes(permission);
+}
+
+export function assertExchangePermission(
+  user: Pick<
+    AppUser,
+    'uid' | 'role' | 'status' | 'isApproved' | 'function' | 'permissions' | 'multiServiceEnabled'
+  > | null | undefined,
+  permission: import('../types/exchange').ExchangePermissionKey,
+  customMessage?: string,
+): void {
+  if (!hasExchangePermission(user, permission)) {
+    throw new Error(
+      customMessage ||
+        `Permission refusée : l'autorisation "${permission}" est requise pour cette action.`,
+    );
+  }
+}
+
 export function getOperationPermissionLabel(permission: OperationPermissionKey): string {
   return (
     OPERATION_PERMISSION_DEFINITIONS.find((d) => d.key === permission)?.label || permission

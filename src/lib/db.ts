@@ -22,6 +22,11 @@ import type {
   ReconciliationRecord,
   ReplenishmentRequest,
 } from '../types/financialSupervision';
+import type {
+  ExchangeCommissionPolicy,
+  ExchangeRateRecord,
+  ExchangeRateSnapshot,
+} from '../types/exchange';
 
 /**
  * Enregistrement utilisateur structuré dans la base locale Dexie (miroir de /users/{uid}).
@@ -157,6 +162,8 @@ export interface SyncQueueItem {
     | 'bordereau'
     | 'cashSession'
     | 'auditLog'
+    | 'exchangeRate'
+    | 'exchangePolicy'
     | 'user'
     | 'agency';
   entityId: string;
@@ -599,6 +606,8 @@ export interface LocalBroadcast {
   authorId: string;
   authorName: string;
   authorRole: string;
+  kind?: 'announcement' | 'exchange_rate';
+  rateSnapshot?: ExchangeRateSnapshot | null;
   syncStatus: 'local' | 'pending' | 'synced' | 'error';
   createdAt: number;
   updatedAt: number;
@@ -876,6 +885,8 @@ export class EtsAmaniDatabase extends Dexie {
   agencies!: Table<LocalAgencyRecord, string>;
   cashSessions!: Table<LocalCashSession, string>;
   auditLogs!: Table<LocalAuditLogRecord, string>;
+  exchangeRates!: Table<ExchangeRateRecord, string>;
+  exchangePolicies!: Table<ExchangeCommissionPolicy, string>;
 
   constructor() {
     super('EtsAmaniDB');
@@ -1334,6 +1345,75 @@ export class EtsAmaniDatabase extends Dexie {
         'id, reference, agencyId, cashierUid, currency, status, openedAt, closedAt, syncStatus, createdAt, updatedAt',
       auditLogs:
         'id, category, severity, actorUid, agencyId, timestamp, syncStatus',
+    });
+
+    this.version(13).stores({
+      billetages:
+        'id, userId, agencyId, type, currency, status, syncStatus, transactionId, createdAt, updatedAt',
+      billetageDenominations:
+        '++id, billetageId, currency, denomination, createdAt, updatedAt',
+      syncQueue:
+        '++id, entity, entityId, operation, status, createdAt, updatedAt',
+      operations:
+        'id, operationNumber, agencyId, status, workflowState, serviceCategory, priority, type, createdBy, executedByUid, bordereauId, exchangeWorkflowStatus, consentStatus, paymentStatus, deliveryStatus, createdAt, updatedAt, syncStatus',
+      operationAssignments:
+        'id, operationId, agencyId, agentId, status, createdAt, updatedAt, syncStatus',
+      bordereaux:
+        'id, bordereauNumber, agencyId, type, status, preparedByUid, transmittedByUid, receivedByUid, syncStatus, createdAt, updatedAt',
+      internalNumbers:
+        'id, phoneNumber, operator, agencyId, assignedUserId, status, monitoringEnabled, createdAt, updatedAt',
+      smsOperations:
+        'id, internalNumberId, agencyId, operator, sender, transactionReference, amount, transactionType, operationDate, receivedAt, status, syncStatus, createdAt, updatedAt',
+      smsSyncQueue:
+        '++id, smsOperationId, operation, status, attempts, nextAttemptAt, lastAttemptAt, createdAt, updatedAt',
+      reports:
+        'id, reference, type, period, agencyId, status, createdBy, syncStatus, createdAt, updatedAt',
+      chatMessages:
+        'id, channelType, channelId, agencyId, senderId, recipientId, syncStatus, createdAt, updatedAt',
+      broadcasts:
+        'id, severity, scope, agencyId, authorId, kind, syncStatus, createdAt, updatedAt',
+      debts:
+        'id, reference, category, agencyId, currency, status, dueDate, syncStatus, createdAt, updatedAt',
+      interAgencyTransfers:
+        'id, reference, transferType, sourceAgencyId, targetAgencyId, currency, status, syncStatus, createdAt, updatedAt',
+      salaries:
+        'id, &periodKey, reference, agentId, agencyId, year, month, status, designatedPayerId, designatedPayerService, syncStatus, createdAt, updatedAt',
+      salaryClaims:
+        'id, reference, salaryId, periodKey, agentId, agencyId, status, syncStatus, createdAt, updatedAt',
+      salaryAdvances:
+        'id, reference, agentId, agencyId, status, dgDecision, designatedPayerId, designatedPayerService, syncStatus, createdAt, updatedAt',
+      clientOrders:
+        'id, reference, category, transactionType, authorUid, authorRole, agencyId, assignedAgentId, status, priority, syncStatus, createdAt, updatedAt',
+      agentFundStocks:
+        'id, agentId, agencyId, currency, status, syncStatus, recalculatedAt, updatedAt',
+      financialLedger:
+        'id, &idempotencyKey, reference, operationCategory, agentId, agencyId, currency, linkedTransactionId, linkedSmsOperationId, syncLifecycle, syncStatus, createdAt, updatedAt',
+      financialTransactions:
+        'id, &idempotencyKey, reference, externalOperatorRef, transactionType, agentId, agencyId, operator, internalNumberId, currency, reconciliationStatus, linkedSmsOperationId, status, syncLifecycle, syncStatus, createdAt, updatedAt',
+      replenishmentRequests:
+        'id, &idempotencyKey, reference, agentId, agencyId, requestType, currency, status, urgency, reviewedByUid, syncStatus, createdAt, updatedAt',
+      cashHandovers:
+        'id, &idempotencyKey, reference, direction, agentId, agencyId, currency, status, initiatedByUid, confirmedByUid, syncStatus, createdAt, updatedAt',
+      reconciliationRecords:
+        'id, smsOperationId, financialTransactionId, agentId, agencyId, status, currency, createdAt, updatedAt',
+      financialAnomalies:
+        'id, reference, dedupKey, anomalyType, severity, status, agentId, agencyId, linkedTransactionId, linkedSmsOperationId, linkedInventoryId, createdAt, updatedAt',
+      physicalInventories:
+        'id, reference, controlType, agentId, agencyId, status, immutableLocked, requestedByUid, requestedAt, createdAt, updatedAt',
+      financialDelegations:
+        'id, delegateUid, agencyId, grantedByUid, status, expiresAt, createdAt, updatedAt',
+      users:
+        'uid, email, phone, role, category, function, agencyId, status, isApproved, registrationStatus, syncStatus, createdAt, updatedAt',
+      agencies:
+        'id, code, name, city, country, managerId, status, syncStatus, createdAt, updatedAt',
+      cashSessions:
+        'id, reference, agencyId, cashierUid, currency, status, openedAt, closedAt, syncStatus, createdAt, updatedAt',
+      auditLogs:
+        'id, category, severity, actorUid, agencyId, timestamp, syncStatus',
+      exchangeRates:
+        'id, scope, agencyId, isActive, effectiveFrom, effectiveUntil, syncStatus, createdAt, updatedAt',
+      exchangePolicies:
+        'id, scope, agencyId, operationType, relationType, currency, syncStatus, createdAt, updatedAt',
     });
   }
 }

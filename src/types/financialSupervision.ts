@@ -188,11 +188,25 @@ export interface FinancialTransaction {
   feeAmount: number;
   feeMode?: 'cash_encaisse' | 'inclus_montant' | 'aucun';
   commissionAmount: number;
-  /** Pour change_devise uniquement */
+  /** Pour change_devise et opérations de change virtuel */
+  exchangeMechanism?: 'change_virtuel' | 'achat_virtuel' | 'vente_virtuelle' | 'change_cash' | null;
+  sourceNetwork?: string | null;
+  destinationNetwork?: string | null;
+  commissionRate?: number | null;
+  commissionMode?: 'deduit_du_montant' | 'ajoute_a_payer' | null;
+  purchaseRate?: number | null;
+  sellingRate?: number | null;
+  unitMargin?: number | null;
+  totalProfit?: number | null;
   targetCurrency?: CurrencyCode | null;
   targetAmount?: number | null;
   exchangeRate?: number | null;
-  fxExecutionChannel?: 'cash_contre_cash' | 'virtuel_contre_cash' | 'cash_contre_virtuel' | null;
+  fxExecutionChannel?:
+    | 'cash_contre_cash'
+    | 'virtuel_contre_cash'
+    | 'cash_contre_virtuel'
+    | 'virtuel_contre_virtuel'
+    | null;
   physicalCashDelta: number;
   virtualCreditDelta: number;
   targetPhysicalCashDelta?: number;

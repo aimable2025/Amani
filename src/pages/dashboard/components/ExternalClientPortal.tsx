@@ -24,6 +24,7 @@ import type { Operation } from '../../../types/operation';
 import UserAvatar from '../../../components/common/UserAvatar';
 import ActorBadge from '../../../components/common/ActorBadge';
 import OfficialLogo from '../../../components/common/OfficialLogo';
+import ExchangeRatesPanel from '../../../components/exchange/ExchangeRatesPanel';
 import { formatCompactUserName } from '../../../utils/userNameFormat';
 import type { CommandeSectionId } from './CommandeModule';
 
@@ -336,6 +337,9 @@ export default function ExternalClientPortal({
           )}
         </div>
       </section>
+
+      {/* Taux de change officiels publiés par la Direction Générale */}
+      <ExchangeRatesPanel user={user} compact />
 
       {/* 2. SUIVI CHRONOLOGIQUE SIMPLE DES DEMANDES EN COURS */}
       <section className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 space-y-4">

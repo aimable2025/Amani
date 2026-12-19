@@ -244,11 +244,15 @@
         "type": { "type": "string", "maxLength": 40 },
         "serviceCategory": {
           "type": "string",
-          "enum": ["depot_physique", "retrait_physique", "change_virtuel", "change_cash", "mission_interne"]
+          "enum": ["depot_physique", "retrait_physique", "change_virtuel", "achat_virtuel", "vente_virtuelle", "change_cash", "mission_interne"]
         },
         "workflowState": {
           "type": "string",
           "enum": ["en_attente", "recu_et_compte", "en_execution", "executee", "remise_confirmee", "cloturee", "en_litige", "annulee"]
+        },
+        "exchangeWorkflowStatus": {
+          "type": "string",
+          "enum": ["brouillon", "en_attente_consentement", "acceptee_client", "en_attente_paiement", "paiement_declare", "paiement_confirme", "en_cours_execution", "montant_remis_credite", "terminee", "refusee", "annulee", "en_litige"]
         },
         "title": { "type": "string", "maxLength": 200 },
         "agencyId": { "type": "string", "maxLength": 128 },
@@ -257,7 +261,24 @@
         "sentCurrency": { "type": "string", "enum": ["USD", "CDF"] },
         "amountReceived": { "type": "number" },
         "receivedCurrency": { "type": "string", "enum": ["USD", "CDF"] },
+        "sourceNetwork": { "type": "string", "maxLength": 80 },
+        "destinationNetwork": { "type": "string", "maxLength": 80 },
+        "exchangeRate": { "type": "number" },
+        "commissionRate": { "type": "number" },
         "commissionAmount": { "type": "number" },
+        "commissionMode": { "type": "string", "enum": ["deduit_du_montant", "ajoute_a_payer"] },
+        "netAmount": { "type": "number" },
+        "amountToPay": { "type": "number" },
+        "amountToReceive": { "type": "number" },
+        "purchaseRate": { "type": "number" },
+        "sellingRate": { "type": "number" },
+        "unitMargin": { "type": "number" },
+        "totalProfit": { "type": "number" },
+        "consentStatus": { "type": "string", "enum": ["non_requis", "en_attente", "accepte", "refuse", "invalide"] },
+        "paymentStatus": { "type": "string", "enum": ["en_attente", "declare", "confirme", "rejete"] },
+        "deliveryStatus": { "type": "string", "enum": ["en_attente", "en_cours", "remis_credite", "echoue"] },
+        "conditionsFingerprint": { "type": "string", "maxLength": 64 },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
         "operatorName": { "type": "string", "maxLength": 80 },
         "accountNumber": { "type": "string", "maxLength": 128 },
         "requestedByUid": { "type": "string", "maxLength": 128 },
@@ -283,7 +304,7 @@
         "id": { "type": "string", "maxLength": 160 },
         "bordereauNumber": { "type": "string", "maxLength": 64 },
         "agencyId": { "type": "string", "maxLength": 128 },
-        "type": { "type": "string", "enum": ["depot_physique", "retrait_physique", "change_virtuel", "change_cash", "mixte"] },
+        "type": { "type": "string", "enum": ["depot_physique", "retrait_physique", "change_virtuel", "achat_virtuel", "vente_virtuelle", "change_cash", "mixte"] },
         "currency": { "type": "string", "enum": ["USD", "CDF", "MIXTE"] },
         "totalAmountUSD": { "type": "number" },
         "totalAmountCDF": { "type": "number" },
@@ -293,6 +314,45 @@
         "receivedByUid": { "type": "string", "maxLength": 128 }
       },
       "required": ["id", "bordereauNumber", "agencyId", "type", "status", "preparedByUid"]
+    },
+    "ExchangeRate": {
+      "title": "ExchangeRate",
+      "description": "Taux officiel d'achat et de vente USD/CDF publié par la Direction Générale (global ou spécifique à une agence) avec historique de versions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "scope": { "type": "string", "enum": ["global", "agence"] },
+        "agencyId": { "type": "string", "maxLength": 128 },
+        "purchaseRate": { "type": "number" },
+        "sellingRate": { "type": "number" },
+        "effectiveFrom": { "type": "number" },
+        "effectiveUntil": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "version": { "type": "number" },
+        "publishedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "scope", "purchaseRate", "sellingRate", "effectiveFrom", "isActive", "publishedByUid"]
+    },
+    "ExchangePolicy": {
+      "title": "ExchangePolicy",
+      "description": "Politique DG des commissions autorisées (%), plafonds, modes de prélèvement et bornes de marge commerciale (CDF/USD).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "scope": { "type": "string", "enum": ["global", "agence"] },
+        "agencyId": { "type": "string", "maxLength": 128 },
+        "operationType": { "type": "string", "enum": ["change_virtuel", "achat_virtuel", "vente_virtuelle", "change_cash"] },
+        "relationType": { "type": "string", "enum": ["agent_client", "agent_agent", "tous"] },
+        "maxRate": { "type": "number" },
+        "defaultRate": { "type": "number" },
+        "allowZeroCommission": { "type": "boolean" },
+        "allowCustomRate": { "type": "boolean" },
+        "defaultChargeMode": { "type": "string", "enum": ["deduit_du_montant", "ajoute_a_payer"] },
+        "minMarginCdf": { "type": "number" },
+        "allowNegativeMargin": { "type": "boolean" },
+        "updatedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "scope", "operationType", "maxRate", "defaultRate", "allowZeroCommission", "allowCustomRate", "updatedByUid"]
     }
   },
   "firestore": {
@@ -339,6 +399,14 @@
     "/bordereaux/{bordereauId}": {
       "schema": { "$ref": "#/entities/Bordereau" },
       "description": "Bordereaux opérationnels d'encaissement, de remise et de transmission."
+    },
+    "/exchangeRates/{rateId}": {
+      "schema": { "$ref": "#/entities/ExchangeRate" },
+      "description": "Taux officiels USD/CDF publiés par la DG (globaux ou par agence)."
+    },
+    "/exchangePolicies/{policyId}": {
+      "schema": { "$ref": "#/entities/ExchangePolicy" },
+      "description": "Politiques DG de commissions (%) et bornes de marge commerciale (CDF/USD)."
     }
   }
 }

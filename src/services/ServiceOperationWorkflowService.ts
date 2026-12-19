@@ -11,12 +11,23 @@ import type {
   ServiceWorkflowState,
 } from '../types/operation';
 import type { OperationPermissionKey } from '../types/operationPermissions';
+import type {
+  CommissionChargeMode,
+  ExchangeConsentSnapshot,
+  ExchangeConsentStatus,
+  ExchangeMechanismType,
+  ExchangeRateSnapshot,
+  ExchangeRelationType,
+  ExchangeWorkflowStatus,
+} from '../types/exchange';
 import { recordAgentTransaction } from './AgentTransactionService';
 import { assertAgencyIsOperational } from './AgencyDatabaseService';
 import { recordAuditLog } from './AuditService';
+import { computeConditionsFingerprint, calculateExchangeOperation } from './ExchangeCalculationService';
 import { getFinancialThresholds } from './FinancialLedgerService';
 import {
   assertOperationPermission,
+  hasExchangePermission,
   hasOperationPermission,
   resolveEffectiveOperationPermissions,
 } from './OperationPermissionService';
@@ -36,6 +47,10 @@ function categoryCodePrefix(category: ServiceOperationCategory): string {
       return 'RET';
     case 'change_virtuel':
       return 'CHV';
+    case 'achat_virtuel':
+      return 'ACV';
+    case 'vente_virtuelle':
+      return 'VNV';
     case 'change_cash':
       return 'CHC';
     default:
@@ -63,6 +78,8 @@ function mapCategoryToOperationType(category: ServiceOperationCategory): Operati
     case 'retrait_physique':
       return 'retrait';
     case 'change_virtuel':
+    case 'achat_virtuel':
+    case 'vente_virtuelle':
     case 'change_cash':
       return 'transfert';
     default:
@@ -78,6 +95,10 @@ export function getServiceCategoryLabel(category?: ServiceOperationCategory): st
       return 'Retrait physique';
     case 'change_virtuel':
       return 'Change virtuel';
+    case 'achat_virtuel':
+      return 'Achat virtuel';
+    case 'vente_virtuelle':
+      return 'Vente virtuelle';
     case 'change_cash':
       return 'Change Cash';
     case 'mission_interne':
@@ -148,6 +169,8 @@ function getRequiredExecutionPermission(category: ServiceOperationCategory): Ope
     case 'retrait_physique':
       return 'op.execute_withdrawal';
     case 'change_virtuel':
+    case 'achat_virtuel':
+    case 'vente_virtuelle':
       return 'op.execute_virtual_exchange';
     case 'change_cash':
       return 'op.execute_cash_exchange';
@@ -218,9 +241,26 @@ export interface CreateServiceOperationInput {
   amountReceived?: number;
   receivedCurrency?: 'USD' | 'CDF';
   exchangeRate?: number | null;
+  exchangeRateAppliedKind?: 'achat' | 'vente' | 'aucun' | 'manuel' | null;
+  commissionRate?: number | null;
   commissionAmount?: number;
   commissionCurrency?: 'USD' | 'CDF';
-  feeMode?: 'cash_encaisse' | 'deduit_du_montant' | 'exonere';
+  commissionMode?: CommissionChargeMode | null;
+  feeMode?: 'cash_encaisse' | 'deduit_du_montant' | 'ajoute_a_payer' | 'exonere';
+  netAmount?: number | null;
+  amountToPay?: number | null;
+  amountToReceive?: number | null;
+  relationType?: ExchangeRelationType | null;
+  purchaseRate?: number | null;
+  sellingRate?: number | null;
+  unitMargin?: number | null;
+  totalProfit?: number | null;
+  marginOutcome?: 'benefice' | 'nul' | 'perte' | null;
+  rateSnapshot?: ExchangeRateSnapshot | null;
+  requireClientConsent?: boolean;
+  consentStatus?: ExchangeConsentStatus | null;
+  conditionsFingerprint?: string | null;
+  idempotencyKey?: string | null;
 
   operatorName?: string;
   internalNumberId?: string | null;
@@ -262,6 +302,8 @@ function mapCategoryToFinancialTxType(
     case 'retrait_physique':
       return 'retrait_client';
     case 'change_virtuel':
+    case 'achat_virtuel':
+    case 'vente_virtuelle':
     case 'change_cash':
       return 'change_devise';
     default:
@@ -282,6 +324,16 @@ export async function createServiceOperation(
   input: CreateServiceOperationInput,
   actor: AppUser,
 ): Promise<ServiceOperationExecutionOutcome> {
+  // Protection anti-doublon par idempotencyKey
+  if (input.idempotencyKey) {
+    const existingByKey = await db.operations
+      .filter((op) => op.idempotencyKey === input.idempotencyKey)
+      .first();
+    if (existingByKey) {
+      return { operation: existingByKey, linkedTransaction: null, stockWarning: null };
+    }
+  }
+
   assertCanInitiateServiceOperation(actor, input.serviceCategory);
 
   const amountSent = Number(input.amountSent);
@@ -402,14 +454,86 @@ export async function createServiceOperation(
     updatedAt: now,
     amount: amountSent,
     currency: input.sentCurrency,
+    operationType:
+      input.serviceCategory === 'change_virtuel' ||
+      input.serviceCategory === 'achat_virtuel' ||
+      input.serviceCategory === 'vente_virtuelle' ||
+      input.serviceCategory === 'change_cash'
+        ? input.serviceCategory
+        : null,
+    relationType: input.relationType ?? 'agent_client',
     amountSent,
     sentCurrency: input.sentCurrency,
     amountReceived,
     receivedCurrency,
+    sourceNetwork: input.operatorName?.trim() || null,
+    sourceCurrency: input.sentCurrency,
+    destinationNetwork: input.targetOperatorName?.trim() || input.operatorName?.trim() || null,
+    destinationCurrency: receivedCurrency,
     exchangeRate: input.exchangeRate ?? null,
+    exchangeRateAppliedKind: input.exchangeRateAppliedKind ?? null,
+    commissionRate: input.commissionRate ?? null,
     commissionAmount,
     commissionCurrency,
+    commissionMode:
+      input.commissionMode ??
+      (input.feeMode === 'deduit_du_montant'
+        ? 'deduit_du_montant'
+        : input.feeMode === 'ajoute_a_payer'
+          ? 'ajoute_a_payer'
+          : null),
     feeMode: input.feeMode || 'cash_encaisse',
+    netAmount: input.netAmount ?? amountSent,
+    amountToPay: input.amountToPay ?? amountSent,
+    amountToReceive: input.amountToReceive ?? amountReceived,
+    purchaseRate: input.purchaseRate ?? null,
+    sellingRate: input.sellingRate ?? null,
+    unitMargin: input.unitMargin ?? null,
+    totalProfit: input.totalProfit ?? null,
+    marginOutcome: input.marginOutcome ?? null,
+    rateSnapshot: input.rateSnapshot ?? null,
+    exchangeWorkflowStatus: input.requireClientConsent
+      ? 'en_attente_consentement'
+      : input.markCashReceived || input.markCashCounted
+        ? 'paiement_confirme'
+        : 'brouillon',
+    consentStatus: input.requireClientConsent ? 'en_attente' : input.consentStatus ?? 'non_requis',
+    conditionsFingerprint:
+      input.conditionsFingerprint ??
+      (input.serviceCategory === 'change_virtuel' ||
+      input.serviceCategory === 'achat_virtuel' ||
+      input.serviceCategory === 'vente_virtuelle' ||
+      input.serviceCategory === 'change_cash'
+        ? computeConditionsFingerprint({
+            mechanism: input.serviceCategory,
+            relationType: input.relationType ?? 'agent_client',
+            sourceNetwork: input.operatorName || 'Caisse',
+            sourceCurrency: input.sentCurrency,
+            destinationNetwork: input.targetOperatorName || input.operatorName || 'Caisse',
+            destinationCurrency: receivedCurrency,
+            amountSent,
+            exchangeRate: input.exchangeRate ?? 1,
+            commissionRate: input.commissionRate ?? 0,
+            commissionMode: input.commissionMode ?? 'deduit_du_montant',
+            commissionCurrency,
+            commissionAmount,
+            netAmount: input.netAmount ?? amountSent,
+            amountToPay: input.amountToPay ?? amountSent,
+            amountToReceive: input.amountToReceive ?? amountReceived,
+            purchaseRate: input.purchaseRate ?? null,
+            sellingRate: input.sellingRate ?? null,
+            unitMargin: input.unitMargin ?? null,
+            totalProfit: input.totalProfit ?? null,
+          })
+        : null),
+    paymentStatus: input.markCashReceived ? 'confirme' : 'en_attente',
+    paymentConfirmedAt: input.markCashReceived ? now : null,
+    paymentConfirmedByUid: input.markCashReceived ? actor.uid : null,
+    paymentConfirmedByName: input.markCashReceived ? actor.displayName : null,
+    deliveryStatus: 'en_attente',
+    idempotencyKey: input.idempotencyKey ?? null,
+    assignedAgentId: actor.uid,
+    clientId: input.requestedByUid || null,
     operatorName: input.operatorName?.trim() || undefined,
     internalNumberId: input.internalNumberId || null,
     internalPhoneNumber: input.internalPhoneNumber || null,
@@ -626,6 +750,22 @@ export async function executeServiceOperation(
   const category = op.serviceCategory || 'depot_physique';
   assertOperationPermission(actor, getRequiredExecutionPermission(category));
 
+  // Protection contre l'exécution sans consentement sur les opérations qui l'exigent
+  if (op.consentStatus === 'en_attente' || op.consentStatus === 'invalide' || op.consentStatus === 'refuse') {
+    throw new Error(
+      op.consentStatus === 'invalide'
+        ? 'Exécution bloquée : les conditions financières ont été modifiées après accord. Le client doit accepter les nouvelles conditions.'
+        : op.consentStatus === 'refuse'
+          ? 'Exécution bloquée : le client a refusé les conditions de cette opération.'
+          : 'Exécution bloquée : en attente du consentement explicite du client avant traitement.',
+    );
+  }
+
+  // Idempotence : éviter la double exécution
+  if (op.executionSucceeded && op.workflowState && ['executee', 'remise_confirmee'].includes(op.workflowState)) {
+    return { operation: op, linkedTransaction: null, stockWarning: null };
+  }
+
   if (params.serveCashNow) {
     assertOperationPermission(actor, 'op.serve_cash');
   }
@@ -649,14 +789,25 @@ export async function executeServiceOperation(
   ) {
     const txAmount = Number(op.amountSent || op.amount || 0);
     const sameCurrency = !op.receivedCurrency || op.receivedCurrency === op.sentCurrency;
-    const isFxDifferentCurrency =
-      (category === 'change_virtuel' || category === 'change_cash') && !sameCurrency;
+    const isFxCategory =
+      category === 'change_virtuel' ||
+      category === 'achat_virtuel' ||
+      category === 'vente_virtuelle' ||
+      category === 'change_cash';
+    const isFxDifferentCurrency = isFxCategory && !sameCurrency;
+    const isVirtualSameCurrencyCrossNetwork =
+      (category === 'change_virtuel' ||
+        category === 'achat_virtuel' ||
+        category === 'vente_virtuelle') &&
+      sameCurrency &&
+      Boolean(op.operatorName && op.targetOperatorName && op.operatorName !== op.targetOperatorName);
 
     if (
       txAmount > 0 &&
       (category === 'depot_physique' ||
         category === 'retrait_physique' ||
-        isFxDifferentCurrency)
+        isFxDifferentCurrency ||
+        isVirtualSameCurrencyCrossNetwork)
     ) {
       try {
         const res = await recordAgentTransaction({
@@ -680,13 +831,31 @@ export async function executeServiceOperation(
                 ? 'aucun'
                 : 'cash_encaisse',
           commissionAmount: op.commissionAmount || 0,
+          exchangeMechanism: isFxCategory ? category : null,
+          sourceNetwork: op.sourceNetwork || op.operatorName || null,
+          destinationNetwork: op.destinationNetwork || op.targetOperatorName || null,
+          commissionRate: op.commissionRate ?? null,
+          commissionMode: op.commissionMode ?? null,
+          purchaseRate: op.purchaseRate ?? null,
+          sellingRate: op.sellingRate ?? null,
+          unitMargin: op.unitMargin ?? null,
+          totalProfit: op.totalProfit ?? null,
           targetCurrency: isFxDifferentCurrency ? op.receivedCurrency! : null,
           targetAmount: isFxDifferentCurrency
-            ? Number(op.amountReceived || txAmount)
-            : null,
+            ? Number(op.amountToReceive ?? op.amountReceived ?? txAmount)
+            : isVirtualSameCurrencyCrossNetwork
+              ? Number(op.amountToReceive ?? op.amountReceived ?? txAmount)
+              : null,
           exchangeRate: op.exchangeRate || null,
-          fxExecutionChannel:
-            category === 'change_virtuel' ? 'virtuel_contre_cash' : 'cash_contre_cash',
+          fxExecutionChannel: isVirtualSameCurrencyCrossNetwork
+            ? 'virtuel_contre_virtuel'
+            : category === 'change_virtuel'
+              ? 'virtuel_contre_cash'
+              : category === 'achat_virtuel'
+                ? 'cash_contre_virtuel'
+                : category === 'vente_virtuelle'
+                  ? 'virtuel_contre_cash'
+                  : 'cash_contre_cash',
           notes: params.notes || op.description,
           agencyName: op.agencyName,
           idempotencyKey: `op-exec-${op.id}`,
@@ -828,6 +997,10 @@ export async function confirmFundsHandover(
   if (op.workflowState === 'annulee') {
     throw new Error('Impossible de confirmer la remise sur une opération annulée.');
   }
+  // Idempotence : éviter la double remise / double crédit
+  if (op.fundsHandedOverConfirmed && op.deliveryStatus === 'remis_credite') {
+    return op;
+  }
 
   const now = Date.now();
   const nextHistory = appendStep(
@@ -852,6 +1025,10 @@ export async function confirmFundsHandover(
     fundsHandoverConfirmedByUid: actor.uid,
     fundsHandoverConfirmedByName: actor.displayName,
     fundsHandoverConfirmedAt: now,
+    deliveryStatus: 'remis_credite',
+    exchangeWorkflowStatus:
+      op.workflowState === 'cloturee' ? 'terminee' : 'montant_remis_credite',
+    confirmedAt: op.confirmedAt || now,
     proofType: params.proofType ?? op.proofType ?? null,
     proofReference: params.proofReference?.trim() || op.proofReference || null,
     proofNotes: params.proofNotes?.trim() || op.proofNotes || null,
@@ -930,7 +1107,9 @@ export async function validateOrCloseServiceOperation(
       validatedByName: actor.displayName,
       validatedAt: now,
       workflowState: 'cloturee',
+      exchangeWorkflowStatus: 'terminee',
       status: 'termine',
+      confirmedAt: op.confirmedAt || now,
       completedAt: op.completedAt || now,
       closedAt: now,
       stepHistory: nextHistory,
@@ -1369,6 +1548,350 @@ export async function getUnifiedOperationsDataset(
   return combined.sort((a, b) => b.createdAt - a.createdAt);
 }
 
+/* -------------------------------------------------------------------------- */
+/* Transitions spécifiques Change virtuel / Achat-Vente virtuel / Consentement */
+/* -------------------------------------------------------------------------- */
+
+function buildConsentSnapshot(op: Operation): ExchangeConsentSnapshot {
+  const sentCur = op.sentCurrency ?? op.currency ?? 'USD';
+  const recvCur = op.receivedCurrency ?? sentCur;
+  const commCur = op.commissionCurrency ?? sentCur;
+  return {
+    status: op.consentStatus ?? 'en_attente',
+    conditionsFingerprint: op.conditionsFingerprint || '',
+    amountSent: Number(op.amountSent ?? op.amount ?? 0),
+    sourceCurrency: sentCur,
+    sourceNetwork: op.sourceNetwork || op.operatorName || 'Caisse',
+    destinationCurrency: recvCur,
+    destinationNetwork: op.destinationNetwork || op.targetOperatorName || op.operatorName || 'Caisse',
+    exchangeRate: Number(op.exchangeRate ?? 1),
+    commissionRate: Number(op.commissionRate ?? 0),
+    commissionMode: op.commissionMode ?? 'deduit_du_montant',
+    commissionCurrency: commCur,
+    commissionAmount: Number(op.commissionAmount ?? 0),
+    netAmount: Number(op.netAmount ?? op.amountSent ?? op.amount ?? 0),
+    amountToPay: Number(op.amountToPay ?? op.amountSent ?? op.amount ?? 0),
+    amountToReceive: Number(op.amountToReceive ?? op.amountReceived ?? op.amountSent ?? 0),
+    purchaseRate: op.purchaseRate ?? null,
+    sellingRate: op.sellingRate ?? null,
+    unitMargin: op.unitMargin ?? null,
+    totalProfit: op.totalProfit ?? null,
+  };
+}
+
+export async function recordClientConsentDecision(
+  operationId: string,
+  params: { decision: 'accepte' | 'refuse'; reason?: string },
+  actor: AppUser,
+): Promise<Operation> {
+  const op = await db.operations.get(operationId);
+  if (!op) throw new Error('Opération introuvable.');
+  if (op.workflowState === 'cloturee' || op.workflowState === 'annulee' || op.exchangeWorkflowStatus === 'terminee') {
+    throw new Error('Impossible de modifier le consentement sur une opération terminée ou annulée.');
+  }
+
+  const isClientOwner = op.clientUid === actor.uid || op.requestedByUid === actor.uid;
+  const isStaff =
+    actor.role === 'agent' ||
+    actor.role === 'administrateur_agence' ||
+    actor.role === 'directeur_general' ||
+    actor.role === 'administrateur_systeme';
+  if (!isClientOwner && !isStaff) {
+    throw new Error('Accès refusé : vous ne pouvez pas répondre à cette demande de consentement.');
+  }
+
+  const now = Date.now();
+  const baseSnapshot = buildConsentSnapshot(op);
+  const consentSnapshot: ExchangeConsentSnapshot = {
+    ...baseSnapshot,
+    status: params.decision,
+    decidedByUid: actor.uid,
+    decidedByName: actor.displayName,
+    decidedAt: now,
+    reason: params.reason?.trim() || null,
+  };
+
+  const nextExchangeStatus: ExchangeWorkflowStatus =
+    params.decision === 'accepte' ? 'acceptee_client' : 'refusee';
+  const nextHistory = appendStep(
+    op,
+    'consentement',
+    params.decision === 'accepte'
+      ? `Conditions acceptées par ${actor.displayName}`
+      : `Conditions refusées par ${actor.displayName}`,
+    actor,
+    { notes: params.reason?.trim() || undefined },
+  );
+
+  await db.transaction('rw', db.operations, db.syncQueue, async () => {
+    await db.operations.update(operationId, {
+      consentStatus: params.decision,
+      consentSnapshot,
+      exchangeWorkflowStatus: nextExchangeStatus,
+      workflowState: params.decision === 'refuse' ? 'annulee' : op.workflowState || 'en_attente',
+      status: params.decision === 'refuse' ? 'rejete' : op.status,
+      stepHistory: nextHistory,
+      updatedAt: now,
+      syncStatus: 'pending',
+    });
+    await enqueueOperationSync(operationId, 'update');
+  });
+
+  await recordAuditLog({
+    action: params.decision === 'accepte' ? 'Consentement client accepté' : 'Consentement client refusé',
+    category: 'operations',
+    severity: params.decision === 'accepte' ? 'info' : 'warning',
+    details: `${op.operationNumber} : conditions ${params.decision === 'accepte' ? 'acceptées' : 'refusées'} par ${actor.displayName}.`,
+    actorName: actor.displayName,
+    actorRole: actor.role,
+    actorUid: actor.uid,
+    agencyId: op.agencyId,
+    agencyName: op.agencyName,
+  }).catch(() => undefined);
+
+  return (await db.operations.get(operationId))!;
+}
+
+/**
+ * Révision contrôlée des conditions financières d'une opération ouverte.
+ * Règle métier obligatoire : si un montant, taux, commission, mode ou marge change après
+ * l'accord client, le consentement précédent est IMMÉDIATEMENT invalidé et une nouvelle
+ * acceptation explicite est exigée avant toute exécution.
+ */
+export async function reviseExchangeConditions(
+  operationId: string,
+  updates: {
+    amountSent?: number;
+    commissionRate?: number;
+    commissionMode?: CommissionChargeMode;
+    commissionCurrency?: 'USD' | 'CDF';
+    purchaseRate?: number | null;
+    sellingRate?: number | null;
+    appliedRateOverride?: number | null;
+    reason?: string;
+  },
+  actor: AppUser,
+): Promise<{ operation: Operation; consentInvalidated: boolean }> {
+  const op = await db.operations.get(operationId);
+  if (!op) throw new Error('Opération introuvable.');
+  if (op.workflowState === 'cloturee' || op.exchangeWorkflowStatus === 'terminee' || op.workflowState === 'annulee') {
+    throw new Error(
+      'Opération verrouillée : une opération terminée ou annulée ne peut plus être modifiée librement.',
+    );
+  }
+  const cat = (op.operationType || op.serviceCategory || 'change_virtuel') as ExchangeMechanismType;
+  assertOperationPermission(actor, getRequiredExecutionPermission(cat));
+
+  const calc = calculateExchangeOperation({
+    mechanism: cat,
+    relationType: op.relationType || 'agent_client',
+    sourceNetwork: op.sourceNetwork || op.operatorName || 'Caisse',
+    sourceCurrency: op.sourceCurrency || op.sentCurrency || 'USD',
+    destinationNetwork: op.destinationNetwork || op.targetOperatorName || op.operatorName || 'Caisse',
+    destinationCurrency: op.destinationCurrency || op.receivedCurrency || op.sentCurrency || 'USD',
+    amountSent: updates.amountSent ?? Number(op.amountSent ?? op.amount ?? 0),
+    commissionRate: updates.commissionRate ?? Number(op.commissionRate ?? 0),
+    commissionMode: updates.commissionMode ?? op.commissionMode ?? 'deduit_du_montant',
+    commissionCurrency: updates.commissionCurrency ?? op.commissionCurrency,
+    purchaseRate: updates.purchaseRate !== undefined ? updates.purchaseRate : op.purchaseRate,
+    sellingRate: updates.sellingRate !== undefined ? updates.sellingRate : op.sellingRate,
+    appliedRateOverride: updates.appliedRateOverride ?? null,
+  });
+
+  const previousFingerprint = op.conditionsFingerprint || null;
+  const termsChanged = previousFingerprint !== calc.conditionsFingerprint;
+  const hadConsent = op.consentStatus === 'accepte';
+  const consentInvalidated = termsChanged && hadConsent;
+
+  const now = Date.now();
+  let nextHistory = appendStep(
+    op,
+    'modification_conditions',
+    `Conditions financières modifiées par ${actor.displayName}`,
+    actor,
+    { notes: updates.reason?.trim() || undefined },
+  );
+
+  let nextConsentStatus: ExchangeConsentStatus = op.consentStatus ?? 'en_attente';
+  let nextConsentSnapshot = op.consentSnapshot ?? null;
+  let nextExchangeStatus: ExchangeWorkflowStatus = op.exchangeWorkflowStatus ?? 'en_attente_consentement';
+
+  if (consentInvalidated) {
+    nextConsentStatus = 'invalide';
+    nextExchangeStatus = 'en_attente_consentement';
+    nextConsentSnapshot = op.consentSnapshot
+      ? {
+          ...op.consentSnapshot,
+          status: 'invalide',
+          invalidatedAt: now,
+          invalidatedByName: actor.displayName,
+          invalidationReason:
+            updates.reason?.trim() ||
+            'Conditions financières modifiées après acceptation initiale du client.',
+        }
+      : null;
+    nextHistory = appendStep(
+      { ...op, stepHistory: nextHistory },
+      'invalidation_consentement',
+      'Consentement précédent invalidé — nouvelle acceptation client requise',
+      actor,
+      { notes: updates.reason?.trim() || undefined },
+    );
+  }
+
+  await db.transaction('rw', db.operations, db.syncQueue, async () => {
+    await db.operations.update(operationId, {
+      amount: calc.amountSent,
+      amountSent: calc.amountSent,
+      amountReceived: calc.amountToReceive,
+      exchangeRate: calc.exchangeRate,
+      exchangeRateAppliedKind: calc.appliedRateKind,
+      commissionRate: calc.commissionRate,
+      commissionAmount: calc.commissionAmount,
+      commissionCurrency: calc.commissionCurrency,
+      commissionMode: calc.commissionMode,
+      netAmount: calc.netAmount,
+      amountToPay: calc.amountToPay,
+      amountToReceive: calc.amountToReceive,
+      purchaseRate: calc.purchaseRate,
+      sellingRate: calc.sellingRate,
+      unitMargin: calc.unitMarginCdfPerUsd,
+      totalProfit: calc.totalProfitCdf,
+      marginOutcome: calc.marginOutcome,
+      conditionsFingerprint: calc.conditionsFingerprint,
+      consentStatus: nextConsentStatus,
+      consentSnapshot: nextConsentSnapshot,
+      exchangeWorkflowStatus: nextExchangeStatus,
+      stepHistory: nextHistory,
+      updatedAt: now,
+      syncStatus: 'pending',
+    });
+    await enqueueOperationSync(operationId, 'update');
+  });
+
+  if (consentInvalidated) {
+    await recordAuditLog({
+      action: 'Consentement client invalidé',
+      category: 'operations',
+      severity: 'warning',
+      details: `${op.operationNumber} : modification financière par ${actor.displayName}. Ancien accord invalidé, nouvelle validation requise.`,
+      actorName: actor.displayName,
+      actorRole: actor.role,
+      actorUid: actor.uid,
+      agencyId: op.agencyId,
+      agencyName: op.agencyName,
+    }).catch(() => undefined);
+  }
+
+  return { operation: (await db.operations.get(operationId))!, consentInvalidated };
+}
+
+/**
+ * Déclaration de paiement par le client (NE CRÉDITE JAMAIS l'opération automatiquement).
+ */
+export async function declareClientPayment(
+  operationId: string,
+  params: { reference?: string; notes?: string },
+  actor: AppUser,
+): Promise<Operation> {
+  const op = await db.operations.get(operationId);
+  if (!op) throw new Error('Opération introuvable.');
+  if (op.workflowState === 'cloturee' || op.workflowState === 'annulee') {
+    throw new Error('Opération déjà clôturée ou annulée.');
+  }
+  if (op.paymentStatus === 'confirme') {
+    return op;
+  }
+
+  const now = Date.now();
+  const nextHistory = appendStep(
+    op,
+    'paiement_declare',
+    `Paiement déclaré par ${actor.displayName} (en attente de confirmation agent)`,
+    actor,
+    { notes: params.reference || params.notes },
+  );
+
+  await db.transaction('rw', db.operations, db.syncQueue, async () => {
+    await db.operations.update(operationId, {
+      paymentStatus: 'declare',
+      paymentDeclaredAt: now,
+      paymentDeclaredByUid: actor.uid,
+      paymentDeclaredByName: actor.displayName,
+      paymentDeclaredRef: params.reference?.trim() || null,
+      exchangeWorkflowStatus: 'paiement_declare',
+      stepHistory: nextHistory,
+      updatedAt: now,
+      syncStatus: 'pending',
+    });
+    await enqueueOperationSync(operationId, 'update');
+  });
+
+  return (await db.operations.get(operationId))!;
+}
+
+/**
+ * Confirmation réelle de la réception du paiement par un agent/superviseur habilité.
+ * Événement strictement DISTINCT de la déclaration client et de la remise/crédit des fonds.
+ */
+export async function confirmPaymentReceived(
+  operationId: string,
+  params: { reference?: string; notes?: string },
+  actor: AppUser,
+): Promise<Operation> {
+  const canConfirm =
+    hasExchangePermission(actor, 'op.confirm_payment') ||
+    hasOperationPermission(actor, 'op.receive_cash') ||
+    hasOperationPermission(actor, 'op.supervise_validate');
+  if (!canConfirm) {
+    throw new Error('Permission refusée : vous ne pouvez pas confirmer la réception de paiement.');
+  }
+
+  const op = await db.operations.get(operationId);
+  if (!op) throw new Error('Opération introuvable.');
+  if (op.workflowState === 'cloturee' || op.workflowState === 'annulee') {
+    throw new Error('Opération déjà clôturée ou annulée.');
+  }
+  // Idempotence : éviter la double confirmation de paiement
+  if (op.paymentStatus === 'confirme') {
+    return op;
+  }
+
+  const now = Date.now();
+  const nextHistory = appendStep(
+    op,
+    'paiement_confirme',
+    `Paiement effectivement confirmé par ${actor.displayName}`,
+    actor,
+    {
+      amount: op.amountToPay ?? op.amountSent ?? op.amount,
+      currency: op.sentCurrency ?? op.currency,
+      notes: params.reference || params.notes,
+    },
+  );
+
+  await db.transaction('rw', db.operations, db.syncQueue, async () => {
+    await db.operations.update(operationId, {
+      paymentStatus: 'confirme',
+      paymentConfirmedAt: now,
+      paymentConfirmedByUid: actor.uid,
+      paymentConfirmedByName: actor.displayName,
+      paymentConfirmedRef: params.reference?.trim() || op.paymentDeclaredRef || null,
+      receivedByUid: op.receivedByUid || actor.uid,
+      receivedByName: op.receivedByName || actor.displayName,
+      receivedAt: op.receivedAt || now,
+      exchangeWorkflowStatus: 'paiement_confirme',
+      workflowState: op.workflowState === 'en_attente' ? 'recu_et_compte' : op.workflowState,
+      stepHistory: nextHistory,
+      updatedAt: now,
+      syncStatus: 'pending',
+    });
+    await enqueueOperationSync(operationId, 'update');
+  });
+
+  return (await db.operations.get(operationId))!;
+}
+
 export interface UnifiedOperationStats {
   totalCount: number;
   serviceOperationsCount: number;
@@ -1382,6 +1905,8 @@ export interface UnifiedOperationStats {
   totalVolumeCDF: number;
   totalCommissionUSD: number;
   totalCommissionCDF: number;
+  /** Bénéfice commercial direct en CDF (issu de la marge CDF/USD, distinct des commissions %) */
+  totalProfitCDF: number;
   byCategory: Record<ServiceOperationCategory, number>;
 }
 
@@ -1390,6 +1915,8 @@ export function computeUnifiedOperationStats(ops: Operation[]): UnifiedOperation
     depot_physique: 0,
     retrait_physique: 0,
     change_virtuel: 0,
+    achat_virtuel: 0,
+    vente_virtuelle: 0,
     change_cash: 0,
     mission_interne: 0,
   };
@@ -1405,6 +1932,7 @@ export function computeUnifiedOperationStats(ops: Operation[]): UnifiedOperation
   let totalVolumeCDF = 0;
   let totalCommissionUSD = 0;
   let totalCommissionCDF = 0;
+  let totalProfitCDF = 0;
 
   for (const op of ops) {
     const cat = op.serviceCategory || 'mission_interne';
@@ -1443,6 +1971,9 @@ export function computeUnifiedOperationStats(ops: Operation[]): UnifiedOperation
         if (commCur === 'USD') totalCommissionUSD += comm;
         else if (commCur === 'CDF') totalCommissionCDF += comm;
       }
+      if (op.totalProfit != null && Number.isFinite(Number(op.totalProfit))) {
+        totalProfitCDF += Number(op.totalProfit);
+      }
     }
   }
 
@@ -1459,6 +1990,7 @@ export function computeUnifiedOperationStats(ops: Operation[]): UnifiedOperation
     totalVolumeCDF,
     totalCommissionUSD,
     totalCommissionCDF,
+    totalProfitCDF,
     byCategory,
   };
 }

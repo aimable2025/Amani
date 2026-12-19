@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import ExchangeRatesPanel from '../../../components/exchange/ExchangeRatesPanel';
 import {
   AlertCircle,
   AlertTriangle,
@@ -2459,6 +2460,8 @@ export default function ChatModule({
               </button>
             )}
           </div>
+
+          <ExchangeRatesPanel user={user} />
 
           {showBroadcastForm && canBroadcast && (
             <form

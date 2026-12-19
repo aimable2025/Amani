@@ -41,6 +41,7 @@ import type {
 } from '../../../types/financialSupervision';
 import { getAgency } from '../../../services/AgencyService';
 import { recordAgentTransaction } from '../../../services/AgentTransactionService';
+import { divideExact } from '../../../services/ExchangeCalculationService';
 import { submitAnomalyJustification } from '../../../services/AnomalyDetectionService';
 import {
   formatMoney,
@@ -369,8 +370,10 @@ export default function AgentFundsModule({ onClose }: { onClose?: () => void }) 
         targetCurrency: txType === 'change_devise' ? txTargetCurrency : null,
         targetAmount: txType === 'change_devise' ? Number(txTargetAmount || 0) : null,
         exchangeRate:
-          txType === 'change_devise' && Number(txAmount) > 0
-            ? Number(txTargetAmount || 0) / Number(txAmount)
+          txType === 'change_devise' && Number(txAmount) > 0 && Number(txTargetAmount) > 0
+            ? txCurrency === 'USD'
+              ? divideExact(Number(txTargetAmount), Number(txAmount), 'CDF')
+              : divideExact(Number(txAmount), Number(txTargetAmount), 'CDF')
             : null,
         fxExecutionChannel: txType === 'change_devise' ? txFxChannel : null,
         notes: composedNotes || null,

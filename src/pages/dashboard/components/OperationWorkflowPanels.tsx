@@ -20,15 +20,18 @@ import {
   recordBordereauPrint,
   transmitBordereau,
 } from '../../../services/BordereauService';
-import { hasOperationPermission } from '../../../services/OperationPermissionService';
+import { hasExchangePermission, hasOperationPermission } from '../../../services/OperationPermissionService';
 import {
   cancelServiceOperation,
   confirmFundsHandover,
+  confirmPaymentReceived,
+  declareClientPayment,
   flagOperationDispute,
   getServiceCategoryLabel,
   getWorkflowStateLabel,
   reconcileServiceOperation,
   recordCashReceptionAndCount,
+  recordClientConsentDecision,
   resolveOperationDispute,
   validateOrCloseServiceOperation,
 } from '../../../services/ServiceOperationWorkflowService';
@@ -258,6 +261,51 @@ export function OperationCustodyModal({
           </div>
         </div>
 
+        {/* Détails spécifiques Change / Achat-Vente virtuel / Marge / Consentement */}
+        {(operation.commissionRate != null ||
+          operation.unitMargin != null ||
+          operation.consentStatus ||
+          operation.paymentStatus) && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[11px]">
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5">
+              <p className="text-[10px] font-bold uppercase text-slate-400">Commission (%)</p>
+              <p className="font-mono font-bold text-slate-900 dark:text-white mt-0.5 tabular-nums">
+                {operation.commissionRate ?? 0} % · {(operation.commissionAmount ?? 0).toLocaleString('fr-FR')}{' '}
+                {operation.commissionCurrency || operation.sentCurrency || operation.currency}
+              </p>
+              {operation.commissionMode && (
+                <p className="text-[10px] text-slate-500">
+                  {operation.commissionMode === 'deduit_du_montant'
+                    ? 'Déduite du montant envoyé'
+                    : 'Ajoutée au montant à payer'}
+                </p>
+              )}
+            </div>
+            {operation.unitMargin != null && (
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5">
+                <p className="text-[10px] font-bold uppercase text-slate-400">Marge commerciale (CDF/$)</p>
+                <p className={`font-mono font-bold mt-0.5 tabular-nums ${
+                  operation.unitMargin < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'
+                }`}>
+                  {operation.unitMargin.toLocaleString('fr-FR')} CDF/USD
+                  {operation.totalProfit != null
+                    ? ` (total : ${operation.totalProfit.toLocaleString('fr-FR')} CDF)`
+                    : ''}
+                </p>
+              </div>
+            )}
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5">
+              <p className="text-[10px] font-bold uppercase text-slate-400">Consentement &amp; Paiement</p>
+              <p className="font-bold text-slate-900 dark:text-white mt-0.5">
+                Accord : {operation.consentStatus || 'non_requis'} · Paiement : {operation.paymentStatus || 'en_attente'}
+              </p>
+              <p className="text-[10px] text-slate-500">
+                Remise / crédit : {operation.deliveryStatus || (operation.fundsHandedOverConfirmed ? 'remis_credite' : 'en_attente')}
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Chronologie d'étapes */}
         {operation.stepHistory && operation.stepHistory.length > 0 && (
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 space-y-2">
@@ -348,6 +396,70 @@ export function OperationCustodyModal({
                   className="min-h-[42px] sm:min-h-0 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/50 px-3 py-2 sm:py-1.5 text-xs font-bold text-blue-800 dark:text-blue-200 hover:bg-blue-100"
                 >
                   {canReceive && !operation.receivedByUid ? 'Recevoir & Compter' : 'Certifier comptage'}
+                </button>
+              )}
+
+              {(operation.consentStatus === 'en_attente' || operation.consentStatus === 'invalide') && (
+                <>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void runAction(
+                        () => recordClientConsentDecision(operation.id, { decision: 'accepte' }, currentUser),
+                        'Consentement client enregistré.',
+                      )
+                    }
+                    className="min-h-[42px] sm:min-h-0 rounded-lg bg-emerald-700 px-3 py-2 sm:py-1.5 text-xs font-bold text-white hover:bg-emerald-800"
+                  >
+                    Confirmer accord client
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void runAction(
+                        () => recordClientConsentDecision(operation.id, { decision: 'refuse', reason: reasonInput }, currentUser),
+                        'Refus client enregistré.',
+                      )
+                    }
+                    className="min-h-[42px] sm:min-h-0 rounded-lg border border-rose-300 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 sm:py-1.5 text-xs font-bold text-rose-700 dark:text-rose-300"
+                  >
+                    Refus client
+                  </button>
+                </>
+              )}
+
+              {operation.paymentStatus !== 'confirme' &&
+                (hasExchangePermission(currentUser, 'op.confirm_payment') || canReceive || canSupervise) && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void runAction(
+                        () => confirmPaymentReceived(operation.id, { reference: proofRefInput }, currentUser),
+                        'Réception du paiement confirmée (événement distinct de la remise).',
+                      )
+                    }
+                    className="min-h-[42px] sm:min-h-0 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 sm:py-1.5 text-xs font-bold text-emerald-800 dark:text-emerald-200"
+                  >
+                    Confirmer paiement reçu
+                  </button>
+                )}
+
+              {operation.paymentStatus === 'en_attente' && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void runAction(
+                      () => declareClientPayment(operation.id, { reference: proofRefInput }, currentUser),
+                      'Paiement déclaré (non confirmé, aucun crédit automatique).',
+                    )
+                  }
+                  className="min-h-[42px] sm:min-h-0 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 sm:py-1.5 text-xs font-bold text-amber-800 dark:text-amber-200"
+                >
+                  Déclarer paiement
                 </button>
               )}
 
@@ -635,6 +747,8 @@ export function BordereauxSection({
                   { value: 'depot_physique', label: 'Dépôt physique' },
                   { value: 'retrait_physique', label: 'Retrait physique' },
                   { value: 'change_virtuel', label: 'Change virtuel' },
+                  { value: 'achat_virtuel', label: 'Achat virtuel' },
+                  { value: 'vente_virtuelle', label: 'Vente virtuelle' },
                   { value: 'change_cash', label: 'Change Cash' },
                 ]}
                 mode="enum"

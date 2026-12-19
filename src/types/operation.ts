@@ -1,3 +1,15 @@
+import type {
+  CommissionChargeMode,
+  ExchangeConsentSnapshot,
+  ExchangeConsentStatus,
+  ExchangeDeliveryStatus,
+  ExchangeMechanismType,
+  ExchangePaymentStatus,
+  ExchangeRateSnapshot,
+  ExchangeRelationType,
+  ExchangeWorkflowStatus,
+} from './exchange';
+
 export type OperationType =
   | 'retrait'
   | 'depot'
@@ -48,6 +60,8 @@ export type ServiceOperationCategory =
   | 'depot_physique'
   | 'retrait_physique'
   | 'change_virtuel'
+  | 'achat_virtuel'
+  | 'vente_virtuelle'
   | 'change_cash'
   | 'mission_interne';
 
@@ -87,6 +101,11 @@ export interface OperationStepEvent {
     | 'rapprochement'
     | 'litige'
     | 'resolution_litige'
+    | 'consentement'
+    | 'invalidation_consentement'
+    | 'paiement_declare'
+    | 'paiement_confirme'
+    | 'modification_conditions'
     | 'annulation';
   label: string;
   actorUid: string;
@@ -129,15 +148,54 @@ export interface Operation {
   amount?: number;
   currency?: 'USD' | 'CDF';
 
-  // Montants envoyés / reçus & commissions
+  // Montants envoyés / reçus, commissions (%) & marge commerciale (CDF/USD)
+  operationType?: ExchangeMechanismType | null;
+  relationType?: ExchangeRelationType | null;
   amountSent?: number;
   sentCurrency?: 'USD' | 'CDF';
   amountReceived?: number;
   receivedCurrency?: 'USD' | 'CDF';
+  sourceNetwork?: string | null;
+  sourceCurrency?: 'USD' | 'CDF';
+  destinationNetwork?: string | null;
+  destinationCurrency?: 'USD' | 'CDF';
   exchangeRate?: number | null;
+  exchangeRateAppliedKind?: 'achat' | 'vente' | 'aucun' | 'manuel' | null;
+  commissionRate?: number | null;
   commissionAmount?: number;
   commissionCurrency?: 'USD' | 'CDF';
-  feeMode?: 'cash_encaisse' | 'deduit_du_montant' | 'exonere';
+  commissionMode?: CommissionChargeMode | null;
+  feeMode?: 'cash_encaisse' | 'deduit_du_montant' | 'ajoute_a_payer' | 'exonere';
+  netAmount?: number | null;
+  amountToPay?: number | null;
+  amountToReceive?: number | null;
+  /** Marge commerciale directe en CDF par USD (distincte de la commission %) */
+  purchaseRate?: number | null;
+  sellingRate?: number | null;
+  unitMargin?: number | null;
+  totalProfit?: number | null;
+  marginOutcome?: 'benefice' | 'nul' | 'perte' | null;
+  rateSnapshot?: ExchangeRateSnapshot | null;
+
+  // Statuts explicites du cycle de change / achat-vente virtuel
+  exchangeWorkflowStatus?: ExchangeWorkflowStatus | null;
+  consentStatus?: ExchangeConsentStatus | null;
+  consentSnapshot?: ExchangeConsentSnapshot | null;
+  conditionsFingerprint?: string | null;
+  paymentStatus?: ExchangePaymentStatus | null;
+  paymentDeclaredAt?: number | null;
+  paymentDeclaredByUid?: string | null;
+  paymentDeclaredByName?: string | null;
+  paymentDeclaredRef?: string | null;
+  paymentConfirmedAt?: number | null;
+  paymentConfirmedByUid?: string | null;
+  paymentConfirmedByName?: string | null;
+  paymentConfirmedRef?: string | null;
+  deliveryStatus?: ExchangeDeliveryStatus | null;
+  idempotencyKey?: string | null;
+  confirmedAt?: number | null;
+  assignedAgentId?: string | null;
+  clientId?: string | null;
 
   // Réseaux & comptes utilisés
   operatorName?: string;
@@ -235,6 +293,8 @@ export type BordereauType =
   | 'depot_physique'
   | 'retrait_physique'
   | 'change_virtuel'
+  | 'achat_virtuel'
+  | 'vente_virtuelle'
   | 'change_cash'
   | 'mixte';
 

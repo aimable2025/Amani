@@ -214,7 +214,16 @@ export default function TransactionsQuickViewModule({
               </span>
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-              Dépôts {stats.byCategory.depot_physique} · Retraits {stats.byCategory.retrait_physique} · Change {stats.byCategory.change_virtuel + stats.byCategory.change_cash}
+              Dépôts {stats.byCategory.depot_physique} · Retraits {stats.byCategory.retrait_physique} · Change{' '}
+              {stats.byCategory.change_virtuel +
+                stats.byCategory.achat_virtuel +
+                stats.byCategory.vente_virtuelle +
+                stats.byCategory.change_cash}
+              {stats.totalProfitCDF !== 0 && (
+                <span className="ml-1.5 font-mono font-bold text-emerald-700 dark:text-emerald-400">
+                  · Marge : {stats.totalProfitCDF.toLocaleString('fr-FR')} CDF
+                </span>
+              )}
             </p>
           </div>
         </div>
@@ -231,6 +240,8 @@ export default function TransactionsQuickViewModule({
                   { id: 'depot_physique', label: 'Dépôt physique' },
                   { id: 'retrait_physique', label: 'Retrait physique' },
                   { id: 'change_virtuel', label: 'Change virtuel' },
+                  { id: 'achat_virtuel', label: 'Achat virtuel' },
+                  { id: 'vente_virtuelle', label: 'Vente virtuelle' },
                   { id: 'change_cash', label: 'Change Cash' },
                 ] as Array<{ id: ServiceOperationCategory | 'all'; label: string }>
               ).map((cat) => (

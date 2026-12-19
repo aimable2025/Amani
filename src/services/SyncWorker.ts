@@ -28,6 +28,7 @@ import type {
   LocalCashSession,
 } from '../lib/db';
 import type { Bordereau, Operation, OperationAssignment } from '../types/operation';
+import type { ExchangeCommissionPolicy, ExchangeRateRecord } from '../types/exchange';
 import type { ClientOrder } from '../types/clientOrder';
 import type { AppUser } from '../types/auth';
 import type {
@@ -381,6 +382,28 @@ async function pullRemoteDataToLocal(): Promise<void> {
     // Silencieux
   }
 
+  // 6b. Hydratation descendante des taux de change officiels (visibles par Clients, Abonnés, Agents, Admins, DG)
+  try {
+    const rateSnap = await getDocsOrderedFallback('exchangeRates', [], 150);
+    for (const d of rateSnap.docs) {
+      const remote = d.data() as ExchangeRateRecord;
+      const id = remote.id || d.id;
+      if (await isPendingDelete('exchangeRate', id)) continue;
+      const local = await db.exchangeRates.get(id);
+      const remoteUpdated = Number(remote.updatedAt || 0);
+      const localUpdated = Number(local?.updatedAt || 0);
+      if (!local || local.syncStatus !== 'pending' || remoteUpdated > localUpdated) {
+        await db.exchangeRates.put({
+          ...remote,
+          id,
+          syncStatus: 'synced',
+        });
+      }
+    }
+  } catch {
+    // Silencieux si hors-ligne ou règles restreintes
+  }
+
   // 7. Hydratation descendante des dettes (debts)
   try {
     const debtSnap = await getDocs(query(collection(firestore, 'debts'), limit(150)));
@@ -700,6 +723,28 @@ async function pullRemoteDataToLocal(): Promise<void> {
         const localUpdated = Number(local?.updatedAt || 0);
         if (!local || local.syncStatus !== 'pending' || remoteUpdated > localUpdated) {
           await db.cashSessions.put({
+            ...remote,
+            id,
+            syncStatus: 'synced',
+          });
+        }
+      }
+    } catch {
+      // Silencieux si hors-ligne ou règles restreintes
+    }
+
+    // 10c. Hydratation descendante des politiques de commissions DG (personnel interne)
+    try {
+      const policySnap = await getDocsOrderedFallback('exchangePolicies', [], 150);
+      for (const d of policySnap.docs) {
+        const remote = d.data() as ExchangeCommissionPolicy;
+        const id = remote.id || d.id;
+        if (await isPendingDelete('exchangePolicy', id)) continue;
+        const local = await db.exchangePolicies.get(id);
+        const remoteUpdated = Number(remote.updatedAt || 0);
+        const localUpdated = Number(local?.updatedAt || 0);
+        if (!local || local.syncStatus !== 'pending' || remoteUpdated > localUpdated) {
+          await db.exchangePolicies.put({
             ...remote,
             id,
             syncStatus: 'synced',
@@ -1588,6 +1633,44 @@ async function syncSingleItem(item: SyncQueueItem): Promise<void> {
       { merge: true }
     );
     await db.auditLogs.update(entityId, {
+      syncStatus: 'synced',
+    });
+  } else if (entity === 'exchangeRate') {
+    if (operation === 'delete') {
+      await deleteDoc(doc(firestore, 'exchangeRates', entityId));
+      return;
+    }
+    const rate = await db.exchangeRates.get(entityId);
+    if (!rate) return;
+    await setDoc(
+      doc(firestore, 'exchangeRates', entityId),
+      sanitizeForFirestore({
+        ...rate,
+        syncStatus: 'synced',
+        syncedAt: serverTimestamp(),
+      }),
+      { merge: true }
+    );
+    await db.exchangeRates.update(entityId, {
+      syncStatus: 'synced',
+    });
+  } else if (entity === 'exchangePolicy') {
+    if (operation === 'delete') {
+      await deleteDoc(doc(firestore, 'exchangePolicies', entityId));
+      return;
+    }
+    const policy = await db.exchangePolicies.get(entityId);
+    if (!policy) return;
+    await setDoc(
+      doc(firestore, 'exchangePolicies', entityId),
+      sanitizeForFirestore({
+        ...policy,
+        syncStatus: 'synced',
+        syncedAt: serverTimestamp(),
+      }),
+      { merge: true }
+    );
+    await db.exchangePolicies.update(entityId, {
       syncStatus: 'synced',
     });
   }
