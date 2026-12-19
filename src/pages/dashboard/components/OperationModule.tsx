@@ -7,6 +7,7 @@ import {
   Check,
   ClipboardCheck,
   Eye,
+  FileDown,
   FileText,
   History,
   Lock,
@@ -34,6 +35,10 @@ import {
   getWorkflowStateLabel,
 } from '../../../services/ServiceOperationWorkflowService';
 import { triggerSyncNow } from '../../../services/SyncWorker';
+import {
+  exportOperationsReportPdf,
+  exportSingleOperationPdf,
+} from '../../../services/PdfExportService';
 import type {
   Bordereau,
   Operation,
@@ -277,6 +282,7 @@ export default function OperationModule({
   const [bordereaux, setBordereaux] = useState<Bordereau[]>([]);
   const [smsOperations, setSmsOperations] = useState<LocalSmsOperation[]>([]);
   const [loading, setLoading] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null,
@@ -716,7 +722,40 @@ export default function OperationModule({
           </h2>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              const list = activeSection === 'historique' ? filteredHistoryOps : operations;
+              if (list.length === 0 || exportingPdf) return;
+              setExportingPdf('all');
+              try {
+                const { filename } = await exportOperationsReportPdf(list, {
+                  user: currentUser,
+                  filterDescription:
+                    activeSection === 'historique' && (historyCategory !== 'all' || historyState !== 'all' || historySearch.trim())
+                      ? `Filtres actifs · ${historyCategory !== 'all' ? getServiceCategoryLabel(historyCategory) : 'Toutes catégories'} · ${historyState !== 'all' ? getWorkflowStateLabel(historyState) : 'Tous états'}`
+                      : undefined,
+                });
+                setFeedback({ type: 'success', text: `Rapport PDF téléchargé : ${filename}` });
+              } catch (err) {
+                setFeedback({
+                  type: 'error',
+                  text: err instanceof Error ? err.message : 'Erreur lors de la génération du PDF.',
+                });
+              } finally {
+                setExportingPdf(null);
+              }
+            }}
+            disabled={
+              (activeSection === 'historique' ? filteredHistoryOps.length : operations.length) === 0 ||
+              exportingPdf !== null
+            }
+            className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg bg-[#0B192C] dark:bg-[#C58B39] px-3 py-2 sm:py-1.5 text-xs font-bold text-white dark:text-[#0B192C] hover:opacity-90 disabled:opacity-50"
+          >
+            <FileDown className="h-3.5 w-3.5" />
+            {exportingPdf === 'all' ? 'Génération...' : 'Rapport PDF'}
+          </button>
           <button
             type="button"
             onClick={() => void loadAllData()}
@@ -1289,14 +1328,48 @@ export default function OperationModule({
                         {(op.amountSent ?? op.amount ?? 0).toLocaleString('fr-FR')}{' '}
                         {op.sentCurrency ?? op.currency ?? 'USD'}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setInspectingOp(op)}
-                        className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 sm:px-2.5 sm:py-1 text-xs sm:text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
-                      >
-                        <Eye className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
-                        Traçabilité &amp; Actions
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (exportingPdf) return;
+                            setExportingPdf(op.id);
+                            try {
+                              const { filename } = await exportSingleOperationPdf(op, {
+                                user: currentUser,
+                              });
+                              setFeedback({
+                                type: 'success',
+                                text: `Fiche PDF téléchargée : ${filename}`,
+                              });
+                            } catch (err) {
+                              setFeedback({
+                                type: 'error',
+                                text:
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Erreur lors de la génération du PDF.',
+                              });
+                            } finally {
+                              setExportingPdf(null);
+                            }
+                          }}
+                          disabled={exportingPdf !== null}
+                          title={`Télécharger la fiche PDF ${op.operationNumber}`}
+                          className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-2 sm:py-1 text-xs sm:text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+                        >
+                          <FileDown className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
+                          {exportingPdf === op.id ? '...' : 'PDF'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setInspectingOp(op)}
+                          className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 sm:px-2.5 sm:py-1 text-xs sm:text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap"
+                        >
+                          <Eye className="h-3.5 w-3.5 sm:h-3 sm:w-3" />
+                          Traçabilité &amp; Actions
+                        </button>
+                      </div>
                     </div>
                   </div>
                   );

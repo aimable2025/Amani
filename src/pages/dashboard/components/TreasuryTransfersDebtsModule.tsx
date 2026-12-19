@@ -9,6 +9,7 @@ import {
   Clock,
   CloudOff,
   Coins,
+  FileDown,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -44,6 +45,10 @@ import {
   subscribeTransferQueue,
   type TransferQueueSnapshot,
 } from '../../../services/TransferQueueService';
+import {
+  exportSingleTransferPdf,
+  exportTransfersReportPdf,
+} from '../../../services/PdfExportService';
 
 interface TreasuryTransfersDebtsModuleProps {
   mode?: 'transfers' | 'debts' | 'both';
@@ -108,6 +113,7 @@ export default function TreasuryTransfersDebtsModule({
   });
   const [showQueueDetails, setShowQueueDetails] = useState(false);
   const [manualSyncBusy, setManualSyncBusy] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   // Formulaire Nouvelle Dette
@@ -278,6 +284,42 @@ export default function TreasuryTransfersDebtsModule({
       setTimeout(() => setFeedback(null), 3500);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Annulation impossible.');
+    }
+  };
+
+  const handleExportTransfersPdf = async () => {
+    if (transfers.length === 0 || exportingPdf) return;
+    setErrorMsg(null);
+    setExportingPdf('all');
+    try {
+      const agencyLabel = isGlobalRole
+        ? 'Toutes les agences (Réseau)'
+        : resolveAgencyName(user?.agencyId || '');
+      const { filename } = await exportTransfersReportPdf(transfers, {
+        user,
+        agencyLabel,
+      });
+      setFeedback(`Rapport PDF téléchargé : ${filename}`);
+      setTimeout(() => setFeedback(null), 4000);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erreur lors de la génération du PDF.');
+    } finally {
+      setExportingPdf(null);
+    }
+  };
+
+  const handleExportSingleTransferPdf = async (trf: LocalInterAgencyTransfer) => {
+    if (exportingPdf) return;
+    setErrorMsg(null);
+    setExportingPdf(trf.id);
+    try {
+      const { filename } = await exportSingleTransferPdf(trf, { user });
+      setFeedback(`Fiche PDF téléchargée : ${filename}`);
+      setTimeout(() => setFeedback(null), 3500);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erreur lors de la génération du PDF.');
+    } finally {
+      setExportingPdf(null);
     }
   };
 
@@ -720,14 +762,25 @@ export default function TreasuryTransfersDebtsModule({
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Traçabilité complète des transferts d'espèces, monnaie virtuelle et ravitaillements entre agences (stockés hors ligne si nécessaire).
             </p>
-            <button
-              type="button"
-              onClick={() => setShowTransferForm((v) => !v)}
-              className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-500"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              {showTransferForm ? 'Fermer' : 'Initier un Transfert'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExportTransfersPdf}
+                disabled={transfers.length === 0 || exportingPdf !== null}
+                className="flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50"
+              >
+                <FileDown className="h-3.5 w-3.5" />
+                {exportingPdf === 'all' ? 'Génération...' : 'Rapport PDF'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowTransferForm((v) => !v)}
+                className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-500"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {showTransferForm ? 'Fermer' : 'Initier un Transfert'}
+              </button>
+            </div>
           </div>
 
           {showTransferForm && (
@@ -985,6 +1038,16 @@ export default function TreasuryTransfersDebtsModule({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleExportSingleTransferPdf(trf)}
+                      disabled={exportingPdf !== null}
+                      title={`Télécharger la fiche PDF ${trf.reference}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50"
+                    >
+                      <FileDown className="h-3.5 w-3.5" />
+                      {exportingPdf === trf.id ? '...' : 'PDF'}
+                    </button>
                     {(queueByTransferId.get(trf.id)?.status === 'failed' ||
                       trf.syncStatus === 'error') && (
                       <button
