@@ -118,6 +118,143 @@ interface ReportsModuleProps {
 
 type TabKey = 'all' | 'drafts' | 'submitted' | 'returned' | 'processed' | 'tracking' | 'consolidation' | 'accounting';
 
+const REPORT_ACCORDION_KEYS = [
+  'general',
+  'summary',
+  'metrics',
+  'category',
+  'activities',
+  'results',
+  'difficulties',
+  'recom',
+  'billetage',
+  'certification',
+] as const;
+
+type ReportAccordionKey = (typeof REPORT_ACCORDION_KEYS)[number];
+
+function getInitialCollapsedSections(): Record<string, boolean> {
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+  return {
+    general: false,
+    summary: false,
+    metrics: isMobile,
+    category: isMobile,
+    activities: isMobile,
+    results: isMobile,
+    difficulties: true,
+    recom: true,
+    billetage: isMobile,
+    certification: false,
+  };
+}
+
+interface AccordionSectionProps {
+  id: string;
+  title: string;
+  subtitle?: string;
+  icon: React.ReactNode;
+  badge?: string;
+  badgeTone?: 'neutral' | 'emerald' | 'amber' | 'blue' | 'rose';
+  isOpen: boolean;
+  onToggle: () => void;
+  headerAction?: React.ReactNode;
+  tone?: 'default' | 'emerald';
+  children: React.ReactNode;
+}
+
+const ACCORDION_BADGE_CLASSES: Record<NonNullable<AccordionSectionProps['badgeTone']>, string> = {
+  neutral: 'bg-slate-200/70 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+  emerald: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300',
+  amber: 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300',
+  blue: 'bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300',
+  rose: 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300',
+};
+
+function ReportAccordionSection({
+  id,
+  title,
+  subtitle,
+  icon,
+  badge,
+  badgeTone = 'neutral',
+  isOpen,
+  onToggle,
+  headerAction,
+  tone = 'default',
+  children,
+}: AccordionSectionProps) {
+  const panelId = `report-accordion-panel-${id}`;
+  const containerClasses =
+    tone === 'emerald'
+      ? 'rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/35 overflow-hidden transition-colors'
+      : 'rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 overflow-hidden transition-colors';
+
+  return (
+    <section id={`report-section-${id}`} className={`${containerClasses} scroll-mt-4`}>
+      <div className="flex items-center gap-2 pr-2 sm:pr-3">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={isOpen}
+          aria-controls={panelId}
+          className="flex min-h-[50px] flex-1 items-center justify-between gap-2.5 px-3.5 py-2.5 sm:px-4 text-left transition hover:bg-slate-100/70 dark:hover:bg-slate-900/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500 min-w-0"
+        >
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+              {icon}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                  {title}
+                </span>
+                {badge && (
+                  <span
+                    className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none ${ACCORDION_BADGE_CLASSES[badgeTone]}`}
+                  >
+                    {badge}
+                  </span>
+                )}
+              </div>
+              {subtitle && !isOpen && (
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  {subtitle}
+                </p>
+              )}
+            </div>
+          </div>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
+              isOpen ? 'rotate-180 text-slate-700 dark:text-slate-200' : ''
+            }`}
+          />
+        </button>
+        {headerAction && <div className="shrink-0">{headerAction}</div>}
+      </div>
+
+      <div
+        id={panelId}
+        className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+          isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+        }`}
+      >
+        <div className="overflow-hidden">
+          <div
+            className={`border-t px-3.5 py-3.5 sm:px-4 sm:py-4 ${
+              tone === 'emerald'
+                ? 'border-emerald-200/80 dark:border-emerald-900/50'
+                : 'border-slate-200/80 dark:border-slate-800'
+            }`}
+          >
+            {children}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModuleProps) {
   const { user } = useAuth();
   const isGlobalRole =
@@ -222,21 +359,10 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
   // Billetage lié
   const [linkedBilletageId, setLinkedBilletageId] = useState<string>('');
 
-  // Sections repliables (accordéon mobile)
-  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({
-    general: false,
-    summary: false,
-    metrics: false,
-    category: false,
-    activities: false,
-    results: false,
-    quant: false,
-    difficulties: false,
-    incidents: false,
-    recom: false,
-    billetage: false,
-    certification: false,
-  });
+  // Sections repliables (accordéon responsive mobile-first)
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>(
+    getInitialCollapsedSections
+  );
 
   // Métriques opérationnelles réelles calculées
   const [personalMetrics, setPersonalMetrics] = useState<{
@@ -269,8 +395,24 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
   const [customConsolidationPeriodText, setCustomConsolidationPeriodText] = useState('');
   const [isConsolidating, setIsConsolidating] = useState(false);
 
-  const toggleSection = (key: string) => {
+  const toggleSection = (key: ReportAccordionKey) => {
     setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const setAllSectionsExpanded = (expanded: boolean) => {
+    const next: Record<string, boolean> = {};
+    for (const key of REPORT_ACCORDION_KEYS) {
+      next[key] = !expanded;
+    }
+    setCollapsedSections(next);
+  };
+
+  const openAndScrollToSection = (key: ReportAccordionKey) => {
+    setCollapsedSections((prev) => ({ ...prev, [key]: false }));
+    setTimeout(() => {
+      const el = document.getElementById(`report-section-${key}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
   };
 
   const loadData = async () => {
@@ -559,6 +701,7 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
     setIncidents([]);
     setRecommendations([]);
     setDecisionsNeeded([]);
+    setCollapsedSections(getInitialCollapsedSections());
     setShowEditor(true);
     setSelectedReport(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -602,6 +745,7 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
       setCategoryData({});
     }
 
+    setCollapsedSections(getInitialCollapsedSections());
     setShowEditor(true);
     setSelectedReport(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -623,6 +767,15 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
       });
       if (!validation.valid) {
         setErrorMsg(validation.error || 'Veuillez compléter les champs requis du rapport.');
+        // Déplie les sections potentiellement incomplètes pour rendre l'erreur immédiatement visible
+        setCollapsedSections((prev) => ({
+          ...prev,
+          general: false,
+          summary: false,
+          activities: activities.length === 0 ? false : prev.activities,
+          billetage: !linkedBilletageId ? false : prev.billetage,
+          certification: !certifiedAccepted ? false : prev.certification,
+        }));
         setIsSaving(false);
         return;
       }
@@ -1223,23 +1376,72 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
             </div>
           </div>
 
+          {/* Barre de navigation thématique & contrôle des accordéons */}
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 px-3 py-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0 scrollbar-none">
+              {(
+                [
+                  { key: 'summary', label: 'Résumé', visible: isSectionVisible(currentFormConfig, 'summary', formMode) },
+                  { key: 'activities', label: 'Activités', visible: isSectionVisible(currentFormConfig, 'activities', formMode) },
+                  { key: 'results', label: 'Résultats', visible: isSectionVisible(currentFormConfig, 'results', formMode) },
+                  { key: 'difficulties', label: 'Difficultés', visible: isSectionVisible(currentFormConfig, 'difficulties', formMode) },
+                  { key: 'recom', label: 'Recommandations', visible: isSectionVisible(currentFormConfig, 'recom', formMode) },
+                  { key: 'billetage', label: 'Caisse', visible: isSectionVisible(currentFormConfig, 'billetage', formMode) },
+                ] as Array<{ key: ReportAccordionKey; label: string; visible: boolean }>
+              )
+                .filter((item) => item.visible)
+                .map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => openAndScrollToSection(item.key)}
+                    className={`whitespace-nowrap shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition min-h-[34px] ${
+                      !collapsedSections[item.key]
+                        ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                        : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setAllSectionsExpanded(true)}
+                className="flex-1 sm:flex-none rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition whitespace-nowrap"
+              >
+                Tout déplier
+              </button>
+              <button
+                type="button"
+                onClick={() => setAllSectionsExpanded(false)}
+                className="flex-1 sm:flex-none rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition whitespace-nowrap"
+              >
+                Tout replier
+              </button>
+            </div>
+          </div>
+
+          {/* Groupe thématique 1 : Identification & Résumé */}
+          <div className="space-y-3">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-1">
+              Identification &amp; Résumé
+            </p>
+
           {/* Section 1 : Informations Générales & Période */}
           {isSectionVisible(currentFormConfig, 'general', formMode) && (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-4 space-y-4">
-            <button
-              type="button"
-              onClick={() => toggleSection('general')}
-              className="flex w-full items-center justify-between font-bold text-slate-900 dark:text-white text-sm"
+            <ReportAccordionSection
+              id="general"
+              title={currentFormConfig.sections.general.title || '1. Informations Générales & Identification'}
+              subtitle={formTitle.trim() ? `${formTitle.trim()} · ${formPeriod}` : 'Titre, type, période et priorité du rapport'}
+              icon={<Calendar className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />}
+              badge={formTitle.trim() ? 'Renseigné' : 'Requis'}
+              badgeTone={formTitle.trim() ? 'emerald' : 'amber'}
+              isOpen={!collapsedSections.general}
+              onToggle={() => toggleSection('general')}
             >
-              <div className="flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                <span>{currentFormConfig.sections.general.title || '1. Informations Générales & Identification'}</span>
-              </div>
-              {collapsedSections.general ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-            </button>
-
-            {!collapsedSections.general && (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 pt-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Intitulé / Objet du rapport *
@@ -1381,67 +1583,67 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                   <span>{user?.displayName} ({user?.agencyId || 'Centrale'})</span>
                 </div>
               </div>
-            )}
-          </div>
+            </ReportAccordionSection>
           )}
 
           {/* Section 2 : Résumé Exécutif */}
           {isSectionVisible(currentFormConfig, 'summary', formMode) && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-4 space-y-3">
-              <button
-                type="button"
-                onClick={() => toggleSection('summary')}
-                className="flex w-full items-center justify-between font-bold text-slate-900 dark:text-white text-sm"
-              >
-                <div className="flex items-center gap-2">
-                  <FileText className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                  <span>
-                    {currentFormConfig.sections.summary.title || '2. Résumé Exécutif & Synthèse globale'}
-                    {currentFormConfig.sections.summary.required ? ' *' : ''}
-                  </span>
+            <ReportAccordionSection
+              id="summary"
+              title={`${currentFormConfig.sections.summary.title || '2. Résumé Exécutif & Synthèse globale'}${currentFormConfig.sections.summary.required ? ' *' : ''}`}
+              subtitle={formExecutiveSummary.trim() ? formExecutiveSummary.trim() : currentFormConfig.summaryHelperText}
+              icon={<FileText className="h-4 w-4 text-blue-600 dark:text-blue-400" />}
+              badge={formExecutiveSummary.trim() ? `${formExecutiveSummary.length}/500` : currentFormConfig.sections.summary.required ? 'Requis' : 'Optionnel'}
+              badgeTone={formExecutiveSummary.trim() ? 'emerald' : currentFormConfig.sections.summary.required ? 'amber' : 'neutral'}
+              isOpen={!collapsedSections.summary}
+              onToggle={() => toggleSection('summary')}
+            >
+              <div className="space-y-2">
+                <textarea
+                  rows={3}
+                  maxLength={500}
+                  value={formExecutiveSummary}
+                  onChange={(e) => setFormExecutiveSummary(e.target.value)}
+                  placeholder={currentFormConfig.summaryPlaceholder}
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <div className="flex flex-wrap justify-between gap-2 text-[11px] text-slate-400 dark:text-slate-500">
+                  <span>{currentFormConfig.summaryHelperText}</span>
+                  <span className="tabular-nums">{formExecutiveSummary.length} / 500 caractères</span>
                 </div>
-                {collapsedSections.summary ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-              </button>
-
-              {!collapsedSections.summary && (
-                <div className="pt-2 space-y-2">
-                  <textarea
-                    rows={3}
-                    maxLength={500}
-                    value={formExecutiveSummary}
-                    onChange={(e) => setFormExecutiveSummary(e.target.value)}
-                    placeholder={currentFormConfig.summaryPlaceholder}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                  <div className="flex justify-between text-[11px] text-slate-400 dark:text-slate-500">
-                    <span>{currentFormConfig.summaryHelperText}</span>
-                    <span className="tabular-nums">{formExecutiveSummary.length} / 500 caractères</span>
-                  </div>
-                </div>
-              )}
-            </div>
+              </div>
+            </ReportAccordionSection>
           )}
 
           {/* Section 3 : Métriques opérationnelles réelles (Dexie Offline-First) */}
           {isSectionVisible(currentFormConfig, 'metrics', formMode) && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white text-sm">
-                  <Sparkles className="h-4 w-4 text-amber-500" />
-                  <span>{currentFormConfig.sections.metrics.title || '3. Données Opérationnelles Vérifiées (Calcul Automatique)'}</span>
-                </div>
+            <ReportAccordionSection
+              id="metrics"
+              title={currentFormConfig.sections.metrics.title || '3. Données Opérationnelles Vérifiées (Calcul Automatique)'}
+              subtitle={
+                personalMetrics
+                  ? `${personalMetrics.operationsCompleted}/${personalMetrics.operationsTotal} missions · $${personalMetrics.amountUSD.toLocaleString('fr-FR')} · ${personalMetrics.amountCDF.toLocaleString('fr-FR')} CDF`
+                  : 'Calcul automatique depuis vos données locales'
+              }
+              icon={<Sparkles className="h-4 w-4 text-amber-500" />}
+              badge="Auto"
+              badgeTone="blue"
+              isOpen={!collapsedSections.metrics}
+              onToggle={() => toggleSection('metrics')}
+              headerAction={
                 <button
                   type="button"
                   onClick={refreshMetrics}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline"
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  title="Recalculer les métriques"
                 >
                   <RefreshCw className="h-3 w-3" />
-                  <span>Recalculer</span>
+                  <span className="hidden sm:inline">Recalculer</span>
                 </button>
-              </div>
-
+              }
+            >
               {personalMetrics && (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 pt-1">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
                   {visibleMetricCards.showMissions && (
                     <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
                       <span className="text-[11px] text-slate-500 dark:text-slate-400">Missions exécutées</span>
@@ -1489,65 +1691,68 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                   )}
                 </div>
               )}
-            </div>
+            </ReportAccordionSection>
           )}
+          </div>
+
+          {/* Groupe thématique 2 : Activités & Résultats */}
+          {(isSectionVisible(currentFormConfig, 'category', formMode) ||
+            isSectionVisible(currentFormConfig, 'activities', formMode) ||
+            isSectionVisible(currentFormConfig, 'results', formMode)) && (
+          <div className="space-y-3">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-1">
+              Activités &amp; Résultats
+            </p>
 
           {/* Section 4 : Volet Adaptatif & Spécifique au Métier */}
           {isSectionVisible(currentFormConfig, 'category', formMode) && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-4 space-y-3">
-              <button
-                type="button"
-                onClick={() => toggleSection('category')}
-                className="flex w-full items-center justify-between font-bold text-slate-900 dark:text-white text-sm"
-              >
-                <div className="flex items-center gap-2">
-                  <Briefcase className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>{currentFormConfig.sections.category.title || '4. Déclarations Spécifiques & Volet Métier Adaptatif'}</span>
-                </div>
-                {collapsedSections.category ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-              </button>
-
-              {!collapsedSections.category && (
-                <div className="pt-1">
-                  <ReportAdaptiveCategoryForm
-                    category={activeCategory}
-                    onCategoryChange={(cat) => {
-                      setActiveCategory(cat);
-                      const mappedProfile = CATEGORY_TO_PROFILE[cat];
-                      if (mappedProfile && mappedProfile !== currentFormConfig.profile) {
-                        setSelectedProfile(mappedProfile);
-                      }
-                    }}
-                    data={categoryData}
-                    onChange={setCategoryData}
-                    formConfig={currentFormConfig}
-                    formMode={formMode}
-                  />
-                </div>
-              )}
-            </div>
+            <ReportAccordionSection
+              id="category"
+              title={currentFormConfig.sections.category.title || '4. Déclarations Spécifiques & Volet Métier Adaptatif'}
+              subtitle={`Champs adaptés au profil ${currentFormConfig.shortLabel}`}
+              icon={<Briefcase className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />}
+              badge={currentFormConfig.shortLabel}
+              badgeTone="neutral"
+              isOpen={!collapsedSections.category}
+              onToggle={() => toggleSection('category')}
+            >
+              <ReportAdaptiveCategoryForm
+                category={activeCategory}
+                onCategoryChange={(cat) => {
+                  setActiveCategory(cat);
+                  const mappedProfile = CATEGORY_TO_PROFILE[cat];
+                  if (mappedProfile && mappedProfile !== currentFormConfig.profile) {
+                    setSelectedProfile(mappedProfile);
+                  }
+                }}
+                data={categoryData}
+                onChange={setCategoryData}
+                formConfig={currentFormConfig}
+                formMode={formMode}
+              />
+            </ReportAccordionSection>
           )}
 
           {/* Section 5 : Activités Réalisées */}
           {isSectionVisible(currentFormConfig, 'activities', formMode) && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <ReportAccordionSection
+              id="activities"
+              title={`${currentFormConfig.sections.activities.title || '5. Activités Réalisées'}${currentFormConfig.sections.activities.required ? ' *' : ''}`}
+              subtitle={
+                activities.length > 0
+                  ? `${activities.length} activité(s) renseignée(s)`
+                  : 'Détaillez les tâches réalisées sur la période'
+              }
+              icon={<Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />}
+              badge={String(activities.length)}
+              badgeTone={activities.length > 0 ? 'emerald' : currentFormConfig.sections.activities.required ? 'amber' : 'neutral'}
+              isOpen={!collapsedSections.activities}
+              onToggle={() => toggleSection('activities')}
+              headerAction={
                 <button
                   type="button"
-                  onClick={() => toggleSection('activities')}
-                  className="flex items-center gap-2 font-bold text-slate-900 dark:text-white text-sm"
-                >
-                  <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                  <span className="tabular-nums">
-                    {currentFormConfig.sections.activities.title || '5. Activités Réalisées'} ({activities.length})
-                    {currentFormConfig.sections.activities.required ? ' *' : ''}
-                  </span>
-                  {collapsedSections.activities ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    setCollapsedSections((prev) => ({ ...prev, activities: false }));
                     setActivities((cur) => [
                       ...cur,
                       {
@@ -1560,22 +1765,21 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                         status: 'realisee',
                         result: '',
                       },
-                    ])
-                  }
-                  className="inline-flex items-center gap-1 rounded-lg bg-slate-900 dark:bg-slate-100 px-3 py-1.5 text-xs font-bold text-white dark:text-slate-950 hover:bg-slate-800 dark:hover:bg-white"
+                    ]);
+                  }}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-slate-900 dark:bg-slate-100 px-2.5 py-1.5 text-[11px] font-bold text-white dark:text-slate-950 hover:bg-slate-800 dark:hover:bg-white"
                 >
-                  <Plus className="h-3 w-3" />
-                  <span>Ajouter une activité</span>
+                  <Plus className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Ajouter</span>
                 </button>
-              </div>
-
-              {!collapsedSections.activities && (
-                <div className="space-y-3 pt-2">
-                  {activities.length === 0 ? (
-                    <p className="py-3 text-center text-xs text-slate-400 dark:text-slate-500">
-                      Aucune activité ajoutée. Cliquez sur « Ajouter une activité » pour détailler vos tâches.
-                    </p>
-                  ) : (
+              }
+            >
+              <div className="space-y-3">
+                {activities.length === 0 ? (
+                  <p className="py-3 text-center text-xs text-slate-400 dark:text-slate-500">
+                    Aucune activité ajoutée. Cliquez sur « + » pour détailler vos tâches.
+                  </p>
+                ) : (
                     activities.map((act, idx) => (
                       <div key={act.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
                         <div className="flex items-center justify-between">
@@ -1633,30 +1837,30 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                       </div>
                     ))
                   )}
-                </div>
-              )}
-            </div>
+              </div>
+            </ReportAccordionSection>
           )}
 
           {/* Section 6 : Résultats Obtenus & Taux de Réalisation */}
           {isSectionVisible(currentFormConfig, 'results', formMode) && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <ReportAccordionSection
+              id="results"
+              title={currentFormConfig.sections.results.title || '6. Résultats Obtenus & Objectifs'}
+              subtitle={
+                quantitativeData.length + results.length > 0
+                  ? `${quantitativeData.length} indicateur(s) · ${results.length} objectif(s)`
+                  : 'Indicateurs quantitatifs et taux de réalisation'
+              }
+              icon={<CheckCircle2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />}
+              badge={String(quantitativeData.length + results.length)}
+              badgeTone={quantitativeData.length + results.length > 0 ? 'blue' : 'neutral'}
+              isOpen={!collapsedSections.results}
+              onToggle={() => toggleSection('results')}
+              headerAction={
                 <button
                   type="button"
-                  onClick={() => toggleSection('results')}
-                  className="flex items-center gap-2 font-bold text-slate-900 dark:text-white text-sm"
-                >
-                  <CheckCircle2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                  <span className="tabular-nums">
-                    {currentFormConfig.sections.results.title || '6. Résultats Obtenus & Objectifs'} ({quantitativeData.length + results.length})
-                  </span>
-                  {collapsedSections.results ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    setCollapsedSections((prev) => ({ ...prev, results: false }));
                     setResults((cur) => [
                       ...cur,
                       {
@@ -1667,22 +1871,21 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                         achievedValue: 10,
                         rate: 100,
                       },
-                    ])
-                  }
-                  className="inline-flex items-center gap-1 rounded-lg bg-slate-900 dark:bg-slate-100 px-3 py-1.5 text-xs font-bold text-white dark:text-slate-950 hover:bg-slate-800 dark:hover:bg-white"
+                    ]);
+                  }}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-slate-900 dark:bg-slate-100 px-2.5 py-1.5 text-[11px] font-bold text-white dark:text-slate-950 hover:bg-slate-800 dark:hover:bg-white"
                 >
-                  <Plus className="h-3 w-3" />
-                  <span>Ajouter un objectif</span>
+                  <Plus className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Objectif</span>
                 </button>
-              </div>
-
-              {!collapsedSections.results && (
-                <div className="space-y-3 pt-2">
-                  {quantitativeData.length > 0 && (
-                    <div className="space-y-2">
-                      <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        Indicateurs quantitatifs du profil ({currentFormConfig.shortLabel})
-                      </p>
+              }
+            >
+              <div className="space-y-3">
+                {quantitativeData.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                      Indicateurs quantitatifs du profil ({currentFormConfig.shortLabel})
+                    </p>
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {quantitativeData.map((item) => (
                           <div
@@ -1811,30 +2014,40 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                       </div>
                     ))
                   )}
-                </div>
-              )}
-            </div>
+              </div>
+            </ReportAccordionSection>
           )}
+          </div>
+          )}
+
+          {/* Groupe thématique 3 : Difficultés & Recommandations */}
+          {(isSectionVisible(currentFormConfig, 'difficulties', formMode) ||
+            isSectionVisible(currentFormConfig, 'recom', formMode)) && (
+          <div className="space-y-3">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-1">
+              Difficultés &amp; Recommandations
+            </p>
 
           {/* Section 7 : Difficultés & Incidents */}
           {isSectionVisible(currentFormConfig, 'difficulties', formMode) && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <ReportAccordionSection
+              id="difficulties"
+              title={currentFormConfig.sections.difficulties.title || '7. Difficultés & Incidents Rencontrés'}
+              subtitle={
+                difficulties.length + incidents.length > 0
+                  ? `${difficulties.length + incidents.length} point(s) signalé(s)`
+                  : 'Optionnel · Signalez tout incident ou blocage'
+              }
+              icon={<AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />}
+              badge={String(difficulties.length + incidents.length)}
+              badgeTone={difficulties.length + incidents.length > 0 ? 'rose' : 'neutral'}
+              isOpen={!collapsedSections.difficulties}
+              onToggle={() => toggleSection('difficulties')}
+              headerAction={
                 <button
                   type="button"
-                  onClick={() => toggleSection('difficulties')}
-                  className="flex items-center gap-2 font-bold text-slate-900 dark:text-white text-sm"
-                >
-                  <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                  <span className="tabular-nums">
-                    {currentFormConfig.sections.difficulties.title || '7. Difficultés & Incidents Rencontrés'} ({difficulties.length + incidents.length})
-                  </span>
-                  {collapsedSections.difficulties ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    setCollapsedSections((prev) => ({ ...prev, difficulties: false }));
                     setDifficulties((cur) => [
                       ...cur,
                       {
@@ -1846,22 +2059,21 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                         actionTaken: '',
                         status: 'en_cours',
                       },
-                    ])
-                  }
-                  className="inline-flex items-center gap-1 rounded-lg bg-slate-900 dark:bg-slate-100 px-3 py-1.5 text-xs font-bold text-white dark:text-slate-950 hover:bg-slate-800 dark:hover:bg-white"
+                    ]);
+                  }}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-slate-900 dark:bg-slate-100 px-2.5 py-1.5 text-[11px] font-bold text-white dark:text-slate-950 hover:bg-slate-800 dark:hover:bg-white"
                 >
-                  <Plus className="h-3 w-3" />
-                  <span>Signaler une difficulté</span>
+                  <Plus className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Signaler</span>
                 </button>
-              </div>
-
-              {!collapsedSections.difficulties && (
-                <div className="space-y-3 pt-2">
-                  {difficulties.length === 0 ? (
-                    <p className="py-2 text-center text-xs text-slate-400 dark:text-slate-500">
-                      Aucune difficulté ni incident signalé.
-                    </p>
-                  ) : (
+              }
+            >
+              <div className="space-y-3">
+                {difficulties.length === 0 ? (
+                  <p className="py-2 text-center text-xs text-slate-400 dark:text-slate-500">
+                    Aucune difficulté ni incident signalé.
+                  </p>
+                ) : (
                     difficulties.map((diff) => (
                       <div key={diff.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
                         <div className="flex items-start justify-between gap-2">
@@ -1918,30 +2130,30 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                       </div>
                     ))
                   )}
-                </div>
-              )}
-            </div>
+              </div>
+            </ReportAccordionSection>
           )}
 
           {/* Section 8 : Recommandations & Décisions demandées */}
           {isSectionVisible(currentFormConfig, 'recom', formMode) && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <ReportAccordionSection
+              id="recom"
+              title={currentFormConfig.sections.recom.title || '8. Recommandations & Décisions Demandées'}
+              subtitle={
+                recommendations.length > 0
+                  ? `${recommendations.length} recommandation(s) ajoutée(s)`
+                  : 'Optionnel · Suggestions et besoins matériels'
+              }
+              icon={<ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />}
+              badge={String(recommendations.length)}
+              badgeTone={recommendations.length > 0 ? 'emerald' : 'neutral'}
+              isOpen={!collapsedSections.recom}
+              onToggle={() => toggleSection('recom')}
+              headerAction={
                 <button
                   type="button"
-                  onClick={() => toggleSection('recom')}
-                  className="flex items-center gap-2 font-bold text-slate-900 dark:text-white text-sm"
-                >
-                  <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                  <span className="tabular-nums">
-                    {currentFormConfig.sections.recom.title || '8. Recommandations & Décisions Demandées'} ({recommendations.length})
-                  </span>
-                  {collapsedSections.recom ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    setCollapsedSections((prev) => ({ ...prev, recom: false }));
                     setRecommendations((cur) => [
                       ...cur,
                       {
@@ -1953,22 +2165,21 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                         assignedTo: 'Responsable Agence',
                         deadline: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
                       },
-                    ])
-                  }
-                  className="inline-flex items-center gap-1 rounded-lg bg-slate-900 dark:bg-slate-100 px-3 py-1.5 text-xs font-bold text-white dark:text-slate-950 hover:bg-slate-800 dark:hover:bg-white"
+                    ]);
+                  }}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-slate-900 dark:bg-slate-100 px-2.5 py-1.5 text-[11px] font-bold text-white dark:text-slate-950 hover:bg-slate-800 dark:hover:bg-white"
                 >
-                  <Plus className="h-3 w-3" />
-                  <span>Ajouter recommandation</span>
+                  <Plus className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Ajouter</span>
                 </button>
-              </div>
-
-              {!collapsedSections.recom && (
-                <div className="space-y-3 pt-2">
-                  {recommendations.length === 0 ? (
-                    <p className="py-2 text-center text-xs text-slate-400 dark:text-slate-500">
-                      Optionnel : formulez des suggestions d'amélioration ou besoins matériels.
-                    </p>
-                  ) : (
+              }
+            >
+              <div className="space-y-3">
+                {recommendations.length === 0 ? (
+                  <p className="py-2 text-center text-xs text-slate-400 dark:text-slate-500">
+                    Optionnel : formulez des suggestions d'amélioration ou besoins matériels.
+                  </p>
+                ) : (
                     recommendations.map((rec) => (
                       <div key={rec.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
                         <div className="flex items-center justify-between">
@@ -1993,91 +2204,130 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                       </div>
                     ))
                   )}
-                </div>
-              )}
-            </div>
+              </div>
+            </ReportAccordionSection>
           )}
+          </div>
+          )}
+
+          {/* Groupe thématique 4 : Caisse & Validation */}
+          {(isSectionVisible(currentFormConfig, 'billetage', formMode) ||
+            isSectionVisible(currentFormConfig, 'certification', formMode)) && (
+          <div className="space-y-3">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-1">
+              Caisse &amp; Validation
+            </p>
 
           {/* Section 9 : Raccordement au Billetage Officiel */}
           {isSectionVisible(currentFormConfig, 'billetage', formMode) && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 font-bold text-slate-900 dark:text-white text-sm">
-                  <Coins className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                  <span>{currentFormConfig.sections.billetage.title || '9. Raccordement au Billetage de Caisse'}</span>
-                  {currentFormConfig.sections.billetage.required && (
-                    <span className="rounded-md bg-amber-100 dark:bg-amber-950/70 px-2 py-0.5 text-[10px] font-bold text-amber-900 dark:text-amber-300">
-                      Obligatoire
-                    </span>
-                  )}
-                </div>
-                {onOpenBilletage && (
+            <ReportAccordionSection
+              id="billetage"
+              title={currentFormConfig.sections.billetage.title || '9. Raccordement au Billetage de Caisse'}
+              subtitle={
+                linkedBilletageId || (customBilletageActive && customBilletageText.trim())
+                  ? 'Billetage rattaché au rapport'
+                  : currentFormConfig.sections.billetage.required
+                    ? 'Obligatoire pour soumettre ce rapport'
+                    : 'Optionnel · Associez un comptage de caisse'
+              }
+              icon={<Coins className="h-4 w-4 text-amber-600 dark:text-amber-400" />}
+              badge={
+                linkedBilletageId || (customBilletageActive && customBilletageText.trim())
+                  ? 'Lié'
+                  : currentFormConfig.sections.billetage.required
+                    ? 'Obligatoire'
+                    : 'Optionnel'
+              }
+              badgeTone={
+                linkedBilletageId || (customBilletageActive && customBilletageText.trim())
+                  ? 'emerald'
+                  : currentFormConfig.sections.billetage.required
+                    ? 'amber'
+                    : 'neutral'
+              }
+              isOpen={!collapsedSections.billetage}
+              onToggle={() => toggleSection('billetage')}
+              headerAction={
+                onOpenBilletage && (
                   <button
                     type="button"
                     onClick={onOpenBilletage}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    title="Ouvrir le Billetage"
                   >
                     <Coins className="h-3.5 w-3.5 text-amber-500" />
-                    <span>Ouvrir le Billetage</span>
+                    <span className="hidden sm:inline">Billetage</span>
                   </button>
-                )}
-              </div>
-
-              <div className="pt-2">
-                <SelectWithOther
-                  label={`Associer un enregistrement de billetage existant ${currentFormConfig.sections.billetage.required ? '(Obligatoire pour ce profil)' : '(Optionnel)'}`}
-                  required={currentFormConfig.sections.billetage.required && !customBilletageActive}
-                  mode="enum"
-                  emptyOptionLabel="Aucun billetage directement lié"
-                  value={linkedBilletageId}
-                  options={billetages.map((b) => ({
-                    value: b.id,
-                    label: `${b.reference || b.id} — Total : ${b.calculatedTotal?.toLocaleString('fr-FR')} ${b.currency} (${new Date(b.createdAt).toLocaleDateString('fr-FR')})`,
-                  }))}
-                  onChange={setLinkedBilletageId}
-                  customActive={customBilletageActive}
-                  onCustomActiveChange={setCustomBilletageActive}
-                  customValue={customBilletageText}
-                  onCustomValueChange={setCustomBilletageText}
-                  otherButtonLabel="Autre (+)"
-                  otherPlaceholder="Ex: Bordereau caisse physique n°..., Comptage manuel..."
-                  helperText={
-                    currentFormConfig.sections.billetage.explanation ||
-                    "Lier un billetage conserve la référence officielle dans le rapport sans modifier l'opération de caisse d'origine."
-                  }
-                />
-              </div>
-            </div>
+                )
+              }
+            >
+              <SelectWithOther
+                label={`Associer un enregistrement de billetage existant ${currentFormConfig.sections.billetage.required ? '(Obligatoire pour ce profil)' : '(Optionnel)'}`}
+                required={currentFormConfig.sections.billetage.required && !customBilletageActive}
+                mode="enum"
+                emptyOptionLabel="Aucun billetage directement lié"
+                value={linkedBilletageId}
+                options={billetages.map((b) => ({
+                  value: b.id,
+                  label: `${b.reference || b.id} — Total : ${b.calculatedTotal?.toLocaleString('fr-FR')} ${b.currency} (${new Date(b.createdAt).toLocaleDateString('fr-FR')})`,
+                }))}
+                onChange={setLinkedBilletageId}
+                customActive={customBilletageActive}
+                onCustomActiveChange={setCustomBilletageActive}
+                customValue={customBilletageText}
+                onCustomValueChange={setCustomBilletageText}
+                otherButtonLabel="Autre (+)"
+                otherPlaceholder="Ex: Bordereau caisse physique n°..., Comptage manuel..."
+                helperText={
+                  currentFormConfig.sections.billetage.explanation ||
+                  "Lier un billetage conserve la référence officielle dans le rapport sans modifier l'opération de caisse d'origine."
+                }
+              />
+            </ReportAccordionSection>
           )}
 
           {/* Section 10 : Attestation d'exactitude & Certification */}
           {isSectionVisible(currentFormConfig, 'certification', formMode) && (
-            <div className="rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/40 p-4 space-y-3">
-              <div className="flex items-start gap-3">
-                <input
-                  id="cert-check"
-                  type="checkbox"
-                  checked={certifiedAccepted}
-                  onChange={(e) => setCertifiedAccepted(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded text-emerald-600 focus:ring-emerald-500"
+            <ReportAccordionSection
+              id="certification"
+              title="10. Attestation d'exactitude & Certification"
+              subtitle={certifiedAccepted ? 'Attestation validée par votre signature' : 'Confirmation requise avant soumission officielle'}
+              icon={<ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />}
+              badge={certifiedAccepted ? 'Certifié' : 'Requis'}
+              badgeTone={certifiedAccepted ? 'emerald' : 'amber'}
+              isOpen={!collapsedSections.certification}
+              onToggle={() => toggleSection('certification')}
+              tone="emerald"
+            >
+              <div className="space-y-3">
+                <div className="flex items-start gap-3">
+                  <input
+                    id="cert-check"
+                    type="checkbox"
+                    checked={certifiedAccepted}
+                    onChange={(e) => setCertifiedAccepted(e.target.checked)}
+                    className="mt-0.5 h-5 w-5 sm:h-4 sm:w-4 rounded text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <label htmlFor="cert-check" className="text-xs text-emerald-950 dark:text-emerald-200 font-medium cursor-pointer leading-relaxed">
+                    <strong>Attestation sur l'honneur :</strong> « {currentFormConfig.sections.certification.statement} »
+                  </label>
+                </div>
+                <CheckboxOtherOption
+                  checked={customCertReserveActive}
+                  onToggle={setCustomCertReserveActive}
+                  customValue={customCertReserveText}
+                  onCustomValueChange={setCustomCertReserveText}
+                  label="Autre (+) réserve ou observation de certification"
+                  description="Cochez pour joindre une réserve, mention spéciale ou précision sous votre signature."
+                  placeholder="Ex: Sous réserve de vérification d'un reçu mobile en cours..."
                 />
-                <label htmlFor="cert-check" className="text-xs text-emerald-950 dark:text-emerald-200 font-medium cursor-pointer">
-                  <strong>Attestation sur l'honneur :</strong> « {currentFormConfig.sections.certification.statement} »
-                </label>
+                <p className="text-[10px] text-emerald-800/80 dark:text-emerald-300/80">
+                  Conformément à la politique d'audit Ets AMANI, votre identité authentifiée ({user?.displayName || user?.email}), l'horodatage et l'adresse réseau sont consignés dans les journaux d'audit officiels.
+                </p>
               </div>
-              <CheckboxOtherOption
-                checked={customCertReserveActive}
-                onToggle={setCustomCertReserveActive}
-                customValue={customCertReserveText}
-                onCustomValueChange={setCustomCertReserveText}
-                label="Autre (+) réserve ou observation de certification"
-                description="Cochez pour joindre une réserve, mention spéciale ou précision sous votre signature."
-                placeholder="Ex: Sous réserve de vérification d'un reçu mobile en cours..."
-              />
-              <p className="text-[10px] text-emerald-800/80 dark:text-emerald-300/80">
-                Conformément à la politique d'audit Ets AMANI, votre identité authentifiée ({user?.displayName || user?.email}), l'horodatage et l'adresse réseau sont consignés dans les journaux d'audit officiels.
-              </p>
-            </div>
+            </ReportAccordionSection>
+          )}
+          </div>
           )}
 
           {/* Actions de sauvegarde & soumission */}
