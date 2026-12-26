@@ -136,26 +136,53 @@ function getLastTableY(doc: jsPDF, fallbackY: number): number {
     : fallbackY;
 }
 
+async function blobToDataUrl(blob: Blob): Promise<string | null> {
+  return new Promise<string | null>((resolve) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(blob);
+  });
+}
+
 async function loadOfficialLogoDataUrl(): Promise<string | null> {
   if (cachedLogoDataUrl !== undefined) {
     return cachedLogoDataUrl;
   }
-  if (typeof window === 'undefined' || typeof fetch === 'undefined') {
+  if (typeof window === 'undefined') {
     return null;
   }
-  try {
-    const response = await fetch(OFFICIAL_LOGO_SRC);
-    if (!response.ok) {
-      cachedLogoDataUrl = null;
-      return null;
+
+  let response: Response | undefined;
+  if (typeof fetch !== 'undefined') {
+    try {
+      const networkRes = await fetch(OFFICIAL_LOGO_SRC);
+      if (networkRes.ok) {
+        response = networkRes;
+      }
+    } catch {
+      // Hors ligne : repli ci-dessous sur Cache Storage
     }
+  }
+
+  if (!response && typeof caches !== 'undefined') {
+    try {
+      const cachedRes = await caches.match(OFFICIAL_LOGO_SRC);
+      if (cachedRes && cachedRes.ok) {
+        response = cachedRes;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  if (!response) {
+    return null;
+  }
+
+  try {
     const blob = await response.blob();
-    const dataUrl = await new Promise<string | null>((resolve) => {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
-      reader.onerror = () => resolve(null);
-      reader.readAsDataURL(blob);
-    });
+    const dataUrl = await blobToDataUrl(blob);
     cachedLogoDataUrl = dataUrl;
     return dataUrl;
   } catch {

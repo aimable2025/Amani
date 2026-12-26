@@ -16,6 +16,31 @@ import type { AppUser, UserRole } from '../types/auth';
 import { getAllSystemUsers } from './SystemUserService';
 import BiometricAuth from '../plugins/BiometricAuth';
 
+async function safeRecordBiometricAudit(
+  entry: Parameters<typeof recordAuditLog>[0]
+): Promise<void> {
+  try {
+    await recordAuditLog(entry);
+  } catch (err) {
+    console.warn('[Biométrie Ets AMANI] Journalisation audit hors ligne différée :', err);
+  }
+}
+
+function getWebAuthnFailureMessage(error: unknown, context: 'login' | 'action', actionTitle?: string): string {
+  const errName =
+    error && typeof error === 'object' && 'name' in error
+      ? String((error as { name?: unknown }).name || '')
+      : '';
+  if (errName === 'NotSupportedError' || errName === 'SecurityError') {
+    return context === 'login'
+      ? 'Capteur biométrique indisponible dans ce contexte navigateur hors ligne. Utilisez votre mot de passe.'
+      : `Vérification biométrique indisponible pour '${actionTitle || 'cette action'}' dans ce contexte navigateur.`;
+  }
+  return context === 'login'
+    ? "Accès refusé : L'empreinte présentée ne correspond pas à celle enregistrée sur cet appareil. Connexion bloquée pour protéger votre compte."
+    : `Accès refusé : L'empreinte digitale ne correspond pas ou l'opération a été annulée. L'action '${actionTitle || 'sensible'}' a été bloquée.`;
+}
+
 function toBase64Url(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   let binary = '';
@@ -262,7 +287,7 @@ export async function enrollAgentBiometrics(params: {
 
   localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
 
-  await recordAuditLog({
+  await safeRecordBiometricAudit({
     action: 'Enrôlement biométrique Agent (Empreinte certifiée)',
     category: 'security',
     severity: 'info',
@@ -287,7 +312,7 @@ export async function removeEnrolledAgentBiometrics(
   localStorage.setItem(STORAGE_KEY, JSON.stringify(filtered));
 
   if (actor) {
-    await recordAuditLog({
+    await safeRecordBiometricAudit({
       action: 'Suppression empreinte biométrique',
       category: 'security',
       severity: 'warning',
@@ -340,7 +365,7 @@ export async function authenticateAgentBiometrics(
     } catch (androidError: any) {
       console.warn('[Ets AMANI] Échec capteur Android :', androidError);
 
-      await recordAuditLog({
+      await safeRecordBiometricAudit({
         action: 'Refus accès biométrique — Empreinte non reconnue',
         category: 'security',
         severity: 'security',
@@ -392,7 +417,7 @@ export async function authenticateAgentBiometrics(
                 allowCredentials: [
                   {
                     type: 'public-key',
-                    id: rawCredId.buffer as ArrayBuffer,
+                    id: rawCredId.slice().buffer as ArrayBuffer,
                     transports: ['internal'],
                   },
                 ],
@@ -408,7 +433,7 @@ export async function authenticateAgentBiometrics(
     } catch (webAuthnError: any) {
       console.warn('[Ets AMANI] Échec vérification WebAuthn :', webAuthnError);
 
-      await recordAuditLog({
+      await safeRecordBiometricAudit({
         action: 'Refus accès biométrique — Empreinte non reconnue (WebAuthn)',
         category: 'security',
         severity: 'security',
@@ -418,9 +443,7 @@ export async function authenticateAgentBiometrics(
         actorUid: target.uid,
       });
 
-      throw new Error(
-        'Accès refusé : L empreinte présentée ne correspond pas à celle enregistrée sur cet appareil. Connexion bloquée pour protéger votre compte.'
-      );
+      throw new Error(getWebAuthnFailureMessage(webAuthnError, 'login'));
     }
   }
 
@@ -451,7 +474,7 @@ export async function authenticateAgentBiometrics(
   };
 
   // Traçabilité Audit Sécurité obligatoire
-  await recordAuditLog({
+  await safeRecordBiometricAudit({
     action: 'Connexion biométrique Agent réussie',
     category: 'security',
     severity: 'info',
@@ -563,7 +586,7 @@ export async function verifyBiometricIdentity(options: {
 
   // Vérification stricte de cohérence entre l'utilisateur applicatif et la session Firebase Auth active
   if (isFirebaseConfigured && auth?.currentUser && auth.currentUser.uid !== user.uid) {
-    await recordAuditLog({
+    await safeRecordBiometricAudit({
       action: 'Alerte Usurpation — Désynchronisation session Firebase',
       category: 'security',
       severity: 'security',
@@ -591,7 +614,7 @@ export async function verifyBiometricIdentity(options: {
   // Détection de tentative d'usurpation d'un poste assigné à un autre agent
   if (enrolledAgents.length > 0 && !enrolledMatch) {
     const errorMsg = `Usurpation suspectée : Cet appareil est associé au profil biométrique d'un autre agent (${enrolledAgents[0].displayName}). L'opération sensible '${actionTitle}' est bloquée.`;
-    await recordAuditLog({
+    await safeRecordBiometricAudit({
       action: 'Alerte Usurpation — Action Sensible Bloquée',
       category: 'security',
       severity: 'security',
@@ -617,7 +640,7 @@ export async function verifyBiometricIdentity(options: {
         throw new Error('Empreinte digitale non reconnue par le capteur Android.');
       }
 
-      await recordAuditLog({
+      await safeRecordBiometricAudit({
         action: 'Confirmation biométrique action sensible validée',
         category: 'security',
         severity: 'info',
@@ -635,7 +658,7 @@ export async function verifyBiometricIdentity(options: {
     } catch (err: any) {
       console.warn('[Ets AMANI] Échec vérification biométrique action sensible :', err);
 
-      await recordAuditLog({
+      await safeRecordBiometricAudit({
         action: 'Refus biométrique action sensible',
         category: 'security',
         severity: 'security',
@@ -670,7 +693,7 @@ export async function verifyBiometricIdentity(options: {
                 allowCredentials: [
                   {
                     type: 'public-key',
-                    id: rawCredId.buffer as ArrayBuffer,
+                    id: rawCredId.slice().buffer as ArrayBuffer,
                     transports: ['internal'],
                   },
                 ],
@@ -683,7 +706,7 @@ export async function verifyBiometricIdentity(options: {
         throw new Error('Aucune validation biométrique reçue.');
       }
 
-      await recordAuditLog({
+      await safeRecordBiometricAudit({
         action: 'Confirmation biométrique action sensible validée (WebAuthn)',
         category: 'security',
         severity: 'info',
@@ -699,7 +722,7 @@ export async function verifyBiometricIdentity(options: {
         message: 'Identité biométrique validée.',
       };
     } catch (webAuthnErr: any) {
-      await recordAuditLog({
+      await safeRecordBiometricAudit({
         action: 'Refus biométrique action sensible (WebAuthn)',
         category: 'security',
         severity: 'security',
@@ -709,9 +732,7 @@ export async function verifyBiometricIdentity(options: {
         actorUid: user.uid,
       });
 
-      throw new Error(
-        `Accès refusé : L'empreinte digitale ne correspond pas. L'action '${actionTitle}' a été bloquée pour prévenir toute usurpation.`
-      );
+      throw new Error(getWebAuthnFailureMessage(webAuthnErr, 'action', actionTitle));
     }
   }
 
@@ -723,7 +744,7 @@ export async function verifyBiometricIdentity(options: {
   }
 
   const securityPolicy = getCachedSecurityPolicy();
-  await recordAuditLog({
+  await safeRecordBiometricAudit({
     action: 'Validation action sensible sans capteur biométrique matériel',
     category: 'security',
     severity: securityPolicy.twoFactorEnforced ? 'warning' : 'info',
