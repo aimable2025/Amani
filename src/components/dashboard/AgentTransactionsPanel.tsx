@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock3,
   FileDown,
+  FileSpreadsheet,
   Plus,
   RefreshCw,
   Search,
@@ -28,6 +29,7 @@ import {
 } from '../../services/FinancialLedgerService';
 import { triggerSyncNow } from '../../services/SyncWorker';
 import { exportTransactionsReportPdf } from '../../services/PdfExportService';
+import { exportTransactionsCsv } from '../../services/CsvExportService';
 import type {
   AgentFundStock,
   CurrencyCode,
@@ -674,6 +676,24 @@ export default function AgentTransactionsPanel({
         >
           <FileDown className="h-3.5 w-3.5" />
           <span>{exportingPdf ? 'Génération...' : `Rapport PDF (${displayedTransactions.length})`}</span>
+        </button>
+        <button
+          type="button"
+          disabled={displayedTransactions.length === 0}
+          onClick={() => {
+            const { fileName, rowCount } = exportTransactionsCsv(displayedTransactions, {
+              scopeLabel: agencyName || 'agent',
+            });
+            setFeedback({
+              type: 'success',
+              text: `Export CSV/Excel téléchargé (${rowCount} transaction(s)) : ${fileName}`,
+            });
+          }}
+          title="Exporter en CSV compatible Excel (UTF-8, USD et CDF séparés)"
+          className="inline-flex min-h-[42px] sm:min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 px-3 text-xs font-bold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 disabled:opacity-50"
+        >
+          <FileSpreadsheet className="h-3.5 w-3.5" />
+          <span>{`CSV / Excel (${displayedTransactions.length})`}</span>
         </button>
       </div>
 

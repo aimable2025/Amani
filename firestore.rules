@@ -1457,11 +1457,19 @@ match /reports/{reportId} {
       &&
       request.resource.data.get('createdBy', null) == request.auth.uid
       &&
+      request.resource.data.get('agencyId', null) == resource.data.get('agencyId', null)
+      &&
       (
         resource.data.get('status', '') == 'brouillon'
         ||
         resource.data.get('status', '') == 'retourne'
       )
+      &&
+      request.resource.data.get('status', '') in [
+        'brouillon',
+        'retourne',
+        'soumis'
+      ]
     );
 
   allow delete: if
@@ -1637,7 +1645,8 @@ match /auditLogs/{logId} {
 
   allow create: if
     isActiveUser()
-    && (!('actorUid' in request.resource.data) || request.resource.data.actorUid == request.auth.uid);
+    && 'actorUid' in request.resource.data
+    && request.resource.data.actorUid == request.auth.uid;
 
   allow update, delete: if false;
 }
@@ -1967,6 +1976,10 @@ match /interAgencyTransfers/{transferId} {
       &&
       request.resource.data.get('sourceAgencyId', null) == resource.data.get('sourceAgencyId', null)
       &&
+      request.resource.data.get('targetAgencyId', null) == resource.data.get('targetAgencyId', null)
+      &&
+      request.resource.data.get('currency', null) == resource.data.get('currency', null)
+      &&
       request.resource.data.get('amount', null) == resource.data.get('amount', null)
     );
 
@@ -2022,10 +2035,28 @@ match /messages/{messageId} {
     && (
       isSystemAdmin()
       || isDG()
-      || resource.data.get('senderId', null) == request.auth.uid
       || (
-        request.resource.data.get('content', null) == resource.data.get('content', null)
+        resource.data.get('senderId', null) == request.auth.uid
         && request.resource.data.get('senderId', null) == resource.data.get('senderId', null)
+      )
+      || (
+        (
+          resource.data.get('channelType', '') in ['global', 'service']
+          || (
+            resource.data.get('channelType', '') == 'agency'
+            && resource.data.get('agencyId', null) == currentAgencyId()
+          )
+          || resource.data.get('recipientId', null) == request.auth.uid
+          || (
+            'groupParticipantIds' in resource.data
+            && request.auth.uid in resource.data.groupParticipantIds
+          )
+        )
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'readBy',
+          'reactions',
+          'updatedAt'
+        ])
       )
     );
 
@@ -2212,10 +2243,18 @@ match /notifications/{notificationId} {
     isSystemAdmin()
     || isDG()
     || (
-      // Confirmation de lecture / accusé par un utilisateur actif
+      // Confirmation de lecture / accusé uniquement par un utilisateur ciblé
       isActiveUser()
-      && request.resource.data.get('title', null) == resource.data.get('title', null)
-      && request.resource.data.get('message', null) == resource.data.get('message', null)
+      && (
+        resource.data.get('targetType', 'all') == 'all'
+        || resource.data.get('targetAgencyId', null) == currentAgencyId()
+        || resource.data.get('targetRole', null) == currentUserData().get('role', null)
+      )
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        'readBy',
+        'acknowledgedBy',
+        'updatedAt'
+      ])
     );
 
   allow delete: if isSystemAdmin() || isDG();
@@ -2263,27 +2302,42 @@ match /salaries/{salaryId} {
     isDG()
     ||
     (
-      isActiveUser()
+      isAgent()
       &&
       resource.data.get('agentId', null) == request.auth.uid
       &&
       request.resource.data.get('agentId', null) == resource.data.get('agentId', null)
       &&
+      request.resource.data.get('agencyId', null) == resource.data.get('agencyId', null)
+      &&
       request.resource.data.get('plannedAmount', 0) == resource.data.get('plannedAmount', 0)
+      &&
+      request.resource.data.get('currency', null) == resource.data.get('currency', null)
+      &&
+      request.resource.data.get('designatedPayerId', null) == resource.data.get('designatedPayerId', null)
     )
     ||
     (
-      isActiveUser()
+      (isAdministrateurAgence() || isAgent())
       &&
       (
         resource.data.get('designatedPayerId', null) == request.auth.uid
         ||
-        resource.data.get('agencyId', null) == currentAgencyId()
+        (
+          isAdministrateurAgence()
+          && resource.data.get('agencyId', null) == currentAgencyId()
+        )
       )
       &&
       request.resource.data.get('agentId', null) == resource.data.get('agentId', null)
       &&
+      request.resource.data.get('agencyId', null) == resource.data.get('agencyId', null)
+      &&
       request.resource.data.get('plannedAmount', 0) == resource.data.get('plannedAmount', 0)
+      &&
+      request.resource.data.get('currency', null) == resource.data.get('currency', null)
+      &&
+      request.resource.data.get('designatedPayerId', null) == resource.data.get('designatedPayerId', null)
     );
 
   allow delete: if isSystemAdmin();
@@ -2330,7 +2384,7 @@ match /salaryAdvances/{advanceId} {
     isDG()
     ||
     (
-      isActiveUser()
+      (isAdministrateurAgence() || isAgent())
       &&
       (
         resource.data.get('agentId', null) == request.auth.uid
@@ -2343,28 +2397,41 @@ match /salaryAdvances/{advanceId} {
 
   /* Un agent actif soumet sa propre demande d'avance avec décision initialisée à en_attente */
   allow create: if
-    isActiveUser()
+    isAgent()
     &&
     request.resource.data.get('agentId', null) == request.auth.uid
     &&
+    request.resource.data.get('agencyId', null) == currentAgencyId()
+    &&
     request.resource.data.get('dgDecision', 'en_attente') == 'en_attente';
 
-  /* Seul le DG peut modifier dgDecision / approvedMonthsCount. Le payeur ou l'agent ne peut pas modifier dgDecision */
+  /* Seul le DG peut modifier dgDecision / approvedMonthsCount. Le payeur ou l'agent ne peut pas modifier les montants ou identités */
   allow update: if
     isSystemAdmin()
     ||
     isDG()
     ||
     (
-      isActiveUser()
+      (isAdministrateurAgence() || isAgent())
       &&
       (
         resource.data.get('agentId', null) == request.auth.uid
         ||
         resource.data.get('designatedPayerId', null) == request.auth.uid
         ||
-        resource.data.get('agencyId', null) == currentAgencyId()
+        (
+          isAdministrateurAgence()
+          && resource.data.get('agencyId', null) == currentAgencyId()
+        )
       )
+      &&
+      request.resource.data.get('agentId', null) == resource.data.get('agentId', null)
+      &&
+      request.resource.data.get('agencyId', null) == resource.data.get('agencyId', null)
+      &&
+      request.resource.data.get('requestedAmount', null) == resource.data.get('requestedAmount', null)
+      &&
+      request.resource.data.get('currency', null) == resource.data.get('currency', null)
       &&
       request.resource.data.get('dgDecision', null) == resource.data.get('dgDecision', null)
       &&
@@ -2955,10 +3022,29 @@ match /reconciliationRecords/{recId} {
     || (isAdministrateurAgence() && resource.data.get('agencyId', null) == currentAgencyId())
     || (isAgent() && resource.data.get('agentId', null) == request.auth.uid);
 
-  allow create, update: if
+  allow create: if
     isFinancialSupervisor()
     || (isAdministrateurAgence() && request.resource.data.get('agencyId', null) == currentAgencyId())
-    || (isAgent() && request.resource.data.get('agentId', null) == request.auth.uid);
+    || (
+      isAgent()
+      && request.resource.data.get('agentId', null) == request.auth.uid
+      && request.resource.data.get('agencyId', null) == currentAgencyId()
+    );
+
+  allow update: if
+    isFinancialSupervisor()
+    || (
+      isAdministrateurAgence()
+      && resource.data.get('agencyId', null) == currentAgencyId()
+      && request.resource.data.get('agencyId', null) == resource.data.get('agencyId', null)
+      && request.resource.data.get('agentId', null) == resource.data.get('agentId', null)
+    )
+    || (
+      isAgent()
+      && resource.data.get('agentId', null) == request.auth.uid
+      && request.resource.data.get('agentId', null) == resource.data.get('agentId', null)
+      && request.resource.data.get('agencyId', null) == resource.data.get('agencyId', null)
+    );
 
   allow delete: if false;
 }
@@ -2976,10 +3062,17 @@ match /financialAnomalies/{anomalyId} {
 
   allow update: if
     isFinancialSupervisor()
-    || (isAdministrateurAgence() && resource.data.get('agencyId', null) == currentAgencyId())
+    || (
+      isAdministrateurAgence()
+      && resource.data.get('agencyId', null) == currentAgencyId()
+      && request.resource.data.get('agencyId', null) == resource.data.get('agencyId', null)
+      && request.resource.data.get('agentId', null) == resource.data.get('agentId', null)
+    )
     || (
       isAgent()
       && resource.data.get('agentId', null) == request.auth.uid
+      && request.resource.data.get('agentId', null) == resource.data.get('agentId', null)
+      && request.resource.data.get('agencyId', null) == resource.data.get('agencyId', null)
       && request.resource.data.get('anomalyType', null) == resource.data.get('anomalyType', null)
       && request.resource.data.get('severity', null) == resource.data.get('severity', null)
       && request.resource.data.get('status', '') == 'justifiee'

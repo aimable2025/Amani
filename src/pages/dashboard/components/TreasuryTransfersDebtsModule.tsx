@@ -11,6 +11,7 @@ import {
   CloudOff,
   Coins,
   FileDown,
+  FileSpreadsheet,
   Filter,
   Plus,
   RefreshCw,
@@ -53,6 +54,7 @@ import {
   exportSingleTransferPdf,
   exportTransfersReportPdf,
 } from '../../../services/PdfExportService';
+import { exportTransfersCsv } from '../../../services/CsvExportService';
 import {
   buildTransfersFilterDescription,
   DEFAULT_TRANSFER_FILTERS,
@@ -824,6 +826,21 @@ export default function TreasuryTransfersDebtsModule({
                   : hasFilters
                     ? `Rapport PDF (${filteredTransfers.length})`
                     : 'Rapport PDF'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const { fileName, rowCount } = exportTransfersCsv(filteredTransfers, {
+                    agencyLabel: user?.agencyId || 'global',
+                  });
+                  setFeedback(`Export CSV/Excel téléchargé (${rowCount} transfert(s)) : ${fileName}`);
+                }}
+                disabled={filteredTransfers.length === 0}
+                title="Exporter en CSV compatible Excel (UTF-8, USD et CDF séparés)"
+                className="flex items-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 px-3 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 disabled:opacity-50"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                {hasFilters ? `CSV / Excel (${filteredTransfers.length})` : 'CSV / Excel'}
               </button>
               <button
                 type="button"

@@ -6,6 +6,7 @@ import {
   ClipboardList,
   Clock3,
   FileDown,
+  FileSpreadsheet,
   Plus,
   RefreshCw,
   Send,
@@ -33,6 +34,7 @@ import {
   exportReplenishmentsReportPdf,
   exportSingleReplenishmentPdf,
 } from '../../../services/PdfExportService';
+import { exportReplenishmentsCsv } from '../../../services/CsvExportService';
 import {
   REPLENISHMENT_STATUS_LABELS,
   REPLENISHMENT_TYPE_LABELS,
@@ -610,6 +612,7 @@ export default function AgentCommandesHubModule({
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Historique de mes commandes de ravitaillement ({filteredRequests.length}/{requests.length})
                 </h3>
+                <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   disabled={filteredRequests.length === 0 || exportingPdf !== null}
@@ -643,6 +646,25 @@ export default function AgentCommandesHubModule({
                   <FileDown className="h-3.5 w-3.5" />
                   <span>{exportingPdf === 'all' ? 'Génération...' : 'Rapport PDF'}</span>
                 </button>
+                <button
+                  type="button"
+                  disabled={filteredRequests.length === 0}
+                  onClick={() => {
+                    const { fileName, rowCount } = exportReplenishmentsCsv(filteredRequests, {
+                      scopeLabel: agencyName || 'commandes',
+                    });
+                    setFeedback({
+                      type: 'success',
+                      text: `Export CSV/Excel téléchargé (${rowCount} commande(s)) : ${fileName}`,
+                    });
+                  }}
+                  title="Exporter en CSV compatible Excel (UTF-8, USD et CDF séparés)"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 px-2.5 py-1.5 text-[11px] font-bold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 disabled:opacity-50"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5" />
+                  <span>CSV / Excel</span>
+                </button>
+                </div>
               </div>
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                 {STATUS_FILTER_OPTIONS.map((opt) => (
