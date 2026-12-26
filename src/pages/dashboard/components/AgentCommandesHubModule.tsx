@@ -5,6 +5,7 @@ import {
   ChevronUp,
   ClipboardList,
   Clock3,
+  FileDown,
   Plus,
   RefreshCw,
   Send,
@@ -28,6 +29,10 @@ import {
   cancelReplenishmentRequest,
   submitReplenishmentRequest,
 } from '../../../services/ReplenishmentService';
+import {
+  exportReplenishmentsReportPdf,
+  exportSingleReplenishmentPdf,
+} from '../../../services/PdfExportService';
 import {
   REPLENISHMENT_STATUS_LABELS,
   REPLENISHMENT_TYPE_LABELS,
@@ -89,6 +94,7 @@ export default function AgentCommandesHubModule({
   );
   const [statusFilter, setStatusFilter] = useState<'all' | ReplenishmentStatus>('all');
   const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
+  const [exportingPdf, setExportingPdf] = useState<string | null>(null);
   const [submissionClock, setSubmissionClock] = useState<string>(() =>
     new Date().toLocaleString('fr-FR'),
   );
@@ -600,9 +606,44 @@ export default function AgentCommandesHubModule({
           {/* Historique des demandes */}
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
             <div className="flex flex-col gap-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Historique de mes commandes de ravitaillement ({filteredRequests.length}/{requests.length})
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Historique de mes commandes de ravitaillement ({filteredRequests.length}/{requests.length})
+                </h3>
+                <button
+                  type="button"
+                  disabled={filteredRequests.length === 0 || exportingPdf !== null}
+                  onClick={async () => {
+                    if (filteredRequests.length === 0 || exportingPdf) return;
+                    setExportingPdf('all');
+                    try {
+                      const statusLabel =
+                        STATUS_FILTER_OPTIONS.find((o) => o.id === statusFilter)?.label || 'Toutes';
+                      const { filename } = await exportReplenishmentsReportPdf(filteredRequests, {
+                        user,
+                        agencyLabel: agencyName,
+                        filterDescription: `Statut : ${statusLabel}`,
+                      });
+                      setFeedback({
+                        type: 'success',
+                        text: `Rapport PDF téléchargé (${filteredRequests.length} commande(s)) : ${filename}`,
+                      });
+                    } catch (err) {
+                      setFeedback({
+                        type: 'error',
+                        text:
+                          err instanceof Error ? err.message : 'Erreur lors de la génération du PDF.',
+                      });
+                    } finally {
+                      setExportingPdf(null);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50"
+                >
+                  <FileDown className="h-3.5 w-3.5" />
+                  <span>{exportingPdf === 'all' ? 'Génération...' : 'Rapport PDF'}</span>
+                </button>
+              </div>
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                 {STATUS_FILTER_OPTIONS.map((opt) => (
                   <button
@@ -724,6 +765,36 @@ export default function AgentCommandesHubModule({
                           <span className="font-black text-sm tabular-nums text-slate-900 dark:text-white">
                             {formatMoney(req.approvedAmount ?? req.requestedAmount, req.currency)}
                           </span>
+                          <button
+                            type="button"
+                            disabled={exportingPdf !== null}
+                            onClick={async () => {
+                              if (exportingPdf) return;
+                              setExportingPdf(req.id);
+                              try {
+                                const { filename } = await exportSingleReplenishmentPdf(req, { user });
+                                setFeedback({
+                                  type: 'success',
+                                  text: `Bon PDF téléchargé : ${filename}`,
+                                });
+                              } catch (err) {
+                                setFeedback({
+                                  type: 'error',
+                                  text:
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Erreur lors de la génération du PDF.',
+                                });
+                              } finally {
+                                setExportingPdf(null);
+                              }
+                            }}
+                            title={`Télécharger le bon PDF ${req.reference}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+                          >
+                            <FileDown className="h-3 w-3" />
+                            <span>{exportingPdf === req.id ? '...' : 'PDF'}</span>
+                          </button>
                           {historyItems.length > 0 && (
                             <button
                               type="button"

@@ -1,8 +1,13 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { OFFICIAL_LOGO_SRC } from '../components/common/OfficialLogo';
-import type { LocalInterAgencyTransfer } from '../lib/db';
+import type { LocalInterAgencyTransfer, LocalReport } from '../lib/db';
 import type { AppUser } from '../types/auth';
+import type { FinancialTransaction, ReplenishmentRequest } from '../types/financialSupervision';
+import {
+  REPLENISHMENT_STATUS_LABELS,
+  REPLENISHMENT_TYPE_LABELS,
+} from '../types/financialSupervision';
 import type { Operation } from '../types/operation';
 import { recordAuditLog } from './AuditService';
 import {
@@ -465,7 +470,8 @@ export async function exportTransfersReportPdf(
 
   const metaLines = [
     context.user?.displayName ? `Édité par : ${context.user.displayName}` : '',
-    context.agencyLabel || context.filterDescription || 'Toutes les agences autorisées',
+    context.agencyLabel || 'Toutes les agences autorisées',
+    context.filterDescription || '',
   ].filter(Boolean);
 
   let y = drawOfficialHeader(doc, logoDataUrl, {
@@ -1056,6 +1062,951 @@ export async function exportSingleOperationPdf(
     `Export PDF de la fiche d’opération ${operation.operationNumber} (${formatMoney(amountSent, sentCurrency)}).`,
     context.user,
     { filename, operationId: operation.id, operationNumber: operation.operationNumber }
+  );
+
+  return { filename };
+}
+
+// ============================================================================
+// TRANSACTIONS (DÉPÔTS, RETRAITS, VIRTUELS)
+// ============================================================================
+
+const FINANCIAL_TX_TYPE_LABELS: Record<string, string> = {
+  depot_client: 'Dépôt client',
+  depot_abonne: 'Dépôt abonné',
+  retrait_client: 'Retrait client',
+  retrait_abonne: 'Retrait abonné',
+  transaction_virtuelle: 'Virtuel',
+  change_devise: 'Change devises',
+};
+
+const OPERATOR_LABELS: Record<string, string> = {
+  vodacom: 'Vodacom M-Pesa',
+  airtel: 'Airtel Money',
+  orange: 'Orange Money',
+  africell: 'Afrimoney',
+  caisse_interne: 'Caisse interne',
+};
+
+const REPORT_STATUS_LABELS: Record<LocalReport['status'], string> = {
+  brouillon: 'Brouillon',
+  soumis: 'Soumis',
+  recu: 'Reçu',
+  en_examen: 'En examen',
+  traite: 'Traité',
+  valide: 'Validé',
+  retourne: 'Retourné',
+  rejete: 'Rejeté',
+  archive: 'Archivé',
+};
+
+const REPORT_PERIOD_LABELS: Record<LocalReport['period'], string> = {
+  aujourd_hui: "Aujourd'hui",
+  '7_jours': '7 derniers jours',
+  '30_jours': '30 derniers jours',
+  personnalise: 'Période personnalisée',
+};
+
+export interface TransactionsReportSummary {
+  totalCount: number;
+  depotsCount: number;
+  depotsUSD: number;
+  depotsCDF: number;
+  retraitsCount: number;
+  retraitsUSD: number;
+  retraitsCDF: number;
+  virtuelsRecusCount: number;
+  virtuelsRecusUSD: number;
+  virtuelsRecusCDF: number;
+  virtuelsServisCount: number;
+  virtuelsServisUSD: number;
+  virtuelsServisCDF: number;
+}
+
+export interface ReplenishmentsReportSummary {
+  totalCount: number;
+  pendingCount: number;
+  approvedCount: number;
+  servedCount: number;
+  rejectedOrCancelledCount: number;
+  requestedUSD: number;
+  requestedCDF: number;
+  servedUSD: number;
+  servedCDF: number;
+}
+
+export interface BilletagePdfInput {
+  id?: string;
+  reference?: string | null;
+  currency: 'USD' | 'CDF';
+  type: 'personal' | 'business';
+  status?: string;
+  agencyName?: string | null;
+  lines: Array<{
+    denomination: number;
+    quantity: number;
+    subtotal: number;
+  }>;
+  calculatedTotal: number;
+  declaredAmount?: number | null;
+  discrepancy?: number | null;
+  createdAt?: number;
+}
+
+/**
+ * Calcule la synthèse des transactions agent en séparant strictement USD et CDF
+ * et en distinguant virtuels reçus vs virtuels servis.
+ */
+export function computeTransactionsReportSummary(
+  transactions: FinancialTransaction[]
+): TransactionsReportSummary {
+  const s: TransactionsReportSummary = {
+    totalCount: transactions.length,
+    depotsCount: 0,
+    depotsUSD: 0,
+    depotsCDF: 0,
+    retraitsCount: 0,
+    retraitsUSD: 0,
+    retraitsCDF: 0,
+    virtuelsRecusCount: 0,
+    virtuelsRecusUSD: 0,
+    virtuelsRecusCDF: 0,
+    virtuelsServisCount: 0,
+    virtuelsServisUSD: 0,
+    virtuelsServisCDF: 0,
+  };
+
+  for (const tx of transactions) {
+    const amount = Number.isFinite(Number(tx.amount)) ? Number(tx.amount) : 0;
+    const isUsd = tx.currency === 'USD';
+    if (tx.transactionType === 'depot_client' || tx.transactionType === 'depot_abonne') {
+      s.depotsCount++;
+      if (isUsd) s.depotsUSD += amount;
+      else s.depotsCDF += amount;
+    } else if (
+      tx.transactionType === 'retrait_client' ||
+      tx.transactionType === 'retrait_abonne'
+    ) {
+      s.retraitsCount++;
+      if (isUsd) s.retraitsUSD += amount;
+      else s.retraitsCDF += amount;
+    } else if (tx.transactionType === 'transaction_virtuelle') {
+      if (tx.virtualServiceStatus === 'servi') {
+        s.virtuelsServisCount++;
+        if (isUsd) s.virtuelsServisUSD += amount;
+        else s.virtuelsServisCDF += amount;
+      } else {
+        s.virtuelsRecusCount++;
+        if (isUsd) s.virtuelsRecusUSD += amount;
+        else s.virtuelsRecusCDF += amount;
+      }
+    }
+  }
+
+  return s;
+}
+
+export function buildTransactionsReportFilename(timestamp = Date.now()): string {
+  return `Ets_AMANI_Transactions_${getDateStamp(timestamp)}.pdf`;
+}
+
+/**
+ * Exporte le journal PDF officiel des transactions (dépôts, retraits, virtuels) en A4 paysage.
+ */
+export async function exportTransactionsReportPdf(
+  transactions: FinancialTransaction[],
+  context: PdfExportContext = {}
+): Promise<{ filename: string; summary: TransactionsReportSummary }> {
+  const summary = computeTransactionsReportSummary(transactions);
+  const logoDataUrl = await loadOfficialLogoDataUrl();
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const filename = buildTransactionsReportFilename();
+
+  const metaLines = [
+    context.user?.displayName ? `Édité par : ${context.user.displayName}` : '',
+    context.agencyLabel || 'Périmètre autorisé',
+    context.filterDescription || '',
+  ].filter(Boolean);
+
+  let y = drawOfficialHeader(doc, logoDataUrl, {
+    subtitle: 'Ets AMANI · Journal des Transactions Agent',
+    title: 'Rapport des Transactions (Dépôts / Retraits / Virtuels)',
+    metaLines,
+  });
+
+  y = drawKpiRow(doc, y, [
+    {
+      label: `Dépôts (${summary.depotsCount})`,
+      value: formatMoney(summary.depotsUSD, 'USD'),
+      note: formatMoney(summary.depotsCDF, 'CDF'),
+      accent: [5, 150, 105],
+    },
+    {
+      label: `Retraits (${summary.retraitsCount})`,
+      value: formatMoney(summary.retraitsUSD, 'USD'),
+      note: formatMoney(summary.retraitsCDF, 'CDF'),
+      accent: [225, 29, 72],
+    },
+    {
+      label: `Virtuels reçus (${summary.virtuelsRecusCount})`,
+      value: formatMoney(summary.virtuelsRecusUSD, 'USD'),
+      note: formatMoney(summary.virtuelsRecusCDF, 'CDF'),
+      accent: [217, 119, 6],
+    },
+    {
+      label: `Virtuels servis (${summary.virtuelsServisCount})`,
+      value: formatMoney(summary.virtuelsServisUSD, 'USD'),
+      note: formatMoney(summary.virtuelsServisCDF, 'CDF'),
+      accent: [37, 99, 235],
+    },
+  ]);
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: 14, right: 14, bottom: 16 },
+    head: [
+      [
+        'Référence',
+        'Date & Heure',
+        'Type',
+        'Opérateur',
+        'Expéditeur / Client',
+        'Bénéficiaire',
+        'Montant',
+        'Statut virtuel',
+        'Agent / Agence',
+      ],
+    ],
+    body: transactions.map((tx) => {
+      const currency: 'USD' | 'CDF' = tx.currency === 'CDF' ? 'CDF' : 'USD';
+      const virtualStatus =
+        tx.transactionType === 'transaction_virtuelle'
+          ? tx.virtualServiceStatus === 'servi'
+            ? `Servi${tx.servedAt ? ` (${formatDateTime(tx.servedAt)})` : ''}`
+            : 'Reçu / En attente'
+          : '—';
+      return [
+        tx.reference,
+        formatDateTime(tx.deviceTimestamp || tx.createdAt),
+        FINANCIAL_TX_TYPE_LABELS[tx.transactionType] || tx.transactionType,
+        OPERATOR_LABELS[tx.operator] || tx.operator,
+        tx.senderPhone || tx.clientPhone || tx.clientName || '—',
+        tx.beneficiaryPhone || '—',
+        formatMoney(Number(tx.amount) || 0, currency),
+        virtualStatus,
+        `${tx.agentName || '—'}\n${tx.agencyName || ''}`.trim(),
+      ];
+    }),
+    styles: {
+      fontSize: 7,
+      cellPadding: 2.2,
+      textColor: SLATE_900,
+      lineColor: BORDER_COLOR,
+      lineWidth: 0.1,
+      overflow: 'linebreak',
+      valign: 'top',
+    },
+    headStyles: {
+      fillColor: NAVY,
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      fontSize: 7,
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252],
+    },
+    columnStyles: {
+      6: { halign: 'right', fontStyle: 'bold' },
+    },
+  });
+
+  drawSignaturesBlock(doc, getLastTableY(doc, y), [
+    'Agent / Guichet',
+    'Contrôle Interne',
+    'Direction Générale',
+  ]);
+  applyFooters(doc, filename);
+
+  if (!context.skipDownload) {
+    doc.save(filename);
+  }
+
+  await logPdfAudit(
+    'Export PDF Rapport Transactions',
+    `Export PDF de ${transactions.length} transaction(s) (Dépôts: ${summary.depotsCount}, Retraits: ${summary.retraitsCount}, Virtuels reçus: ${summary.virtuelsRecusCount}, Virtuels servis: ${summary.virtuelsServisCount}).`,
+    context.user,
+    { filename, count: transactions.length }
+  );
+
+  return { filename, summary };
+}
+
+// ============================================================================
+// COMMANDES DE RAVITAILLEMENT (AGENT -> DIRECTION GÉNÉRALE)
+// ============================================================================
+
+export function computeReplenishmentsReportSummary(
+  requests: ReplenishmentRequest[]
+): ReplenishmentsReportSummary {
+  const s: ReplenishmentsReportSummary = {
+    totalCount: requests.length,
+    pendingCount: 0,
+    approvedCount: 0,
+    servedCount: 0,
+    rejectedOrCancelledCount: 0,
+    requestedUSD: 0,
+    requestedCDF: 0,
+    servedUSD: 0,
+    servedCDF: 0,
+  };
+
+  for (const r of requests) {
+    const reqAmt = Number.isFinite(Number(r.requestedAmount)) ? Number(r.requestedAmount) : 0;
+    const isUsd = r.currency === 'USD';
+    if (isUsd) s.requestedUSD += reqAmt;
+    else s.requestedCDF += reqAmt;
+
+    if (r.status === 'servie') {
+      s.servedCount++;
+      const servedAmt =
+        typeof r.approvedAmount === 'number' && Number.isFinite(r.approvedAmount)
+          ? r.approvedAmount
+          : reqAmt;
+      if (isUsd) s.servedUSD += servedAmt;
+      else s.servedCDF += servedAmt;
+    } else if (r.status === 'approuvee') {
+      s.approvedCount++;
+    } else if (r.status === 'rejetee' || r.status === 'annulee') {
+      s.rejectedOrCancelledCount++;
+    } else {
+      s.pendingCount++;
+    }
+  }
+
+  return s;
+}
+
+export function buildReplenishmentsReportFilename(timestamp = Date.now()): string {
+  return `Ets_AMANI_Commandes_Ravitaillement_${getDateStamp(timestamp)}.pdf`;
+}
+
+export function buildSingleReplenishmentFilename(reference: string): string {
+  return `Ets_AMANI_Commande_${sanitizeFileSegment(reference)}.pdf`;
+}
+
+/**
+ * Exporte le rapport PDF des commandes de ravitaillement en A4 paysage.
+ */
+export async function exportReplenishmentsReportPdf(
+  requests: ReplenishmentRequest[],
+  context: PdfExportContext = {}
+): Promise<{ filename: string; summary: ReplenishmentsReportSummary }> {
+  const summary = computeReplenishmentsReportSummary(requests);
+  const logoDataUrl = await loadOfficialLogoDataUrl();
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const filename = buildReplenishmentsReportFilename();
+
+  const metaLines = [
+    context.user?.displayName ? `Édité par : ${context.user.displayName}` : '',
+    context.agencyLabel || 'Périmètre autorisé',
+    context.filterDescription || '',
+  ].filter(Boolean);
+
+  let y = drawOfficialHeader(doc, logoDataUrl, {
+    subtitle: 'Ets AMANI · Demandes de Ravitaillement (Direction Générale)',
+    title: 'Rapport des Commandes de Ravitaillement',
+    metaLines,
+  });
+
+  y = drawKpiRow(doc, y, [
+    {
+      label: 'Commandes listées',
+      value: `${summary.totalCount}`,
+      note: `${summary.servedCount} servie(s) · ${summary.approvedCount} approuvée(s) · ${summary.pendingCount} en attente`,
+      accent: NAVY,
+    },
+    {
+      label: 'Demandé USD (séparé)',
+      value: formatMoney(summary.requestedUSD, 'USD'),
+      note: `Servi : ${formatMoney(summary.servedUSD, 'USD')}`,
+      accent: [5, 150, 105],
+    },
+    {
+      label: 'Demandé CDF (séparé)',
+      value: formatMoney(summary.requestedCDF, 'CDF'),
+      note: `Servi : ${formatMoney(summary.servedCDF, 'CDF')}`,
+      accent: [37, 99, 235],
+    },
+    {
+      label: 'Rejetées / Annulées',
+      value: `${summary.rejectedOrCancelledCount}`,
+      note: 'USD et CDF strictement séparés',
+      accent: GOLD,
+    },
+  ]);
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: 14, right: 14, bottom: 16 },
+    head: [
+      [
+        'Référence',
+        'Date',
+        'Type',
+        'Opérateur',
+        'Urgence',
+        'Montant demandé',
+        'Détail (Cash / Virtuel)',
+        'Statut',
+        'Agent / Agence',
+        'Motif',
+      ],
+    ],
+    body: requests.map((r) => {
+      const currency: 'USD' | 'CDF' = r.currency === 'CDF' ? 'CDF' : 'USD';
+      const splitParts =
+        r.requestType === 'mixte'
+          ? `Cash: ${formatMoney(Number(r.cashAmountPart) || 0, currency)}\nVirtuel: ${formatMoney(Number(r.virtualAmountPart) || 0, currency)}`
+          : '—';
+      return [
+        r.reference,
+        formatDateTime(r.createdAt),
+        REPLENISHMENT_TYPE_LABELS[r.requestType] || r.requestType,
+        r.operator ? OPERATOR_LABELS[r.operator] || r.operator : '—',
+        r.urgency.toUpperCase(),
+        formatMoney(Number(r.requestedAmount) || 0, currency),
+        splitParts,
+        REPLENISHMENT_STATUS_LABELS[r.status] || r.status,
+        `${r.agentName || '—'}\n${r.agencyName || ''}`.trim(),
+        r.reason || '—',
+      ];
+    }),
+    styles: {
+      fontSize: 7,
+      cellPadding: 2.2,
+      textColor: SLATE_900,
+      lineColor: BORDER_COLOR,
+      lineWidth: 0.1,
+      overflow: 'linebreak',
+      valign: 'top',
+    },
+    headStyles: {
+      fillColor: NAVY,
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      fontSize: 7,
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252],
+    },
+    columnStyles: {
+      5: { halign: 'right', fontStyle: 'bold' },
+    },
+  });
+
+  drawSignaturesBlock(doc, getLastTableY(doc, y), [
+    'Agent demandeur',
+    'Contrôle / Trésorerie',
+    'Direction Générale',
+  ]);
+  applyFooters(doc, filename);
+
+  if (!context.skipDownload) {
+    doc.save(filename);
+  }
+
+  await logPdfAudit(
+    'Export PDF Rapport Commandes',
+    `Export PDF de ${requests.length} commande(s) de ravitaillement.`,
+    context.user,
+    { filename, count: requests.length, requestedUSD: summary.requestedUSD, requestedCDF: summary.requestedCDF }
+  );
+
+  return { filename, summary };
+}
+
+/**
+ * Exporte la fiche officielle d'une commande de ravitaillement individuelle (A4 portrait).
+ */
+export async function exportSingleReplenishmentPdf(
+  request: ReplenishmentRequest,
+  context: PdfExportContext = {}
+): Promise<{ filename: string }> {
+  const logoDataUrl = await loadOfficialLogoDataUrl();
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const filename = buildSingleReplenishmentFilename(request.reference);
+  const currency: 'USD' | 'CDF' = request.currency === 'CDF' ? 'CDF' : 'USD';
+
+  let y = drawOfficialHeader(doc, logoDataUrl, {
+    subtitle: 'Ets AMANI · Bon Officiel de Demande de Ravitaillement',
+    title: request.reference,
+    metaLines: [
+      `Statut : ${REPLENISHMENT_STATUS_LABELS[request.status] || request.status}`,
+      `Date : ${formatDateTime(request.createdAt)}`,
+    ],
+  });
+
+  y = drawKpiRow(doc, y, [
+    {
+      label: 'Montant demandé',
+      value: formatMoney(Number(request.requestedAmount) || 0, currency),
+      note: REPLENISHMENT_TYPE_LABELS[request.requestType] || request.requestType,
+      accent: currency === 'USD' ? [5, 150, 105] : [37, 99, 235],
+    },
+    {
+      label: 'Montant approuvé / servi',
+      value:
+        typeof request.approvedAmount === 'number'
+          ? formatMoney(request.approvedAmount, currency)
+          : 'En attente',
+      note: `Urgence : ${request.urgency.toUpperCase()}`,
+      accent: GOLD,
+    },
+  ]);
+
+  const rows: Array<[string, string]> = [
+    ['Référence', request.reference],
+    ['Demandeur', `${request.agentName} — ${request.agencyName}`],
+    ['Type de demande', REPLENISHMENT_TYPE_LABELS[request.requestType] || request.requestType],
+    ['Opérateur / Réseau', request.operator ? OPERATOR_LABELS[request.operator] || request.operator : '—'],
+    ['Part cash physique', formatMoney(Number(request.cashAmountPart) || 0, currency)],
+    ['Part crédit virtuel', formatMoney(Number(request.virtualAmountPart) || 0, currency)],
+    ['Solde cash à la demande', formatMoney(Number(request.projectedCashAtRequest) || 0, currency)],
+    ['Solde virtuel à la demande', formatMoney(Number(request.projectedVirtualCreditAtRequest) || 0, currency)],
+    ['Motif', request.reason || '—'],
+    ...(request.reviewedByName
+      ? [['Examiné par', `${request.reviewedByName} (${formatDateTime(request.reviewedAt)})`] as [string, string]]
+      : []),
+    ...(request.decisionNote ? [['Note de décision', request.decisionNote] as [string, string]] : []),
+    ...(request.rejectionReason ? [['Motif du rejet', request.rejectionReason] as [string, string]] : []),
+    ...(request.servedByName
+      ? [['Servi par', `${request.servedByName} (${formatDateTime(request.servedAt)})`] as [string, string]]
+      : []),
+    ...(request.serviceNote ? [['Note de service', request.serviceNote] as [string, string]] : []),
+  ];
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: 14, right: 14 },
+    head: [['Rubrique', 'Détail']],
+    body: rows,
+    styles: {
+      fontSize: 8.5,
+      cellPadding: 2.8,
+      textColor: SLATE_900,
+      lineColor: BORDER_COLOR,
+      lineWidth: 0.1,
+    },
+    headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold' },
+    columnStyles: {
+      0: { cellWidth: 62, fontStyle: 'bold', fillColor: [248, 250, 252] },
+      1: { cellWidth: 'auto' },
+    },
+  });
+
+  if (request.history && request.history.length > 0) {
+    y = getLastTableY(doc, y) + 6;
+    autoTable(doc, {
+      startY: y,
+      margin: { left: 14, right: 14 },
+      head: [['Date & Heure', 'Action', 'Acteur', 'Note']],
+      body: request.history.map((h) => [
+        formatDateTime(h.timestamp),
+        h.action,
+        h.actorName,
+        h.note || '—',
+      ]),
+      styles: { fontSize: 7.5, cellPadding: 2.2, lineColor: BORDER_COLOR, lineWidth: 0.1 },
+      headStyles: { fillColor: [51, 65, 85], textColor: [255, 255, 255], fontStyle: 'bold' },
+    });
+  }
+
+  drawSignaturesBlock(doc, getLastTableY(doc, y), [
+    'Agent demandeur',
+    'Exécution / Trésorerie',
+    'Direction Générale',
+  ]);
+  applyFooters(doc, filename);
+
+  if (!context.skipDownload) {
+    doc.save(filename);
+  }
+
+  await logPdfAudit(
+    'Export PDF Bon de Commande',
+    `Export PDF de la commande ${request.reference} (${formatMoney(Number(request.requestedAmount) || 0, currency)}).`,
+    context.user,
+    { filename, requestId: request.id, reference: request.reference }
+  );
+
+  return { filename };
+}
+
+// ============================================================================
+// BILLETAGE DE CAISSE
+// ============================================================================
+
+export function buildBilletageFilename(
+  currency: 'USD' | 'CDF',
+  reference?: string | null,
+  timestamp = Date.now()
+): string {
+  const refPart = reference ? `_${sanitizeFileSegment(reference)}` : '';
+  return `Ets_AMANI_Billetage_${currency}${refPart}_${getDateStamp(timestamp)}.pdf`;
+}
+
+/**
+ * Exporte une fiche officielle de billetage de caisse en PDF (A4 portrait).
+ */
+export async function exportBilletagePdf(
+  input: BilletagePdfInput,
+  context: PdfExportContext = {}
+): Promise<{ filename: string }> {
+  const logoDataUrl = await loadOfficialLogoDataUrl();
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const filename = buildBilletageFilename(input.currency, input.reference, input.createdAt);
+
+  const discrepancy =
+    typeof input.discrepancy === 'number'
+      ? input.discrepancy
+      : typeof input.declaredAmount === 'number'
+        ? input.calculatedTotal - input.declaredAmount
+        : null;
+
+  const gapLabel =
+    discrepancy === null
+      ? 'Non renseigné'
+      : Math.abs(discrepancy) < 0.005
+        ? 'ÉQUILIBRÉ'
+        : discrepancy < 0
+          ? `MANQUANT : ${formatMoney(Math.abs(discrepancy), input.currency)}`
+          : `EXCÉDENT : ${formatMoney(Math.abs(discrepancy), input.currency)}`;
+
+  let y = drawOfficialHeader(doc, logoDataUrl, {
+    subtitle: `Ets AMANI · Fiche Officielle de Billetage (${input.type === 'business' ? 'Entreprise' : 'Personnel'})`,
+    title: input.reference ? `Billetage ${input.reference}` : `Billetage ${input.currency}`,
+    metaLines: [
+      context.user?.displayName ? `Édité par : ${context.user.displayName}` : '',
+      input.agencyName || context.agencyLabel || '',
+      `Date : ${formatDateTime(input.createdAt || Date.now())}`,
+    ].filter(Boolean),
+  });
+
+  y = drawKpiRow(doc, y, [
+    {
+      label: `Total compté (${input.currency})`,
+      value: formatMoney(input.calculatedTotal, input.currency),
+      note: `${input.lines.filter((l) => l.quantity > 0).length} coupure(s) renseignée(s)`,
+      accent: input.currency === 'USD' ? [5, 150, 105] : [37, 99, 235],
+    },
+    {
+      label: 'Montant attendu',
+      value:
+        typeof input.declaredAmount === 'number'
+          ? formatMoney(input.declaredAmount, input.currency)
+          : '—',
+      note: input.status ? `Statut : ${input.status}` : undefined,
+      accent: NAVY,
+    },
+    {
+      label: 'Écart de caisse',
+      value: gapLabel,
+      accent:
+        discrepancy === null || Math.abs(discrepancy) < 0.005
+          ? [5, 150, 105]
+          : [225, 29, 72],
+    },
+  ]);
+
+  const activeLines = input.lines.filter((l) => l.quantity > 0);
+  const tableLines = activeLines.length > 0 ? activeLines : input.lines;
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: 14, right: 14 },
+    head: [['Coupure', 'Quantité', 'Sous-total']],
+    body: tableLines.map((line) => [
+      formatMoney(line.denomination, input.currency),
+      line.quantity.toLocaleString('fr-FR'),
+      formatMoney(line.subtotal, input.currency),
+    ]),
+    foot: [
+      [
+        'TOTAL COMPTÉ',
+        tableLines.reduce((acc, l) => acc + l.quantity, 0).toLocaleString('fr-FR'),
+        formatMoney(input.calculatedTotal, input.currency),
+      ],
+    ],
+    styles: {
+      fontSize: 9,
+      cellPadding: 3,
+      textColor: SLATE_900,
+      lineColor: BORDER_COLOR,
+      lineWidth: 0.1,
+    },
+    headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold' },
+    footStyles: { fillColor: SLATE_100, textColor: SLATE_900, fontStyle: 'bold' },
+    columnStyles: {
+      1: { halign: 'center' },
+      2: { halign: 'right', fontStyle: 'bold' },
+    },
+  });
+
+  drawSignaturesBlock(doc, getLastTableY(doc, y), [
+    'Caissier / Compteur',
+    'Contrôle Interne',
+    'Direction Générale',
+  ]);
+  applyFooters(doc, filename);
+
+  if (!context.skipDownload) {
+    doc.save(filename);
+  }
+
+  await logPdfAudit(
+    'Export PDF Fiche Billetage',
+    `Export PDF du billetage ${input.reference || input.currency} (${formatMoney(input.calculatedTotal, input.currency)} · ${gapLabel}).`,
+    context.user,
+    { filename, currency: input.currency, total: input.calculatedTotal, discrepancy }
+  );
+
+  return { filename };
+}
+
+// ============================================================================
+// RAPPORTS OFFICIELS D'ACTIVITÉ & DE DIRECTION
+// ============================================================================
+
+export function buildOfficialReportFilename(reference: string): string {
+  return `Ets_AMANI_Rapport_${sanitizeFileSegment(reference)}.pdf`;
+}
+
+/**
+ * Exporte un rapport officiel complet (résumé, métriques USD/CDF séparées,
+ * activités, résultats, données chiffrées, difficultés, incidents, décisions) en PDF (A4 portrait).
+ */
+export async function exportOfficialReportPdf(
+  report: LocalReport,
+  context: PdfExportContext = {}
+): Promise<{ filename: string }> {
+  const logoDataUrl = await loadOfficialLogoDataUrl();
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const filename = buildOfficialReportFilename(report.reference || report.id);
+
+  let y = drawOfficialHeader(doc, logoDataUrl, {
+    subtitle: `Ets AMANI · Rapport Officiel (${REPORT_STATUS_LABELS[report.status] || report.status})`,
+    title: report.title || report.reference,
+    metaLines: [
+      `Réf : ${report.reference}`,
+      `Agence : ${report.agencyName || '—'}`,
+      `Auteur : ${report.createdByName || '—'}`,
+    ],
+  });
+
+  y = drawKpiRow(doc, y, [
+    {
+      label: 'Période',
+      value: REPORT_PERIOD_LABELS[report.period] || report.period,
+      note: `Du ${formatDateTime(report.startDate)} au ${formatDateTime(report.endDate)}`,
+      accent: NAVY,
+    },
+    {
+      label: 'Opérations',
+      value: `${report.metrics?.operationsTotal ?? 0}`,
+      note: `${report.metrics?.operationsCompleted ?? 0} terminée(s) · ${report.metrics?.operationsPending ?? 0} en cours`,
+      accent: GOLD,
+    },
+    {
+      label: 'Trésorerie nette USD',
+      value: formatMoney(Number(report.metrics?.netTreasuryUSD) || 0, 'USD'),
+      note: `Opérations : ${formatMoney(Number(report.metrics?.operationsAmountUSD) || 0, 'USD')}`,
+      accent: [5, 150, 105],
+    },
+    {
+      label: 'Trésorerie nette CDF',
+      value: formatMoney(Number(report.metrics?.netTreasuryCDF) || 0, 'CDF'),
+      note: `Opérations : ${formatMoney(Number(report.metrics?.operationsAmountCDF) || 0, 'CDF')}`,
+      accent: [37, 99, 235],
+    },
+  ]);
+
+  const executiveText = report.executiveSummary || report.summary || '';
+  if (executiveText) {
+    autoTable(doc, {
+      startY: y,
+      margin: { left: 14, right: 14 },
+      head: [['Résumé exécutif']],
+      body: [[executiveText]],
+      styles: { fontSize: 8.5, cellPadding: 3, textColor: SLATE_900, lineColor: BORDER_COLOR, lineWidth: 0.1 },
+      headStyles: { fillColor: NAVY, textColor: [255, 255, 255], fontStyle: 'bold' },
+    });
+    y = getLastTableY(doc, y) + 5;
+  }
+
+  // Synthèse financière détaillée (USD et CDF strictement séparés)
+  if (report.metrics) {
+    autoTable(doc, {
+      startY: y,
+      margin: { left: 14, right: 14 },
+      head: [['Indicateur financier (séparation stricte des devises)', 'USD', 'CDF']],
+      body: [
+        [
+          'Volume d’opérations',
+          formatMoney(Number(report.metrics.operationsAmountUSD) || 0, 'USD'),
+          formatMoney(Number(report.metrics.operationsAmountCDF) || 0, 'CDF'),
+        ],
+        [
+          'Billetages comptés',
+          formatMoney(Number(report.metrics.totalBilletageUSD) || 0, 'USD'),
+          formatMoney(Number(report.metrics.totalBilletageCDF) || 0, 'CDF'),
+        ],
+        [
+          'Écarts de billetage',
+          formatMoney(Number(report.metrics.totalDiscrepancyUSD) || 0, 'USD'),
+          formatMoney(Number(report.metrics.totalDiscrepancyCDF) || 0, 'CDF'),
+        ],
+        [
+          'Transferts entrants',
+          formatMoney(Number(report.metrics.transfersInUSD) || 0, 'USD'),
+          formatMoney(Number(report.metrics.transfersInCDF) || 0, 'CDF'),
+        ],
+        [
+          'Transferts sortants',
+          formatMoney(Number(report.metrics.transfersOutUSD) || 0, 'USD'),
+          formatMoney(Number(report.metrics.transfersOutCDF) || 0, 'CDF'),
+        ],
+        [
+          'Dettes actives',
+          formatMoney(Number(report.metrics.activeDebtsUSD) || 0, 'USD'),
+          formatMoney(Number(report.metrics.activeDebtsCDF) || 0, 'CDF'),
+        ],
+      ],
+      styles: { fontSize: 8, cellPadding: 2.3, textColor: SLATE_900, lineColor: BORDER_COLOR, lineWidth: 0.1 },
+      headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontStyle: 'bold' },
+      columnStyles: {
+        1: { halign: 'right', fontStyle: 'bold' },
+        2: { halign: 'right', fontStyle: 'bold' },
+      },
+    });
+    y = getLastTableY(doc, y) + 5;
+  }
+
+  if (report.activities && report.activities.length > 0) {
+    autoTable(doc, {
+      startY: y,
+      margin: { left: 14, right: 14 },
+      head: [['Activité', 'Responsable', 'Date / Lieu', 'Statut', 'Résultat']],
+      body: report.activities.map((a) => [
+        `${a.title}${a.description ? `\n${a.description}` : ''}`,
+        a.responsibleName || '—',
+        `${a.date || ''}${a.location ? ` · ${a.location}` : ''}`.trim() || '—',
+        a.status.replace(/_/g, ' '),
+        a.result || '—',
+      ]),
+      styles: { fontSize: 7.5, cellPadding: 2.2, lineColor: BORDER_COLOR, lineWidth: 0.1 },
+      headStyles: { fillColor: [51, 65, 85], textColor: [255, 255, 255], fontStyle: 'bold' },
+    });
+    y = getLastTableY(doc, y) + 5;
+  }
+
+  if (report.quantitativeData && report.quantitativeData.length > 0) {
+    autoTable(doc, {
+      startY: y,
+      margin: { left: 14, right: 14 },
+      head: [['Indicateur chiffré', 'Prévu', 'Réalisé', 'Écart', 'Unité']],
+      body: report.quantitativeData.map((q) => [
+        q.indicator,
+        String(q.planned ?? 0),
+        String(q.achieved ?? 0),
+        String(q.variance ?? 0),
+        q.unit || '—',
+      ]),
+      styles: { fontSize: 7.8, cellPadding: 2.2, lineColor: BORDER_COLOR, lineWidth: 0.1 },
+      headStyles: { fillColor: [51, 65, 85], textColor: [255, 255, 255], fontStyle: 'bold' },
+    });
+    y = getLastTableY(doc, y) + 5;
+  }
+
+  if (report.difficulties && report.difficulties.length > 0) {
+    autoTable(doc, {
+      startY: y,
+      margin: { left: 14, right: 14 },
+      head: [['Difficulté', 'Gravité', 'Impact', 'Action menée', 'Statut']],
+      body: report.difficulties.map((d) => [
+        d.issue,
+        d.severity,
+        d.impact || '—',
+        d.actionTaken || '—',
+        d.status.replace(/_/g, ' '),
+      ]),
+      styles: { fontSize: 7.5, cellPadding: 2.2, lineColor: BORDER_COLOR, lineWidth: 0.1 },
+      headStyles: { fillColor: [180, 83, 9], textColor: [255, 255, 255], fontStyle: 'bold' },
+    });
+    y = getLastTableY(doc, y) + 5;
+  }
+
+  if (report.incidents && report.incidents.length > 0) {
+    autoTable(doc, {
+      startY: y,
+      margin: { left: 14, right: 14 },
+      head: [['Incident', 'Date / Lieu', 'Impact', 'Mesures prises']],
+      body: report.incidents.map((inc) => [
+        `${inc.type}: ${inc.description}`,
+        `${inc.dateTime || ''} ${inc.location || ''}`.trim() || '—',
+        inc.impact || '—',
+        inc.measuresTaken || '—',
+      ]),
+      styles: { fontSize: 7.5, cellPadding: 2.2, lineColor: BORDER_COLOR, lineWidth: 0.1 },
+      headStyles: { fillColor: [190, 18, 60], textColor: [255, 255, 255], fontStyle: 'bold' },
+    });
+    y = getLastTableY(doc, y) + 5;
+  }
+
+  if (report.recommendations && report.recommendations.length > 0) {
+    autoTable(doc, {
+      startY: y,
+      margin: { left: 14, right: 14 },
+      head: [['Recommandation', 'Priorité', 'Action proposée', 'Échéance']],
+      body: report.recommendations.map((rec) => [
+        rec.recommendation,
+        rec.priority,
+        rec.proposedAction || '—',
+        rec.deadline || '—',
+      ]),
+      styles: { fontSize: 7.5, cellPadding: 2.2, lineColor: BORDER_COLOR, lineWidth: 0.1 },
+      headStyles: { fillColor: [30, 64, 175], textColor: [255, 255, 255], fontStyle: 'bold' },
+    });
+    y = getLastTableY(doc, y) + 5;
+  }
+
+  if (report.notes) {
+    autoTable(doc, {
+      startY: y,
+      margin: { left: 14, right: 14 },
+      head: [['Observations / Notes complémentaires']],
+      body: [[report.notes]],
+      styles: { fontSize: 8.2, cellPadding: 2.8, lineColor: BORDER_COLOR, lineWidth: 0.1 },
+      headStyles: { fillColor: SLATE_600, textColor: [255, 255, 255], fontStyle: 'bold' },
+    });
+    y = getLastTableY(doc, y) + 5;
+  }
+
+  drawSignaturesBlock(doc, y, [
+    'Auteur du rapport',
+    'Supervision / Contrôle',
+    'Direction Générale',
+  ]);
+  applyFooters(doc, filename);
+
+  if (!context.skipDownload) {
+    doc.save(filename);
+  }
+
+  await logPdfAudit(
+    'Export PDF Rapport Officiel',
+    `Export PDF du rapport ${report.reference} (« ${report.title} ») pour ${report.agencyName}.`,
+    context.user,
+    { filename, reportId: report.id, reference: report.reference }
   );
 
   return { filename };

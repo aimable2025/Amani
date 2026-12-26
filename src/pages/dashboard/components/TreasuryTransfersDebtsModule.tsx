@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   Building2,
+  Calendar,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -10,10 +11,12 @@ import {
   CloudOff,
   Coins,
   FileDown,
+  Filter,
   Plus,
   RefreshCw,
   RotateCcw,
   Scale,
+  Search,
   Trash2,
   Wifi,
   WifiOff,
@@ -46,9 +49,22 @@ import {
   type TransferQueueSnapshot,
 } from '../../../services/TransferQueueService';
 import {
+  computeTransfersReportSummary,
   exportSingleTransferPdf,
   exportTransfersReportPdf,
 } from '../../../services/PdfExportService';
+import {
+  buildTransfersFilterDescription,
+  DEFAULT_TRANSFER_FILTERS,
+  filterTransfers,
+  hasActiveTransferFilters,
+  type TransferCurrencyFilter,
+  type TransferDirectionFilter,
+  type TransferFilterState,
+  type TransferPeriodPreset,
+  type TransferStatusFilter,
+  type TransferTypeFilter,
+} from '../../../utils/transferFilters';
 
 interface TreasuryTransfersDebtsModuleProps {
   mode?: 'transfers' | 'debts' | 'both';
@@ -115,6 +131,8 @@ export default function TreasuryTransfersDebtsModule({
   const [manualSyncBusy, setManualSyncBusy] = useState(false);
   const [exportingPdf, setExportingPdf] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const [transferFilters, setTransferFilters] =
+    useState<TransferFilterState>(DEFAULT_TRANSFER_FILTERS);
 
   // Formulaire Nouvelle Dette
   const [showDebtForm, setShowDebtForm] = useState(false);
@@ -287,19 +305,54 @@ export default function TreasuryTransfersDebtsModule({
     }
   };
 
+  const resolveAgencyName = (id: string): string => {
+    const found = agencies.find((a) => a.id === id);
+    return found ? `${found.name} (${found.code})` : id || 'Agence Centrale';
+  };
+
+  const hasFilters = useMemo(
+    () => hasActiveTransferFilters(transferFilters),
+    [transferFilters]
+  );
+
+  const filteredTransfers = useMemo(
+    () =>
+      filterTransfers(transfers, transferFilters, {
+        referenceAgencyId: !isGlobalRole ? user?.agencyId || '' : '',
+      }),
+    [transfers, transferFilters, isGlobalRole, user?.agencyId]
+  );
+
+  const filteredSummary = useMemo(
+    () => computeTransfersReportSummary(filteredTransfers),
+    [filteredTransfers]
+  );
+
+  const canFilterDirection =
+    !isGlobalRole
+      ? Boolean(user?.agencyId)
+      : transferFilters.agencyId !== 'all';
+
   const handleExportTransfersPdf = async () => {
-    if (transfers.length === 0 || exportingPdf) return;
+    if (filteredTransfers.length === 0 || exportingPdf) return;
     setErrorMsg(null);
     setExportingPdf('all');
     try {
-      const agencyLabel = isGlobalRole
-        ? 'Toutes les agences (Réseau)'
-        : resolveAgencyName(user?.agencyId || '');
-      const { filename } = await exportTransfersReportPdf(transfers, {
+      const agencyLabel =
+        transferFilters.agencyId !== 'all'
+          ? resolveAgencyName(transferFilters.agencyId)
+          : isGlobalRole
+            ? 'Toutes les agences (Réseau)'
+            : resolveAgencyName(user?.agencyId || '');
+      const filterDescription = buildTransfersFilterDescription(transferFilters, {
+        agencyNameResolver: resolveAgencyName,
+      });
+      const { filename } = await exportTransfersReportPdf(filteredTransfers, {
         user,
         agencyLabel,
+        filterDescription,
       });
-      setFeedback(`Rapport PDF téléchargé : ${filename}`);
+      setFeedback(`Rapport PDF téléchargé (${filteredTransfers.length} transfert(s)) : ${filename}`);
       setTimeout(() => setFeedback(null), 4000);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erreur lors de la génération du PDF.');
@@ -321,11 +374,6 @@ export default function TreasuryTransfersDebtsModule({
     } finally {
       setExportingPdf(null);
     }
-  };
-
-  const resolveAgencyName = (id: string): string => {
-    const found = agencies.find((a) => a.id === id);
-    return found ? `${found.name} (${found.code})` : id || 'Agence Centrale';
   };
 
   const handleCreateTransfer = async (e: React.FormEvent) => {
@@ -766,11 +814,16 @@ export default function TreasuryTransfersDebtsModule({
               <button
                 type="button"
                 onClick={handleExportTransfersPdf}
-                disabled={transfers.length === 0 || exportingPdf !== null}
+                disabled={filteredTransfers.length === 0 || exportingPdf !== null}
+                title="Exporter uniquement les transferts affichés selon les filtres actifs"
                 className="flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50"
               >
                 <FileDown className="h-3.5 w-3.5" />
-                {exportingPdf === 'all' ? 'Génération...' : 'Rapport PDF'}
+                {exportingPdf === 'all'
+                  ? 'Génération...'
+                  : hasFilters
+                    ? `Rapport PDF (${filteredTransfers.length})`
+                    : 'Rapport PDF'}
               </button>
               <button
                 type="button"
@@ -935,13 +988,283 @@ export default function TreasuryTransfersDebtsModule({
             </form>
           )}
 
+          {/* Barre de filtres & synthèse dynamique (devises strictement séparées) */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                <Filter className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                <span>Filtres & vue quotidienne</span>
+                {hasFilters && (
+                  <span className="rounded-md bg-amber-100 dark:bg-amber-950/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300 normal-case tracking-normal">
+                    {filteredTransfers.length} / {transfers.length}
+                  </span>
+                )}
+              </div>
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={() => setTransferFilters(DEFAULT_TRANSFER_FILTERS)}
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70"
+                >
+                  <X className="h-3 w-3" />
+                  Réinitialiser
+                </button>
+              )}
+            </div>
+
+            {/* Raccourcis de période */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'all', label: 'Tout' },
+                  { id: 'today', label: "Aujourd'hui" },
+                  { id: 'yesterday', label: 'Hier' },
+                  { id: 'week', label: 'Cette semaine' },
+                  { id: 'month', label: 'Ce mois' },
+                  { id: 'custom', label: 'Personnalisée' },
+                ] as { id: TransferPeriodPreset; label: string }[]
+              ).map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() =>
+                    setTransferFilters((prev) => ({
+                      ...prev,
+                      period: preset.id,
+                      ...(preset.id !== 'custom' ? { dateFrom: '', dateTo: '' } : {}),
+                    }))
+                  }
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                    transferFilters.period === preset.id
+                      ? 'bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950'
+                      : 'border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {preset.id === 'custom' && <Calendar className="h-3 w-3" />}
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            {transferFilters.period === 'custom' && (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 max-w-md">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-0.5">
+                    Du
+                  </label>
+                  <input
+                    type="date"
+                    value={transferFilters.dateFrom}
+                    onChange={(e) =>
+                      setTransferFilters((prev) => ({ ...prev, dateFrom: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs tabular-nums text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-0.5">
+                    Au
+                  </label>
+                  <input
+                    type="date"
+                    value={transferFilters.dateTo}
+                    onChange={(e) =>
+                      setTransferFilters((prev) => ({ ...prev, dateTo: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs tabular-nums text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Filtres combinés */}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+              <select
+                aria-label="Filtrer par statut"
+                value={transferFilters.status}
+                onChange={(e) =>
+                  setTransferFilters((prev) => ({
+                    ...prev,
+                    status: e.target.value as TransferStatusFilter,
+                  }))
+                }
+                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100"
+              >
+                <option value="all">Tous statuts</option>
+                <option value="en_attente_validation">En attente validation</option>
+                <option value="valide">Validé</option>
+                <option value="recu">Reçu</option>
+                <option value="rejete">Rejeté</option>
+              </select>
+
+              <select
+                aria-label="Filtrer par devise"
+                value={transferFilters.currency}
+                onChange={(e) =>
+                  setTransferFilters((prev) => ({
+                    ...prev,
+                    currency: e.target.value as TransferCurrencyFilter,
+                  }))
+                }
+                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100"
+              >
+                <option value="all">Toutes devises</option>
+                <option value="USD">USD ($)</option>
+                <option value="CDF">CDF</option>
+              </select>
+
+              <select
+                aria-label="Filtrer par nature"
+                value={transferFilters.transferType}
+                onChange={(e) =>
+                  setTransferFilters((prev) => ({
+                    ...prev,
+                    transferType: e.target.value as TransferTypeFilter,
+                  }))
+                }
+                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100"
+              >
+                <option value="all">Toutes natures</option>
+                <option value="argent_physique">Argent physique</option>
+                <option value="argent_virtuel">Argent virtuel</option>
+                <option value="ravitaillement">Ravitaillement</option>
+              </select>
+
+              {isGlobalRole && (
+                <select
+                  aria-label="Filtrer par agence"
+                  value={transferFilters.agencyId}
+                  onChange={(e) =>
+                    setTransferFilters((prev) => ({
+                      ...prev,
+                      agencyId: e.target.value,
+                      direction: e.target.value === 'all' ? 'all' : prev.direction,
+                    }))
+                  }
+                  className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100"
+                >
+                  <option value="all">Toutes agences</option>
+                  {agencies.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} ({a.code})
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <select
+                aria-label="Filtrer par sens"
+                value={canFilterDirection ? transferFilters.direction : 'all'}
+                disabled={!canFilterDirection}
+                title={
+                  canFilterDirection
+                    ? 'Filtrer les transferts sortants ou entrants'
+                    : 'Sélectionnez une agence pour filtrer par sens'
+                }
+                onChange={(e) =>
+                  setTransferFilters((prev) => ({
+                    ...prev,
+                    direction: e.target.value as TransferDirectionFilter,
+                  }))
+                }
+                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 disabled:opacity-50"
+              >
+                <option value="all">Tous sens</option>
+                <option value="outgoing">Sortants (envoyés)</option>
+                <option value="incoming">Entrants (reçus)</option>
+              </select>
+
+              <div className={`relative ${isGlobalRole ? 'col-span-2 sm:col-span-1' : 'col-span-2'}`}>
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={transferFilters.search}
+                  onChange={(e) =>
+                    setTransferFilters((prev) => ({ ...prev, search: e.target.value }))
+                  }
+                  placeholder="Réf, motif, agent..."
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 pl-8 pr-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            {/* Synthèse chiffrée de la sélection (USD et CDF strictement séparés) */}
+            <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-3">
+              <div className="rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 px-3 py-2">
+                <p className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                  Volume filtré
+                </p>
+                <p className="mt-0.5 text-sm font-bold tabular-nums text-slate-900 dark:text-white">
+                  {filteredSummary.totalCount} transfert{filteredSummary.totalCount > 1 ? 's' : ''}
+                </p>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  {filteredSummary.receivedCount} reçu(s) · {filteredSummary.pendingCount + filteredSummary.validatedCount} en cours · {filteredSummary.rejectedCount} rejeté(s)
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-emerald-200/80 dark:border-emerald-900/60 bg-white dark:bg-slate-900 px-3 py-2">
+                <p className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400">
+                  Total USD (séparé)
+                </p>
+                <p className="mt-0.5 text-sm font-bold tabular-nums text-emerald-900 dark:text-emerald-200">
+                  {filteredSummary.totalUSD.toLocaleString('fr-FR', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}{' '}
+                  USD
+                </p>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  Reçu :{' '}
+                  {filteredSummary.receivedUSD.toLocaleString('fr-FR', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}{' '}
+                  USD
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-blue-200/80 dark:border-blue-900/60 bg-white dark:bg-slate-900 px-3 py-2">
+                <p className="text-[10px] font-bold uppercase text-blue-700 dark:text-blue-400">
+                  Total CDF (séparé)
+                </p>
+                <p className="mt-0.5 text-sm font-bold tabular-nums text-blue-900 dark:text-blue-200">
+                  {filteredSummary.totalCDF.toLocaleString('fr-FR', {
+                    maximumFractionDigits: 0,
+                  })}{' '}
+                  CDF
+                </p>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  Reçu :{' '}
+                  {filteredSummary.receivedCDF.toLocaleString('fr-FR', {
+                    maximumFractionDigits: 0,
+                  })}{' '}
+                  CDF
+                </p>
+              </div>
+            </div>
+          </div>
+
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {transfers.length === 0 ? (
-              <p className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
-                Aucun transfert inter-agences enregistré.
-              </p>
+            {filteredTransfers.length === 0 ? (
+              <div className="py-10 text-center space-y-2">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {transfers.length === 0
+                    ? 'Aucun transfert inter-agences enregistré.'
+                    : 'Aucun transfert ne correspond aux filtres sélectionnés.'}
+                </p>
+                {transfers.length > 0 && hasFilters && (
+                  <button
+                    type="button"
+                    onClick={() => setTransferFilters(DEFAULT_TRANSFER_FILTERS)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Afficher tous les transferts ({transfers.length})
+                  </button>
+                )}
+              </div>
             ) : (
-              transfers.map((trf) => (
+              filteredTransfers.map((trf) => (
                 <div
                   key={trf.id}
                   className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between text-xs"

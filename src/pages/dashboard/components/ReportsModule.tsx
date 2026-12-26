@@ -70,6 +70,7 @@ import {
   type AccountingStatementReport,
 } from '../../../services/AccountingStatementsService';
 import { triggerSyncNow } from '../../../services/SyncWorker';
+import { exportOfficialReportPdf } from '../../../services/PdfExportService';
 import { verifyBiometricIdentity } from '../../../services/BiometricAuthService';
 import { getAgencyUsers, type AgencyUser } from '../../../services/AgencyUserService';
 import ReportAdaptiveCategoryForm, {
@@ -99,6 +100,7 @@ import {
 import type { UserFunction } from '../../../types/auth';
 import {
   CATEGORY_TO_PROFILE,
+  getDefaultCategoryData,
   getReportFormConfig,
   getSectionsVisibilitySummary,
   getVisibleMetricCards,
@@ -106,10 +108,10 @@ import {
   mapFunctionToReportCategory,
   REPORT_FORM_CONFIGURATIONS,
   resolveReportConfigForUser,
-  validateReportAgainstConfig,
+  validateFullReportSubmission,
   type ReportFormConfiguration,
   type ReportUserProfile,
-} from '../../../config/reportFormConfig';
+} from '../../../services/ReportConfigService';
 
 interface ReportsModuleProps {
   onClose?: () => void;
@@ -343,6 +345,7 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
   // Catégorie métier adaptative et données spécifiques
   const [activeCategory, setActiveCategory] = useState<AgentReportCategory>('autre');
   const [categoryData, setCategoryData] = useState<AgentCategorySpecificData>({});
+  const [categoryFieldErrors, setCategoryFieldErrors] = useState<Record<string, string>>({});
 
   // Services multiples pour agents polyvalents
   const [selectedServices, setSelectedServices] = useState<string[]>([]);
@@ -580,6 +583,7 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
     setFormNotes('');
     setCertifiedAccepted(false);
     setLinkedBilletageId('');
+    setCategoryFieldErrors({});
     setCustomTypeActive(false);
     setCustomTypeText('');
     setCustomPeriodActive(false);
@@ -745,6 +749,7 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
       setCategoryData({});
     }
 
+    setCategoryFieldErrors({});
     setCollapsedSections(getInitialCollapsedSections());
     setShowEditor(true);
     setSelectedReport(null);
@@ -758,7 +763,11 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
     setIsSaving(true);
 
     if (isSubmitting) {
-      const validation = validateReportAgainstConfig(currentFormConfig, formMode, {
+      const validation = validateFullReportSubmission({
+        category: activeCategory,
+        data: categoryData,
+        formMode,
+        config: currentFormConfig,
         title: formTitle,
         executiveSummary: formExecutiveSummary,
         activitiesCount: activities.length,
@@ -766,12 +775,15 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
         certifiedAccepted,
       });
       if (!validation.valid) {
+        setCategoryFieldErrors(validation.fieldErrors);
         setErrorMsg(validation.error || 'Veuillez compléter les champs requis du rapport.');
+        const hasCategoryFieldError = Object.keys(validation.fieldErrors).length > 0;
         // Déplie les sections potentiellement incomplètes pour rendre l'erreur immédiatement visible
         setCollapsedSections((prev) => ({
           ...prev,
           general: false,
           summary: false,
+          category: hasCategoryFieldError ? false : prev.category,
           activities: activities.length === 0 ? false : prev.activities,
           billetage: !linkedBilletageId ? false : prev.billetage,
           certification: !certifiedAccepted ? false : prev.certification,
@@ -779,6 +791,7 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
         setIsSaving(false);
         return;
       }
+      setCategoryFieldErrors({});
     }
 
     try {
@@ -1720,15 +1733,21 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
                 category={activeCategory}
                 onCategoryChange={(cat) => {
                   setActiveCategory(cat);
+                  setCategoryFieldErrors({});
+                  setCategoryData((prev) => ({ ...getDefaultCategoryData(cat), ...prev }));
                   const mappedProfile = CATEGORY_TO_PROFILE[cat];
                   if (mappedProfile && mappedProfile !== currentFormConfig.profile) {
                     setSelectedProfile(mappedProfile);
                   }
                 }}
                 data={categoryData}
-                onChange={setCategoryData}
+                onChange={(updater) => {
+                  setCategoryFieldErrors({});
+                  setCategoryData(updater);
+                }}
                 formConfig={currentFormConfig}
                 formMode={formMode}
+                fieldErrors={categoryFieldErrors}
               />
             </ReportAccordionSection>
           )}
@@ -3080,11 +3099,29 @@ export default function ReportsModule({ onClose, onOpenBilletage }: ReportsModul
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={async () => {
+                  try {
+                    const { filename } = await exportOfficialReportPdf(selectedReport, { user });
+                    setFeedback(`Rapport PDF téléchargé : ${filename}`);
+                    setTimeout(() => setFeedback(null), 4000);
+                  } catch (err) {
+                    setErrorMsg(
+                      err instanceof Error ? err.message : 'Erreur lors de la génération du PDF.'
+                    );
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 transition"
+              >
+                <Download className="h-4 w-4" />
+                <span>Télécharger PDF</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => auditPdfExport(selectedReport, user!)}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-white px-4 py-2 text-xs font-bold text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-slate-200 transition"
               >
                 <Printer className="h-4 w-4" />
-                <span>Imprimer / PDF Officiel</span>
+                <span>Imprimer</span>
               </button>
 
               {canPerformReportAction('reports.edit_own', user, selectedReport) && (

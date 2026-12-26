@@ -72,8 +72,47 @@ import {
 const SYNC_INTERVAL_MS = 10000;
 const MAX_ATTEMPTS = 5;
 
+/**
+ * Politique de préservation des quotas Firestore :
+ * - Push de la file hors-ligne (si des éléments existent) : toutes les 10 s (0 lecture si vide)
+ * - Pull des collections opérationnelles : max 1 fois / 60 s (ou sur action manuelle / reconnexion)
+ * - Pull des référentiels peu volatiles (agences, utilisateurs, taux, politiques, salaires) : max 1 fois / 5 min
+ */
+export const SYNC_QUOTA_CONFIG = {
+  PUSH_INTERVAL_MS: SYNC_INTERVAL_MS,
+  OPERATIONAL_PULL_INTERVAL_MS: 60_000,
+  REFERENCE_PULL_INTERVAL_MS: 300_000,
+} as const;
+
+export interface PullDecisionOptions {
+  now: number;
+  lastPullAt: number;
+  minIntervalMs: number;
+  force?: boolean;
+  isHidden?: boolean;
+}
+
+export function shouldRunSyncPull(options: PullDecisionOptions): boolean {
+  const { now, lastPullAt, minIntervalMs, force = false, isHidden = false } = options;
+  if (force) return true;
+  if (isHidden) return false;
+  if (lastPullAt <= 0) return true;
+  return now - lastPullAt >= minIntervalMs;
+}
+
 let isSyncing = false;
 let syncIntervalId: ReturnType<typeof setInterval> | null = null;
+let lastOperationalPullAt = 0;
+let lastReferencePullAt = 0;
+
+export function resetSyncPullScheduleForTests(): void {
+  lastOperationalPullAt = 0;
+  lastReferencePullAt = 0;
+}
+
+function isDocumentHidden(): boolean {
+  return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+}
 
 async function isPendingDelete(entity: string, entityId: string): Promise<boolean> {
   try {
@@ -134,18 +173,53 @@ async function getDocsOrderedFallback(
   }
 }
 
-async function pullRemoteDataToLocal(): Promise<void> {
+async function pullRemoteDataToLocal(options?: {
+  force?: boolean;
+  includeReference?: boolean;
+}): Promise<{ pulledOperational: boolean; pulledReference: boolean }> {
   if (!isFirebaseConfigured || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-    return;
+    return { pulledOperational: false, pulledReference: false };
   }
+
+  const now = Date.now();
+  const force = Boolean(options?.force);
+  const hidden = isDocumentHidden();
+
+  const shouldPullOperational = shouldRunSyncPull({
+    now,
+    lastPullAt: lastOperationalPullAt,
+    minIntervalMs: SYNC_QUOTA_CONFIG.OPERATIONAL_PULL_INTERVAL_MS,
+    force,
+    isHidden: hidden,
+  });
+
+  if (!shouldPullOperational) {
+    return { pulledOperational: false, pulledReference: false };
+  }
+
+  const shouldPullReference =
+    options?.includeReference === true ||
+    shouldRunSyncPull({
+      now,
+      lastPullAt: lastReferencePullAt,
+      minIntervalMs: SYNC_QUOTA_CONFIG.REFERENCE_PULL_INTERVAL_MS,
+      force,
+      isHidden: hidden,
+    });
 
   const sessionCtx = getSessionUserContext();
   if (!sessionCtx.uid) {
-    return;
+    return { pulledOperational: false, pulledReference: false };
   }
   const isExternal = sessionCtx.role === 'client' || sessionCtx.role === 'abonne';
   const isGlobalSupervisor =
     sessionCtx.role === 'directeur_general' || sessionCtx.role === 'administrateur_systeme';
+
+  // Marquer l'horodatage dès le départ pour éviter les rafales concurrentes en cas de lenteur réseau
+  lastOperationalPullAt = now;
+  if (shouldPullReference) {
+    lastReferencePullAt = now;
+  }
 
   // 1. Hydratation descendante des opérations (filtrée par rôle pour éviter PERMISSION_DENIED)
   try {
@@ -401,26 +475,28 @@ async function pullRemoteDataToLocal(): Promise<void> {
     // Silencieux
   }
 
-  // 6b. Hydratation descendante des taux de change officiels (visibles par Clients, Abonnés, Agents, Admins, DG)
-  try {
-    const rateSnap = await getDocsOrderedFallback('exchangeRates', [], 150);
-    for (const d of rateSnap.docs) {
-      const remote = d.data() as ExchangeRateRecord;
-      const id = remote.id || d.id;
-      if (await isPendingDelete('exchangeRate', id)) continue;
-      const local = await db.exchangeRates.get(id);
-      const remoteUpdated = Number(remote.updatedAt || 0);
-      const localUpdated = Number(local?.updatedAt || 0);
-      if (!local || local.syncStatus !== 'pending' || remoteUpdated > localUpdated) {
-        await db.exchangeRates.put({
-          ...remote,
-          id,
-          syncStatus: 'synced',
-        });
+  // 6b. Hydratation descendante des taux de change officiels (référentiel — throttlé 5 min)
+  if (shouldPullReference) {
+    try {
+      const rateSnap = await getDocsOrderedFallback('exchangeRates', [], 150);
+      for (const d of rateSnap.docs) {
+        const remote = d.data() as ExchangeRateRecord;
+        const id = remote.id || d.id;
+        if (await isPendingDelete('exchangeRate', id)) continue;
+        const local = await db.exchangeRates.get(id);
+        const remoteUpdated = Number(remote.updatedAt || 0);
+        const localUpdated = Number(local?.updatedAt || 0);
+        if (!local || local.syncStatus !== 'pending' || remoteUpdated > localUpdated) {
+          await db.exchangeRates.put({
+            ...remote,
+            id,
+            syncStatus: 'synced',
+          });
+        }
       }
+    } catch {
+      // Silencieux si hors-ligne ou règles restreintes
     }
-  } catch {
-    // Silencieux si hors-ligne ou règles restreintes
   }
 
   // 7. Hydratation descendante des dettes (debts)
@@ -482,79 +558,82 @@ async function pullRemoteDataToLocal(): Promise<void> {
     // Silencieux
   }
 
-  // 9. Hydratation descendante des salaires (salaries) avec préservation des décisions DG plus récentes
-  try {
-    const salSnap = await getDocs(query(collection(firestore, 'salaries'), limit(250)));
-    for (const docSnap of salSnap.docs) {
-      const remoteData = docSnap.data() as LocalSalaryRecord;
-      const id = remoteData.id || docSnap.id;
-      if (await isPendingDelete('salary', id)) continue;
+  // 9-11. Hydratation descendante des salaires, réclamations et avances (throttlé 5 min)
+  if (shouldPullReference) {
+    // 9. Salaires (salaries) avec préservation des décisions DG plus récentes
+    try {
+      const salSnap = await getDocs(query(collection(firestore, 'salaries'), limit(250)));
+      for (const docSnap of salSnap.docs) {
+        const remoteData = docSnap.data() as LocalSalaryRecord;
+        const id = remoteData.id || docSnap.id;
+        if (await isPendingDelete('salary', id)) continue;
 
-      const localExisting = await db.salaries.get(id);
-      if (
-        !localExisting ||
-        localExisting.syncStatus !== 'pending' ||
-        (remoteData.updatedAt && remoteData.updatedAt > localExisting.updatedAt)
-      ) {
-        await db.salaries.put({
-          ...remoteData,
-          id,
-          syncStatus: 'synced',
-        });
+        const localExisting = await db.salaries.get(id);
+        if (
+          !localExisting ||
+          localExisting.syncStatus !== 'pending' ||
+          (remoteData.updatedAt && remoteData.updatedAt > localExisting.updatedAt)
+        ) {
+          await db.salaries.put({
+            ...remoteData,
+            id,
+            syncStatus: 'synced',
+          });
+        }
       }
+    } catch {
+      // Silencieux
     }
-  } catch {
-    // Silencieux
-  }
 
-  // 10. Hydratation descendante des réclamations salariales (salaryClaims)
-  try {
-    const clmSnap = await getDocs(query(collection(firestore, 'salaryClaims'), limit(150)));
-    for (const docSnap of clmSnap.docs) {
-      const remoteData = docSnap.data() as LocalSalaryClaim;
-      const id = remoteData.id || docSnap.id;
-      if (await isPendingDelete('salaryClaim', id)) continue;
+    // 10. Réclamations salariales (salaryClaims)
+    try {
+      const clmSnap = await getDocs(query(collection(firestore, 'salaryClaims'), limit(150)));
+      for (const docSnap of clmSnap.docs) {
+        const remoteData = docSnap.data() as LocalSalaryClaim;
+        const id = remoteData.id || docSnap.id;
+        if (await isPendingDelete('salaryClaim', id)) continue;
 
-      const localExisting = await db.salaryClaims.get(id);
-      if (
-        !localExisting ||
-        localExisting.syncStatus !== 'pending' ||
-        (remoteData.updatedAt && remoteData.updatedAt > localExisting.updatedAt)
-      ) {
-        await db.salaryClaims.put({
-          ...remoteData,
-          id,
-          syncStatus: 'synced',
-        });
+        const localExisting = await db.salaryClaims.get(id);
+        if (
+          !localExisting ||
+          localExisting.syncStatus !== 'pending' ||
+          (remoteData.updatedAt && remoteData.updatedAt > localExisting.updatedAt)
+        ) {
+          await db.salaryClaims.put({
+            ...remoteData,
+            id,
+            syncStatus: 'synced',
+          });
+        }
       }
+    } catch {
+      // Silencieux
     }
-  } catch {
-    // Silencieux
-  }
 
-  // 11. Hydratation descendante des demandes d'avance sur salaire (salaryAdvances)
-  try {
-    const advSnap = await getDocs(query(collection(firestore, 'salaryAdvances'), limit(150)));
-    for (const docSnap of advSnap.docs) {
-      const remoteData = docSnap.data() as LocalSalaryAdvance;
-      const id = remoteData.id || docSnap.id;
-      if (await isPendingDelete('salaryAdvance', id)) continue;
+    // 11. Demandes d'avance sur salaire (salaryAdvances)
+    try {
+      const advSnap = await getDocs(query(collection(firestore, 'salaryAdvances'), limit(150)));
+      for (const docSnap of advSnap.docs) {
+        const remoteData = docSnap.data() as LocalSalaryAdvance;
+        const id = remoteData.id || docSnap.id;
+        if (await isPendingDelete('salaryAdvance', id)) continue;
 
-      const localExisting = await db.salaryAdvances.get(id);
-      if (
-        !localExisting ||
-        localExisting.syncStatus !== 'pending' ||
-        (remoteData.updatedAt && remoteData.updatedAt > localExisting.updatedAt)
-      ) {
-        await db.salaryAdvances.put({
-          ...remoteData,
-          id,
-          syncStatus: 'synced',
-        });
+        const localExisting = await db.salaryAdvances.get(id);
+        if (
+          !localExisting ||
+          localExisting.syncStatus !== 'pending' ||
+          (remoteData.updatedAt && remoteData.updatedAt > localExisting.updatedAt)
+        ) {
+          await db.salaryAdvances.put({
+            ...remoteData,
+            id,
+            syncStatus: 'synced',
+          });
+        }
       }
+    } catch {
+      // Silencieux
     }
-  } catch {
-    // Silencieux
   }
 
   // 12. Hydratation descendante des commandes & réclamations clients/abonnés (clientOrders)
@@ -755,26 +834,28 @@ async function pullRemoteDataToLocal(): Promise<void> {
       // Silencieux si hors-ligne ou règles restreintes
     }
 
-    // 10c. Hydratation descendante des politiques de commissions DG (personnel interne)
-    try {
-      const policySnap = await getDocsOrderedFallback('exchangePolicies', [], 150);
-      for (const d of policySnap.docs) {
-        const remote = d.data() as ExchangeCommissionPolicy;
-        const id = remote.id || d.id;
-        if (await isPendingDelete('exchangePolicy', id)) continue;
-        const local = await db.exchangePolicies.get(id);
-        const remoteUpdated = Number(remote.updatedAt || 0);
-        const localUpdated = Number(local?.updatedAt || 0);
-        if (!local || local.syncStatus !== 'pending' || remoteUpdated > localUpdated) {
-          await db.exchangePolicies.put({
-            ...remote,
-            id,
-            syncStatus: 'synced',
-          });
+    // 10c. Hydratation descendante des politiques de commissions DG (référentiel — throttlé 5 min)
+    if (shouldPullReference) {
+      try {
+        const policySnap = await getDocsOrderedFallback('exchangePolicies', [], 150);
+        for (const d of policySnap.docs) {
+          const remote = d.data() as ExchangeCommissionPolicy;
+          const id = remote.id || d.id;
+          if (await isPendingDelete('exchangePolicy', id)) continue;
+          const local = await db.exchangePolicies.get(id);
+          const remoteUpdated = Number(remote.updatedAt || 0);
+          const localUpdated = Number(local?.updatedAt || 0);
+          if (!local || local.syncStatus !== 'pending' || remoteUpdated > localUpdated) {
+            await db.exchangePolicies.put({
+              ...remote,
+              id,
+              syncStatus: 'synced',
+            });
+          }
         }
+      } catch {
+        // Silencieux si hors-ligne ou règles restreintes
       }
-    } catch {
-      // Silencieux si hors-ligne ou règles restreintes
     }
 
     // Recalcul déterministe des stocks affectés par de nouvelles écritures distantes
@@ -793,8 +874,11 @@ async function pullRemoteDataToLocal(): Promise<void> {
     }
   }
 
-  // 11. Hydratation descendante de la base de données utilisateurs (Dexie users)
-  if (isGlobalSupervisor || (sessionCtx.role === 'administrateur_agence' && sessionCtx.agencyId)) {
+  // 11. Hydratation descendante de la base de données utilisateurs (référentiel — throttlé 5 min)
+  if (
+    shouldPullReference &&
+    (isGlobalSupervisor || (sessionCtx.role === 'administrateur_agence' && sessionCtx.agencyId))
+  ) {
     try {
       const usersQuery = isGlobalSupervisor
         ? query(collection(firestore, 'users'), limit(500))
@@ -804,7 +888,7 @@ async function pullRemoteDataToLocal(): Promise<void> {
             limit(300)
           );
       const usersSnap = await getDocs(usersQuery);
-      const now = Date.now();
+      const pullTs = Date.now();
       for (const docSnap of usersSnap.docs) {
         const data = docSnap.data() as Record<string, unknown>;
         const localExisting = await db.users.get(docSnap.id);
@@ -814,7 +898,7 @@ async function pullRemoteDataToLocal(): Promise<void> {
           localExisting.syncStatus !== 'pending' ||
           remoteUpdated > localExisting.updatedAt
         ) {
-          const rec = toLocalUserRecord(docSnap.id, { ...data, lastSyncedAt: now }, 'synced');
+          const rec = toLocalUserRecord(docSnap.id, { ...data, lastSyncedAt: pullTs }, 'synced');
           await db.users.put(rec);
         }
       }
@@ -824,34 +908,38 @@ async function pullRemoteDataToLocal(): Promise<void> {
     }
   }
 
-  // 12. Hydratation descendante de la base de données des agences (Dexie agencies)
-  try {
-    const agenciesSnap = await getDocs(
-      query(collection(firestore, AGENCIES_COLLECTION), limit(250))
-    );
-    const now = Date.now();
-    for (const docSnap of agenciesSnap.docs) {
-      if (await isPendingDelete('agency', docSnap.id)) continue;
-      const data = docSnap.data() as Record<string, unknown>;
-      const localExisting = await db.agencies.get(docSnap.id);
-      const remoteUpdated = normalizeTimestampMs(data.updatedAt);
-      if (
-        !localExisting ||
-        localExisting.syncStatus !== 'pending' ||
-        remoteUpdated > localExisting.updatedAt
-      ) {
-        const rec = toLocalAgencyRecord(
-          docSnap.id,
-          { ...data, lastSyncedAt: now },
-          'synced'
-        );
-        await db.agencies.put(rec);
+  // 12. Hydratation descendante de la base de données des agences (référentiel — throttlé 5 min)
+  if (shouldPullReference) {
+    try {
+      const agenciesSnap = await getDocs(
+        query(collection(firestore, AGENCIES_COLLECTION), limit(250))
+      );
+      const pullTs = Date.now();
+      for (const docSnap of agenciesSnap.docs) {
+        if (await isPendingDelete('agency', docSnap.id)) continue;
+        const data = docSnap.data() as Record<string, unknown>;
+        const localExisting = await db.agencies.get(docSnap.id);
+        const remoteUpdated = normalizeTimestampMs(data.updatedAt);
+        if (
+          !localExisting ||
+          localExisting.syncStatus !== 'pending' ||
+          remoteUpdated > localExisting.updatedAt
+        ) {
+          const rec = toLocalAgencyRecord(
+            docSnap.id,
+            { ...data, lastSyncedAt: pullTs },
+            'synced'
+          );
+          await db.agencies.put(rec);
+        }
       }
+      await mirrorDexieAgenciesToLocalStorage().catch(() => {});
+    } catch {
+      // Silencieux si hors-ligne ou règles restreintes
     }
-    await mirrorDexieAgenciesToLocalStorage().catch(() => {});
-  } catch {
-    // Silencieux si hors-ligne ou règles restreintes
   }
+
+  return { pulledOperational: true, pulledReference: shouldPullReference };
 }
 
 async function markOfflineEntryAsConflict(params: {
@@ -1867,7 +1955,8 @@ export async function processSyncQueue(options?: { force?: boolean }): Promise<{
         }
       }
     }
-    await pullRemoteDataToLocal();
+    // Pull distant régulé : évite les lectures Firestore répétées toutes les 10 s
+    await pullRemoteDataToLocal({ force });
   } catch (globalErr) {
     console.warn('[Ets AMANI SyncWorker] Erreur traitement file :', globalErr);
     lastTransferError =
@@ -1906,14 +1995,24 @@ export function startSyncWorker(): () => void {
     notifyTransferQueueChanged({ isOnline: false, isSyncing: false });
   };
 
+  const handleVisibilityChange = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      // Dès le retour sur l'onglet, pousser les écritures et rafraîchir si le cache a dépassé 60 s
+      void processSyncQueue();
+    }
+  };
+
   if (typeof window !== 'undefined') {
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
   }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+  }
 
   syncIntervalId = setInterval(() => {
     void processSyncQueue();
-  }, SYNC_INTERVAL_MS);
+  }, SYNC_QUOTA_CONFIG.PUSH_INTERVAL_MS);
 
   return () => {
     if (syncIntervalId) {
@@ -1923,6 +2022,9 @@ export function startSyncWorker(): () => void {
     if (typeof window !== 'undefined') {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     }
   };
 }

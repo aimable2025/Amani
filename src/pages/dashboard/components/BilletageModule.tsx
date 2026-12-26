@@ -51,6 +51,7 @@ import {
   getAllBilletages,
   validateBilletage,
 } from '../../../services/BilletageService';
+import { exportBilletagePdf } from '../../../services/PdfExportService';
 import {
   closeCashSession,
   computeSessionTheoreticalBalance,
@@ -826,9 +827,37 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
     }
   };
 
-  const exportAsPdf = () => {
+  const exportAsPdf = async () => {
     setShowExportOptions(false);
-    window.print();
+    try {
+      const resolvedAgencyName =
+        agenciesList.find((a) => a.id === (openAgencyId || user?.agencyId))?.name ||
+        user?.agencyId ||
+        '';
+      const { filename } = await exportBilletagePdf(
+        {
+          currency,
+          type: showBusiness ? 'business' : 'personal',
+          agencyName: resolvedAgencyName,
+          lines: lines.map((l) => ({
+            denomination: l.denomination,
+            quantity: l.quantity,
+            subtotal: l.subtotal,
+          })),
+          calculatedTotal: totalCounted,
+          declaredAmount: showBusiness ? parsedExpectedAmount : null,
+          discrepancy:
+            showBusiness && parsedExpectedAmount !== null
+              ? totalCounted - parsedExpectedAmount
+              : null,
+          createdAt: Date.now(),
+        },
+        { user, agencyLabel: resolvedAgencyName }
+      );
+      setMessage(`Fiche PDF téléchargée : ${filename}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erreur lors de la génération du PDF.');
+    }
   };
 
   if (!canAccessBilletage) {
@@ -1040,11 +1069,11 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
           </button>
           <button
             type="button"
-            onClick={exportAsPdf}
+            onClick={() => void exportAsPdf()}
             className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg bg-slate-900 dark:bg-emerald-600 px-3 py-2 sm:py-1.5 text-xs sm:text-sm font-semibold text-white hover:bg-slate-800 dark:hover:bg-emerald-500"
           >
             <Download className="h-3.5 w-3.5" />
-            Imprimer / PDF
+            Exporter PDF
           </button>
           <div className="ml-auto flex items-center gap-1.5">
             <button
@@ -2273,6 +2302,46 @@ export default function BilletageModule({ onClose }: BilletageModuleProps) {
                 </p>
               </div>
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const agencyLabel =
+                        agenciesList.find((a) => a.id === detailBilletage.agencyId)?.name ||
+                        detailBilletage.agencyId ||
+                        '';
+                      const { filename } = await exportBilletagePdf(
+                        {
+                          id: detailBilletage.id,
+                          reference: detailBilletage.reference,
+                          currency: detailBilletage.currency,
+                          type: detailBilletage.type,
+                          status: detailBilletage.status,
+                          agencyName: agencyLabel,
+                          lines: detailBilletage.lines.map((l) => ({
+                            denomination: l.denomination,
+                            quantity: l.quantity,
+                            subtotal: l.subtotal,
+                          })),
+                          calculatedTotal: detailBilletage.calculatedTotal,
+                          declaredAmount: detailBilletage.declaredAmount,
+                          discrepancy: detailBilletage.discrepancy,
+                          createdAt: detailBilletage.createdAt,
+                        },
+                        { user, agencyLabel }
+                      );
+                      setMessage(`Fiche PDF téléchargée : ${filename}`);
+                    } catch (err) {
+                      setError(
+                        err instanceof Error ? err.message : 'Erreur lors de la génération du PDF.'
+                      );
+                    }
+                  }}
+                  className="inline-flex min-h-[42px] sm:min-h-0 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+                >
+                  <Download className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>Télécharger PDF</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => window.print()}

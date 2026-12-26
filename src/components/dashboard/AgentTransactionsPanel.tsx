@@ -4,6 +4,7 @@ import {
   Calendar,
   CheckCircle2,
   Clock3,
+  FileDown,
   Plus,
   RefreshCw,
   Search,
@@ -26,6 +27,7 @@ import {
   roundCurrency,
 } from '../../services/FinancialLedgerService';
 import { triggerSyncNow } from '../../services/SyncWorker';
+import { exportTransactionsReportPdf } from '../../services/PdfExportService';
 import type {
   AgentFundStock,
   CurrencyCode,
@@ -142,6 +144,7 @@ export default function AgentTransactionsPanel({
   const [transactions, setTransactions] = useState<FinancialTransaction[]>([]);
   const [stocks, setStocks] = useState<AgentFundStock[]>([]);
   const [loading, setLoading] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   // Filtres
   const [categoryTab, setCategoryTab] = useState<TxCategoryTab>('all');
@@ -582,47 +585,97 @@ export default function AgentTransactionsPanel({
         </div>
       </div>
 
-      {/* Boutons d'action directe pour enregistrer Dépôt / Retrait / Virtuel */}
-      {canRecord && (
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => handleOpenForm('depot')}
-            className={`inline-flex min-h-[42px] sm:min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-xs font-bold transition ${
-              openForm === 'depot'
-                ? 'bg-emerald-700 text-white'
-                : 'bg-[#0B192C] text-white dark:bg-[#C58B39] dark:text-[#0B192C] hover:opacity-95'
-            }`}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Nouveau dépôt</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleOpenForm('retrait')}
-            className={`inline-flex min-h-[42px] sm:min-h-[36px] items-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition ${
-              openForm === 'retrait'
-                ? 'border-rose-600 bg-rose-600 text-white'
-                : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Nouveau retrait</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleOpenForm('virtuel')}
-            className={`inline-flex min-h-[42px] sm:min-h-[36px] items-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition ${
-              openForm === 'virtuel'
-                ? 'border-blue-600 bg-blue-600 text-white'
-                : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
-          >
-            <Smartphone className="h-3.5 w-3.5" />
-            <span>Nouveau virtuel</span>
-          </button>
-        </div>
-      )}
+      {/* Boutons d'action directe pour enregistrer Dépôt / Retrait / Virtuel + Export PDF */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {canRecord ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleOpenForm('depot')}
+              className={`inline-flex min-h-[42px] sm:min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-xs font-bold transition ${
+                openForm === 'depot'
+                  ? 'bg-emerald-700 text-white'
+                  : 'bg-[#0B192C] text-white dark:bg-[#C58B39] dark:text-[#0B192C] hover:opacity-95'
+              }`}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Nouveau dépôt</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOpenForm('retrait')}
+              className={`inline-flex min-h-[42px] sm:min-h-[36px] items-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition ${
+                openForm === 'retrait'
+                  ? 'border-rose-600 bg-rose-600 text-white'
+                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Nouveau retrait</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOpenForm('virtuel')}
+              className={`inline-flex min-h-[42px] sm:min-h-[36px] items-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition ${
+                openForm === 'virtuel'
+                  ? 'border-blue-600 bg-blue-600 text-white'
+                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Smartphone className="h-3.5 w-3.5" />
+              <span>Nouveau virtuel</span>
+            </button>
+          </div>
+        ) : (
+          <div />
+        )}
+
+        <button
+          type="button"
+          disabled={displayedTransactions.length === 0 || exportingPdf}
+          onClick={async () => {
+            if (displayedTransactions.length === 0 || exportingPdf) return;
+            setExportingPdf(true);
+            try {
+              const presetLabels: Record<DatePreset, string> = {
+                today: "Aujourd'hui",
+                yesterday: 'Hier',
+                week: 'Cette semaine',
+                month: 'Ce mois',
+                custom: 'Période personnalisée',
+              };
+              const filterParts = [
+                `Période : ${presetLabels[datePreset]}`,
+                categoryTab !== 'all' ? `Catégorie : ${categoryTab}` : '',
+                categoryTab === 'virtuel' && virtualFilter !== 'all'
+                  ? `Statut virtuel : ${virtualFilter}`
+                  : '',
+                searchQuery.trim() ? `Recherche : « ${searchQuery.trim()} »` : '',
+              ].filter(Boolean);
+              const { filename } = await exportTransactionsReportPdf(displayedTransactions, {
+                user,
+                agencyLabel: agencyName,
+                filterDescription: filterParts.join(' · '),
+              });
+              setFeedback({
+                type: 'success',
+                text: `Rapport PDF généré (${displayedTransactions.length} transaction(s)) : ${filename}`,
+              });
+            } catch (err) {
+              setFeedback({
+                type: 'error',
+                text: err instanceof Error ? err.message : 'Erreur lors de la génération du PDF.',
+              });
+            } finally {
+              setExportingPdf(false);
+            }
+          }}
+          className="inline-flex min-h-[42px] sm:min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-xs font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+        >
+          <FileDown className="h-3.5 w-3.5" />
+          <span>{exportingPdf ? 'Génération...' : `Rapport PDF (${displayedTransactions.length})`}</span>
+        </button>
+      </div>
 
       {feedback && (
         <div
